@@ -1161,6 +1161,9 @@ namespace {
             if (!m_pendingTexture || !m_textures[2]) return false;
             if (useAfme) {
                 if (!g_qcomFrameExtrapolate) return false;
+                // The vendor extension is outside the mod's GLES state contract;
+                // preserve the game's bindings and render state around the call.
+                bv::render::GlStateGuard state;
                 g_qcomFrameExtrapolate(
                     m_textures[m_previousIndex], m_textures[m_currentIndex], m_textures[2],
                     std::clamp(factor, 0.f, 1.f)
