@@ -164,6 +164,7 @@ uniform sampler2D u_current;
 uniform sampler2D u_motion;
 uniform vec2 u_invResolution;
 uniform vec2 u_motionTexel;
+uniform float u_predictionFraction;
 
 float matchCost(vec4 a, vec4 b) {
     float alphaCost = abs(a.a - b.a);
@@ -316,14 +317,16 @@ void main() {
         float alphaRgbCost = max(alphaRgbDelta.r, max(alphaRgbDelta.g, alphaRgbDelta.b));
         bool alphaTransition = alphaDelta > 0.02 && alphaRgbCost < 0.05;
         if (photometricTransition || alphaTransition)
-            gl_FragColor = mix(previousSample, currentSample, 0.5);
+            gl_FragColor = mix(previousSample, currentSample, clamp(u_predictionFraction, 0.0, 1.0));
         else
             gl_FragColor = currentSample;
         return;
     }
 
     float motionMagnitude = length(offset) / max(length(searchStep), 0.000001);
-    float predictionFraction = (motionMagnitude > 0.72 || confidence < 0.55) ? 0.25 : 0.5;
+    float requestedFraction = clamp(u_predictionFraction, 0.05, 0.95);
+    float predictionFraction = (motionMagnitude > 0.72 || confidence < 0.55)
+        ? min(1.0 - requestedFraction, 0.25) : (1.0 - requestedFraction);
     vec2 predictedCoord = clamp(v_uv - offset * predictionFraction, 0.0, 1.0);
     gl_FragColor = texture2D(u_current, predictedCoord);
 }
@@ -467,6 +470,7 @@ namespace bv::render {
             m_motionUniform = glGetUniformLocation(m_program, "u_motion");
             m_invResolutionUniform = glGetUniformLocation(m_program, "u_invResolution");
             m_motionTexelUniform = glGetUniformLocation(m_program, "u_motionTexel");
+            m_predictionFractionUniform = glGetUniformLocation(m_program, "u_predictionFraction");
             m_presentTextureUniform = glGetUniformLocation(m_presentProgram, "u_texture");
 
             if (m_motionPreviousUniform < 0 || m_motionCurrentUniform < 0 ||
@@ -474,7 +478,7 @@ namespace bv::render {
                 m_motionGridSizeUniform < 0 || m_motionHasReuseUniform < 0 ||
                 m_previousUniform < 0 || m_currentUniform < 0 || m_motionUniform < 0 ||
                 m_invResolutionUniform < 0 || m_motionTexelUniform < 0 ||
-                m_presentTextureUniform < 0 || !m_quad.initialize("predictive frame generation")) {
+                m_predictionFractionUniform < 0 || m_presentTextureUniform < 0 || !m_quad.initialize("predictive frame generation")) {
                 destroyResources();
                 return false;
             }
@@ -551,7 +555,7 @@ namespace bv::render {
         return true;
     }
 
-    bool FrameInterpolationRenderer::generate(GLuint previousFrame, GLuint currentFrame) {
+    bool FrameInterpolationRenderer::generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor) {
         if (!previousFrame || !currentFrame || previousFrame == currentFrame ||
             !m_motionProgram || !m_program || !m_framebuffer || !m_outputTexture ||
             !m_motionTextures[0] || !m_motionTextures[1] ||
@@ -600,6 +604,7 @@ namespace bv::render {
         glUseProgram(m_program);
         glUniform2f(m_invResolutionUniform, 1.f / m_width, 1.f / m_height);
         glUniform2f(m_motionTexelUniform, 1.f / m_motionWidth, 1.f / m_motionHeight);
+        glUniform1f(m_predictionFractionUniform, std::clamp(factor, 0.05f, 0.95f));
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, previousFrame);
         glActiveTexture(GL_TEXTURE1);
@@ -681,6 +686,7 @@ namespace bv::render {
         m_motionUniform = -1;
         m_invResolutionUniform = -1;
         m_motionTexelUniform = -1;
+        m_predictionFractionUniform = -1;
         m_presentTextureUniform = -1;
         m_width = 0;
         m_height = 0;
@@ -724,6 +730,7 @@ namespace bv::render {
         m_motionUniform = -1;
         m_invResolutionUniform = -1;
         m_motionTexelUniform = -1;
+        m_predictionFractionUniform = -1;
         m_presentTextureUniform = -1;
         m_width = 0;
         m_height = 0;
