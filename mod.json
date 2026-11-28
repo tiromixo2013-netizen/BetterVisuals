@@ -92,6 +92,13 @@
                 "android"
             ]
         },
+        "camera-smooth-motion": {
+            "type": "bool",
+            "name": "Camera Smooth Motion (Android)",
+            "description": "Smooths the gameplay camera's position during the camera update without changing the stored trigger target. Independent of FPS Smooth Motion and frame generation.",
+            "default": false,
+            "platforms": ["android"]
+        },
         "afme-1-enabled": {
             "type": "bool",
             "name": "AFME 1.0 (Qualcomm)",
