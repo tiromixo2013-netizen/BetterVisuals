@@ -1005,7 +1005,10 @@ namespace {
         bool const lowLatency = g_lowLatencyEnabled.load(std::memory_order_relaxed);
         bool const fpsSmoothMotion = g_fpsSmoothMotionEnabled.load(std::memory_order_relaxed);
         bool const framePacing = g_framePacingEnabled.load(std::memory_order_relaxed);
-        bool const frameGeneration = g_frameHistoryEnabled.load(std::memory_order_relaxed) &&
+        bool const frameGeneration =
+            (g_frameHistoryEnabled.load(std::memory_order_relaxed) ||
+             g_afmeEnabled.load(std::memory_order_relaxed) ||
+             g_glesFgEnabled.load(std::memory_order_relaxed)) &&
             supportsAndroidPresentationTime(display);
         // Frame generation submits a second buffer between real frames. It must
         // not wait for another full swap interval; EGL presentation timestamps
@@ -1240,12 +1243,14 @@ namespace {
             submitTimestamp(display, surface, m_realTarget);
         }
 
-        bool scheduleGeneratedFrame(EGLDisplay display, EGLSurface surface, bool enabled) {
+        bool scheduleGeneratedFrame(EGLDisplay display, EGLSurface surface, bool enabled, float factor = 0.5f) {
             if (!enabled) return true;
             if (!m_presentationTime ||
                 m_realTarget == std::chrono::steady_clock::time_point{}) return false;
 
-            auto const target = m_realTarget + m_period / 2;
+            auto const clampedFactor = std::clamp(factor, 0.05f, 0.95f);
+            auto const target = m_realTarget +
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(m_period * clampedFactor);
             auto const earliest = std::chrono::steady_clock::now() +
                 std::chrono::microseconds(500);
             // Never retime a late generated frame to an arbitrary later slot:
@@ -1348,7 +1353,7 @@ namespace {
     public:
         bool shouldGenerateOnThisInterval() {
             ++m_realFrameSequence;
-            return (m_realFrameSequence % 2) == 0;
+            return true;
         }
         // Capture is intentionally limited to a GPU texture copy before the
         // real swap. Motion estimation and reconstruction run only afterwards.
@@ -1455,6 +1460,8 @@ namespace {
 
             if (captured) {
                 m_writeIndex = 1 - m_writeIndex;
+                m_previousIndex = m_writeIndex;
+                m_currentIndex = 1 - m_writeIndex;
                 if (m_validFrames < 2) ++m_validFrames;
             }
 
@@ -1521,12 +1528,18 @@ namespace {
         bool presentAfmeFrame(float factor) {
             if (!g_qcomFrameExtrapolate || !m_textures[2] ||
                 m_validFrames < 2 || m_width <= 0 || m_height <= 0) return false;
-            bv::render::GlStateGuard state;
-            g_qcomFrameExtrapolate(
-                m_textures[m_previousIndex], m_textures[m_currentIndex], m_textures[2],
-                std::clamp(factor, 0.f, 1.f)
-            );
-            return m_interpolator.presentTexture(m_textures[2]);
+            m_gpuTimer.begin();
+            bool presented = false;
+            {
+                bv::render::GlStateGuard state;
+                g_qcomFrameExtrapolate(
+                    m_textures[m_previousIndex], m_textures[m_currentIndex], m_textures[2],
+                    std::clamp(factor, 0.f, 1.f)
+                );
+                presented = m_interpolator.presentTexture(m_textures[2]);
+            }
+            m_gpuTimer.end();
+            return presented;
         }
 
         bool presentGeneratedFrame() {
@@ -1575,7 +1588,7 @@ namespace {
         std::uint64_t m_realFrameSequence = 0;
         std::uint64_t m_cpuCaptureMicros = 0;
         std::uint64_t m_cpuGenerationMicros = 0;
-        std::array<GLuint, 2> m_textures = {};
+        std::array<GLuint, 3> m_textures = {};
         bv::render::FrameInterpolationRenderer m_interpolator;
         AndroidGpuTimer m_gpuTimer;
         EGLSyncKHR m_gpuFence = EGL_NO_SYNC_KHR;
