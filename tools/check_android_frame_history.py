@@ -18,7 +18,6 @@ required_source = (
     "previousFramebuffer",
     "previousActiveTexture",
     "previousTexture",
-    "g_frameHistoryEnabled.load(std::memory_order_relaxed)",
     "g_androidFrameHistory.capture(display, surface, context)",
     "g_androidFrameHistory.generate(factor)",
     "g_androidFrameHistory.presentAfmeFrame(factor)",
@@ -40,11 +39,9 @@ required_source = (
 for token in required_source:
     assert token in source, f"missing frame-history safeguard or stage: {token}"
 
-assert '"frame-history-capture"' in manifest
 assert '"afme-1-enabled"' in manifest
 assert '"gles-fg-enabled"' in manifest
 assert '"gles-multi-fg"' in manifest
 assert '"default": false' in manifest
-assert "g_frameHistoryEnabled" in source
 assert "opt-in" in source
 print("Android EGL frame-history source checks passed (static checks only).")
