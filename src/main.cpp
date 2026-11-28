@@ -1527,7 +1527,8 @@ namespace {
 
         bool presentAfmeFrame(float factor) {
             if (!g_qcomFrameExtrapolate || !m_textures[2] ||
-                m_validFrames < 2 || m_width <= 0 || m_height <= 0) return false;
+                m_validFrames < 2 || m_width <= 0 || m_height <= 0 ||
+                !m_interpolator.prepare(m_width, m_height)) return false;
             m_gpuTimer.begin();
             bool presented = false;
             {
