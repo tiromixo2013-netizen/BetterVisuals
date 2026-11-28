@@ -43,6 +43,7 @@ varying vec2 v_uv;
 uniform sampler2D u_previous;
 uniform sampler2D u_current;
 uniform vec2 u_invResolution;
+uniform float u_factor;
 
 float matchCost(vec3 a, vec3 b) {
     vec3 d = abs(a - b);
@@ -132,7 +133,7 @@ void main() {
     // One-sided midpoint reprojection: use a single previous-frame sample.
     // No temporal cross-blend is performed, avoiding double-image ghosting.
     vec3 midpoint = texture2D(
-        u_previous, clamp(v_uv + offset * 0.5, 0.0, 1.0)
+        u_previous, clamp(v_uv + offset * (1.0 - clamp(u_factor, 0.0, 1.0)), 0.0, 1.0)
     ).rgb;
     gl_FragColor = vec4(midpoint, 1.0);
 }
@@ -268,7 +269,8 @@ namespace bv::render {
             m_previousUniform = glGetUniformLocation(m_program, "u_previous");
             m_currentUniform = glGetUniformLocation(m_program, "u_current");
             m_invResolutionUniform = glGetUniformLocation(m_program, "u_invResolution");
-            if (m_previousUniform < 0 || m_currentUniform < 0 || m_invResolutionUniform < 0) {
+            m_factorUniform = glGetUniformLocation(m_program, "u_factor");
+            if (m_previousUniform < 0 || m_currentUniform < 0 || m_invResolutionUniform < 0 || m_factorUniform < 0) {
                 destroyResources();
                 return false;
             }
@@ -319,7 +321,7 @@ namespace bv::render {
         return true;
     }
 
-    bool FrameInterpolationRenderer::generate(GLuint previousFrame, GLuint currentFrame) {
+    bool FrameInterpolationRenderer::generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor) {
         if (!previousFrame || !currentFrame || previousFrame == currentFrame ||
             !m_program || !m_framebuffer || !m_outputTexture ||
             m_width <= 0 || m_height <= 0) {
@@ -335,6 +337,7 @@ namespace bv::render {
         glDisable(GL_CULL_FACE);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glUseProgram(m_program);
+        glUniform1f(m_factorUniform, std::clamp(factor, 0.f, 1.f));
 
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, previousFrame);
@@ -387,6 +390,7 @@ namespace bv::render {
         m_previousUniform = -1;
         m_currentUniform = -1;
         m_invResolutionUniform = -1;
+        m_factorUniform = -1;
         m_presentTextureUniform = -1;
         m_width = 0;
         m_height = 0;

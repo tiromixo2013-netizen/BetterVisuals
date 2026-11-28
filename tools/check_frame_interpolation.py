@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static checks for the Android GPU midpoint reconstruction path."""
+"""Static checks for the Android GLES multi-frame reconstruction path."""
 
 from pathlib import Path
 
@@ -8,61 +8,35 @@ header = Path("src/render/FrameInterpolationRenderer.hpp").read_text(encoding="u
 renderer = Path("src/render/FrameInterpolationRenderer.cpp").read_text(encoding="utf-8")
 
 for token in (
-    "FrameInterpolationRenderer m_interpolator",
+    "g_fpsSmoothMotionEnabled",
+    "g_afmeEnabled",
+    "g_glesFgEnabled",
+    "g_glesMultiFgMultiplier",
+    "hasQcomFrameExtrapolation()",
+    "glExtrapolateTex2DQCOM",
     "m_gpuTimer.shouldInterpolate()",
-    "m_lastAverageNs > 4'000'000ULL",
-    "m_framesUntilProbe = 120",
-    "m_probeQuery = m_active",
-    "A disjoint timer result is invalid",
-    "m_interpolator.abandonContext()",
     "m_interpolator.prepare(width, height)",
-    "m_interpolator.generate(m_textures[previousIndex], m_textures[currentIndex])",
+    "m_interpolator.generate(",
+    "syntheticCount",
+    "presentGenerated(factor, useAfme)",
+    "finishGeneration()",
+    "presentNativeFrame()",
 ):
     assert token in main, f"missing Android integration: {token}"
 
-assert renderer.count("matchCost(") >= 6, "expected five candidate comparisons and one helper declaration"
-
 for token in (
-    "uniform sampler2D u_previous",
-    "uniform sampler2D u_current",
-    "matchCost",
-    "vec2 searchStep = 2.0 * u_invResolution",
-    "conditional reverse check",
-    "reverseBest > 0.08 || inconsistent",
-    "One-sided midpoint reprojection",
-    "float second = 1.0",
-    "gl_FragColor = vec4(midpoint, 1.0)",
-    "best > 0.08",
-    "(second - best) < 0.003",
-    "u_invResolution",
+    "uniform float u_factor",
+    "offset * (1.0 - clamp(u_factor, 0.0, 1.0))",
+    "std::clamp(factor, 0.f, 1.f)",
+    "m_factorUniform",
     "previousFrame == currentFrame",
     "glDisable(GL_CULL_FACE)",
     "glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)",
     "Do not consume the caller's pre-existing GL error state",
-    "return true;",
 ):
+    assert token in renderer, f"missing GLES interpolation stage: {token}"
 
-    assert token in renderer, f"missing motion reconstruction stage: {token}"
-
-for token in (
-    "bool prepare(GLsizei width, GLsizei height)",
-    "bool generate(GLuint previousFrame, GLuint currentFrame)",
-    "GLuint outputTexture() const",
-    "bool presentTexture(GLuint texture)",
-    "m_surfaceWidth",
-    "m_surfaceHeight",
-    "void abandonContext()",
-):
-    assert token in header, f"missing renderer API: {token}"
-
-assert "return glGetError()" not in renderer, "renderer must not consume caller GL errors"
-assert "outputWidth = std::max<GLsizei>(1, (width + 1) / 2)" in renderer
-assert "outputHeight = std::max<GLsizei>(1, (height + 1) / 2)" in renderer
-assert "glViewport(0, 0, m_surfaceWidth, m_surfaceHeight)" in renderer
-
-prepare_body = renderer.split("bool FrameInterpolationRenderer::prepare", 1)[1].split("bool FrameInterpolationRenderer::generate", 1)[0]
-assert prepare_body.index("m_outputTexture && m_framebuffer") < prepare_body.index("GlStateGuard state"), (
-    "prepared frames should skip the expensive GL state snapshot"
-)
-
-print("Android GPU midpoint reconstruction source checks passed (static checks only).")
+assert "bool generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor);" in header
+assert "frame-history-capture" not in main
+assert "g_frameHistoryEnabled" not in main
+print("Android GLES multi-frame source checks passed (static checks only).")

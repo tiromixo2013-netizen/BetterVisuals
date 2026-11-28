@@ -15,7 +15,7 @@ namespace bv::render {
         FrameInterpolationRenderer& operator=(FrameInterpolationRenderer const&) = delete;
 
         bool prepare(GLsizei width, GLsizei height);
-        bool generate(GLuint previousFrame, GLuint currentFrame);
+        bool generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor);
         bool present();
         bool presentTexture(GLuint texture);
         GLuint outputTexture() const { return m_outputTexture; }
@@ -32,6 +32,7 @@ namespace bv::render {
         GLint m_previousUniform = -1;
         GLint m_currentUniform = -1;
         GLint m_invResolutionUniform = -1;
+        GLint m_factorUniform = -1;
         GLint m_presentTextureUniform = -1;
         // Internal midpoint is rendered at half the surface dimensions to cut
         // the per-pixel motion-search workload on mobile GPUs.

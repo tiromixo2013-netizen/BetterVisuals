@@ -714,11 +714,18 @@ namespace {
     std::atomic<bool> g_eglSwapHookReached = false;
     std::atomic<bool> g_eglSwapContextMismatchLogged = false;
     std::atomic<bool> g_eglPresentationDiagnosticsLogged = false;
-    std::atomic<bool> g_frameHistoryEnabled = false;
+    std::atomic<bool> g_fpsSmoothMotionEnabled = false;
+    std::atomic<bool> g_afmeEnabled = false;
+    std::atomic<bool> g_glesFgEnabled = false;
+    std::atomic<int> g_glesMultiFgMultiplier = 2;
     std::atomic<bool> g_framePacingEnabled = false;
     std::atomic<bool> g_lowLatencyEnabled = false;
     EGLDisplay g_swapPolicyDisplay = EGL_NO_DISPLAY;
     EGLint g_appliedSwapInterval = -1;
+
+    using QcomFrameExtrapolate = void (*)(GLuint, GLuint, GLuint, GLfloat);
+    QcomFrameExtrapolate g_qcomFrameExtrapolate = nullptr;
+    bool g_qcomFrameExtrapolateChecked = false;
 
     bool hasEglExtension(char const* extensions, std::string_view name) {
         if (!extensions || name.empty()) return false;
@@ -732,6 +739,21 @@ namespace {
             position = end;
         }
         return false;
+    }
+
+    bool hasQcomFrameExtrapolation() {
+        if (!g_qcomFrameExtrapolateChecked) {
+            g_qcomFrameExtrapolateChecked = true;
+            auto const extensions = reinterpret_cast<char const*>(glGetString(GL_EXTENSIONS));
+            if (hasEglExtension(extensions, "GL_QCOM_frame_extrapolation")) {
+                g_qcomFrameExtrapolate = reinterpret_cast<QcomFrameExtrapolate>(
+                    eglGetProcAddress("glExtrapolateTex2DQCOM")
+                );
+            }
+            log::info("[AFME 1.0] Qualcomm frame extrapolation {}",
+                g_qcomFrameExtrapolate ? "available" : "not supported by this GLES driver");
+        }
+        return g_qcomFrameExtrapolate != nullptr;
     }
 
     void logAndroidPresentationCapabilities(EGLDisplay display) {
@@ -750,7 +772,7 @@ namespace {
             eglGetProcAddress("eglGetFrameTimestampsANDROID") != nullptr;
 
         log::info(
-            "[FrameGeneration] EGL pacing capabilities: presentation-time extension={}, "
+            "[FPSmoothMotion] EGL pacing capabilities: presentation-time extension={}, "
             "entry-point={}, frame-timestamps extension={}, entry-point={}",
             hasPresentationTime, presentationTimeProc,
             hasFrameTimestamps, frameTimestampsProc
@@ -854,7 +876,7 @@ namespace {
             m_checked = true;
             auto const raw = reinterpret_cast<char const*>(glGetString(GL_EXTENSIONS));
             if (!raw || std::string_view(raw).find("GL_EXT_disjoint_timer_query") == std::string_view::npos) {
-                log::info("[FrameGeneration][GPU] EXT_disjoint_timer_query unavailable; GPU timing disabled");
+                log::info("[FPSmoothMotion][GPU] EXT_disjoint_timer_query unavailable; GPU timing disabled");
                 return;
             }
             m_genQueries = reinterpret_cast<GenQueries>(eglGetProcAddress("glGenQueries" "EXT"));
@@ -865,7 +887,7 @@ namespace {
             m_getQueryObjectui64v = reinterpret_cast<GetQueryObjectui64v>(eglGetProcAddress("glGetQueryObjectui64v" "EXT"));
             if (!m_genQueries || !m_deleteQueries || !m_beginQuery || !m_endQuery ||
                 !m_getQueryObjectuiv || !m_getQueryObjectui64v) {
-                log::warn("[FrameGeneration][GPU] Timer-query entry points incomplete");
+                log::warn("[FPSmoothMotion][GPU] Timer-query entry points incomplete");
                 return;
             }
             m_genQueries(static_cast<GLsizei>(m_queries.size()), m_queries.data());
@@ -873,12 +895,12 @@ namespace {
                 if (!query) {
                     if (m_queries[0]) m_deleteQueries(static_cast<GLsizei>(m_queries.size()), m_queries.data());
                     m_queries = {};
-                    log::warn("[FrameGeneration][GPU] Unable to allocate timer queries");
+                    log::warn("[FPSmoothMotion][GPU] Unable to allocate timer queries");
                     return;
                 }
             }
             m_supported = true;
-            log::info("[FrameGeneration][GPU] Disjoint timer queries enabled");
+            log::info("[FPSmoothMotion][GPU] Disjoint timer queries enabled");
         }
         void poll() {
             for (std::size_t i = 0; i < m_queries.size(); ++i) {
@@ -896,7 +918,7 @@ namespace {
                         if (elapsedNs > 4'000'000ULL) {
                             m_interpolationAllowed = false;
                             m_framesUntilProbe = 120;
-                            log::warn("[FrameGeneration][GPU] interpolation paused for 120 frames after a {} us probe",
+                            log::warn("[FPSmoothMotion][GPU] interpolation paused for 120 frames after a {} us probe",
                                 elapsedNs / 1000);
                         }
                         else {
@@ -915,7 +937,7 @@ namespace {
                             if (m_lastAverageNs > 4'000'000ULL) {
                                 m_interpolationAllowed = false;
                                 m_framesUntilProbe = 120;
-                                log::warn("[FrameGeneration][GPU] interpolation paused for 120 frames: average cost {} us",
+                                log::warn("[FPSmoothMotion][GPU] interpolation paused for 120 frames: average cost {} us",
                                     m_lastAverageNs / 1000);
                             }
                             m_totalNs = 0;
@@ -1009,6 +1031,8 @@ namespace {
                 m_height = 0;
                 m_writeIndex = 0;
                 m_validFrames = 0;
+                m_previousIndex = 0;
+                m_currentIndex = 0;
                 m_interpolator.abandonContext();
                 m_gpuTimer.abandonContext();
                 m_context = context;
@@ -1033,6 +1057,8 @@ namespace {
                 m_height = 0;
                 m_writeIndex = 0;
                 m_validFrames = 0;
+                m_previousIndex = 0;
+                m_currentIndex = 0;
                 m_interpolator.reset();
             }
 
@@ -1047,7 +1073,7 @@ namespace {
 
             if (!m_textures[0] && !m_textures[1]) {
                 glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
-                if (!m_textures[0] || !m_textures[1]) {
+                if (!m_textures[0] || !m_textures[1] || !m_textures[2]) {
                     if (m_textures[0] || m_textures[1]) {
                         glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
                     }
@@ -1094,25 +1120,26 @@ namespace {
                     auto const previousIndex = m_writeIndex;
                     auto const currentIndex = 1 - m_writeIndex;
                     if (m_gpuTimer.shouldInterpolate() &&
-                        m_interpolator.prepare(width, height) &&
-                        m_interpolator.generate(m_textures[previousIndex], m_textures[currentIndex])) {
-                        // Keep the interpolated frame off-screen until the native
-                        // frame boundary is handled by the EGL swap detour.
+                        m_interpolator.prepare(width, height)) {
+                        m_previousIndex = previousIndex;
+                        m_currentIndex = currentIndex;
+                        // Preserve the captured native frame for restoration after
+                        // one or more generated GLES/AFME presents.
                         m_pendingTexture = m_textures[currentIndex];
                         generated = true;
                         if (!m_pairLogged) {
                             m_pairLogged = true;
-                            log::info("[FrameGeneration] GPU midpoint generated; queued for alternating presentation");
+                            log::info("[FPSmoothMotion] Frame pair ready for generated presentation");
                         }
                     }
                     else if (!m_generationWarningLogged) {
                         m_generationWarningLogged = true;
-                        log::warn("[FrameGeneration] Midpoint reconstruction could not be initialized; capture history remains available");
+                        log::warn("[FPSmoothMotion] Frame-pair preparation failed; native presentation remains unchanged");
                     }
                 }
             }
 
-            m_gpuTimer.end();
+            if (!generated) m_gpuTimer.end();
             ++m_profiledCaptures;
             auto const elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - cpuSubmitStart
@@ -1121,7 +1148,7 @@ namespace {
             if ((m_profiledCaptures % 120) == 0) {
                 auto const averageUs = m_cpuSubmitMicros / 120;
                 log::info(
-                    "[FrameGeneration][CPU] avg capture + GPU-submit overhead over 120 frames: {} us; "
+                    "[FPSmoothMotion][CPU] avg capture + GPU-submit overhead over 120 frames: {} us; "
                     "GPU execution is asynchronous and is not measured by this CPU timer",
                     averageUs
                 );
@@ -1130,8 +1157,22 @@ namespace {
             return generated;
         }
 
-        bool presentMidpoint() {
-            return m_interpolator.present();
+        bool presentGenerated(float factor, bool useAfme) {
+            if (!m_pendingTexture || !m_textures[2]) return false;
+            if (useAfme) {
+                if (!g_qcomFrameExtrapolate) return false;
+                g_qcomFrameExtrapolate(
+                    m_textures[m_previousIndex], m_textures[m_currentIndex], m_textures[2],
+                    std::clamp(factor, 0.f, 1.f)
+                );
+                return m_interpolator.presentTexture(m_textures[2]);
+            }
+            return m_interpolator.generate(
+                m_textures[m_previousIndex], m_textures[m_currentIndex], factor
+            ) && m_interpolator.present();
+        }
+        void finishGeneration() {
+            m_gpuTimer.end();
         }
         bool presentNativeFrame() {
             if (!m_pendingTexture) return false;
@@ -1157,7 +1198,7 @@ namespace {
             api.destroySync(display, m_gpuFence);
             m_gpuFence = EGL_NO_SYNC_KHR;
             if (result != EGL_CONDITION_SATISFIED_KHR) {
-                log::warn("[FrameGeneration][Fence] Non-blocking poll failed; retaining same-context GL ordering");
+                log::warn("[FPSmoothMotion][Fence] Non-blocking poll failed; retaining same-context GL ordering");
             }
             return true;
         }
@@ -1171,12 +1212,12 @@ namespace {
             m_gpuFence = api.createSync(display, EGL_SYNC_FENCE_KHR, nullptr);
             if (m_gpuFence == EGL_NO_SYNC_KHR && !m_fenceWarningLogged) {
                 m_fenceWarningLogged = true;
-                log::warn("[FrameGeneration][Fence] Fence creation failed; no glFinish fallback will be used");
+                log::warn("[FPSmoothMotion][Fence] Fence creation failed; no glFinish fallback will be used");
             }
         }
         std::uint64_t m_profiledCaptures = 0;
         std::uint64_t m_cpuSubmitMicros = 0;
-        std::array<GLuint, 2> m_textures = {};
+        std::array<GLuint, 3> m_textures = {};
         GLuint m_pendingTexture = 0;
         bv::render::FrameInterpolationRenderer m_interpolator;
         AndroidGpuTimer m_gpuTimer;
@@ -1188,6 +1229,8 @@ namespace {
         GLint m_maxTextureSize = 0;
         std::size_t m_writeIndex = 0;
         std::size_t m_validFrames = 0;
+        std::size_t m_previousIndex = 0;
+        std::size_t m_currentIndex = 0;
         bool m_pairLogged = false;
         bool m_generationWarningLogged = false;
     };
@@ -1207,39 +1250,55 @@ namespace {
         }
 
         EGLBoolean result = EGL_FALSE;
-        bool const frameGenerationEnabled =
+        bool const smoothMotionEnabled =
             isGamePresentationContext &&
-            g_frameHistoryEnabled.load(std::memory_order_relaxed);
+            g_fpsSmoothMotionEnabled.load(std::memory_order_relaxed);
+        bool const afmeRequested =
+            smoothMotionEnabled && g_afmeEnabled.load(std::memory_order_relaxed);
+        bool const useAfme = afmeRequested && hasQcomFrameExtrapolation();
+        bool const useGles =
+            smoothMotionEnabled &&
+            !useAfme &&
+            g_glesFgEnabled.load(std::memory_order_relaxed);
 
-        // This opt-in path performs two EGL swaps only when
-        // frame-history-capture is enabled by the user.
-        if (frameGenerationEnabled) {
-            bool const generated = g_androidFrameHistory.capture(display, surface, context);
-            if (generated && g_androidFrameHistory.presentMidpoint()) {
-                // TulipHook's ARM64 handler advances its per-thread chain index
-                // for nested calls. Calling eglSwapBuffers here therefore invokes
-                // the next hook/original function, not this detour recursively.
-                // Present order is: previous native frame (already on screen),
-                // generated midpoint, then the just-captured native frame.
-                auto const midpointSwap = eglSwapBuffers(display, surface);
-                if (midpointSwap != EGL_TRUE) {
-                    result = midpointSwap;
+        if ((useAfme || useGles) &&
+            g_androidFrameHistory.capture(display, surface, context)) {
+            // AFME produces one driver-generated frame (x2). GLES can produce
+            // one, two, or three intermediate frames for x2/x3/x4.
+            int const syntheticCount = useAfme ? 1 :
+                std::clamp(g_glesMultiFgMultiplier.load(std::memory_order_relaxed), 2, 4) - 1;
+            bool syntheticDrawn = false;
+            for (int i = 0; i < syntheticCount; ++i) {
+                float const factor = static_cast<float>(i + 1) /
+                    static_cast<float>(syntheticCount + 1);
+                if (!g_androidFrameHistory.presentGenerated(factor, useAfme)) {
+                    break;
                 }
-                else if (g_androidFrameHistory.presentNativeFrame()) {
+                syntheticDrawn = true;
+                // TulipHook's ARM64 handler advances its per-thread chain index,
+                // so nested swaps continue through the next hook/original function.
+                auto const syntheticSwap = eglSwapBuffers(display, surface);
+                if (syntheticSwap != EGL_TRUE) {
+                    result = syntheticSwap;
+                    break;
+                }
+            }
+            g_androidFrameHistory.finishGeneration();
+
+            if (syntheticDrawn) {
+                // Restore and present the captured native frame after all
+                // successful synthetic slots; never leave a generated frame
+                // as the final image for this game frame.
+                if (g_androidFrameHistory.presentNativeFrame()) {
                     g_androidFrameHistory.finishPresentation(display);
                     result = eglSwapBuffers(display, surface);
                 }
                 else {
-                    log::warn("[FrameGeneration] Native-frame restore failed after midpoint swap");
+                    log::warn("[FPSmoothMotion] Native-frame restore failed after generated presentation");
                     result = EGL_FALSE;
                 }
             }
             else {
-                // If interpolation is unavailable for this pair, keep the
-                // original native frame rather than presenting a stale midpoint.
-                if (generated) {
-                    (void)g_androidFrameHistory.presentNativeFrame();
-                }
                 result = eglSwapBuffers(display, surface);
             }
         }
@@ -1249,14 +1308,14 @@ namespace {
 
         if (result == EGL_TRUE && isGamePresentationContext &&
             !g_eglSwapHookReached.exchange(true, std::memory_order_relaxed)) {
-            log::info("[FrameGeneration] Android EGL swap reached on the active GL context");
+            log::info("[FPSmoothMotion] Android EGL swap reached on the active GL context");
         }
         if (result == EGL_TRUE && isGamePresentationContext) {
             logAndroidPresentationCapabilities(display);
         }
         if (result == EGL_TRUE && !isGamePresentationContext &&
             !g_eglSwapContextMismatchLogged.exchange(true, std::memory_order_relaxed)) {
-            log::warn("[FrameGeneration] EGL swap observed without matching current GL context; frame processing remains disabled");
+            log::warn("[FPSmoothMotion] EGL swap observed without matching current GL context; frame processing remains disabled");
         }
         return result;
     }
@@ -1264,21 +1323,21 @@ namespace {
     void installAndroidEglSwapHook() {
         auto const address = reinterpret_cast<void*>(eglSwapBuffers);
         if (!address) {
-            log::warn("[FrameGeneration] eglSwapBuffers symbol is unavailable; presentation hook skipped");
+            log::warn("[FPSmoothMotion] eglSwapBuffers symbol is unavailable; presentation hook skipped");
             return;
         }
 
         auto result = Mod::get()->hook(
             address,
             &betterVisualsEglSwapBuffers,
-            "Android eglSwapBuffers presentation probe",
+            "Android FPS Smooth Motion EGL presentation hook",
             tulip::hook::TulipConvention::Cdecl
         );
         if (result.isErr()) {
-            log::warn("[FrameGeneration] Unable to install EGL presentation hook: {}", result.unwrapErr());
+            log::warn("[FPSmoothMotion] Unable to install EGL presentation hook: {}", result.unwrapErr());
             return;
         }
-        log::info("[FrameGeneration] Android EGL presentation hook installed");
+        log::info("[FPSmoothMotion] Android EGL presentation hook installed");
     }
 }
 #endif
@@ -1290,7 +1349,13 @@ $on_mod(Loaded) {
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
 #ifdef GEODE_IS_ANDROID
-    bindBoolSetting("frame-history-capture", g_frameHistoryEnabled);
+    bindBoolSetting("fps-smooth-motion", g_fpsSmoothMotionEnabled);
+    bindBoolSetting("afme-1-enabled", g_afmeEnabled);
+    bindBoolSetting("gles-fg-enabled", g_glesFgEnabled);
+    bindStringSetting("gles-multi-fg", [](std::string_view value) {
+        int const multiplier = value == "x4" ? 4 : (value == "x3" ? 3 : 2);
+        g_glesMultiFgMultiplier.store(multiplier, std::memory_order_relaxed);
+    });
     bindBoolSetting("frame-pacing-enabled", g_framePacingEnabled);
     bindBoolSetting("low-latency-enabled", g_lowLatencyEnabled);
 #endif

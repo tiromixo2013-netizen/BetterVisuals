@@ -74,11 +74,50 @@
       "type": "title",
       "name": "Rendering"
     },
-    "frame-history-capture": {
+    "fps-smooth-motion-title": {
+      "type": "title",
+      "name": "FPS Smooth Motion"
+    },
+    "fps-smooth-motion": {
       "type": "bool",
-      "name": "Frame Generation (Experimental, Android)",
-      "description": "Experimental Android frame interpolation. Uses conservative motion matching and rejects uncertain pixels to reduce ghosting. When GPU timer queries are supported, interpolation pauses if its measured GPU cost exceeds 4 ms and probes again after a cooldown. It can still reduce performance and does not increase game simulation FPS.",
+      "name": "Enable FPS Smooth Motion",
+      "description": "Master switch for optional Android frame generation. It does not increase the game's simulation FPS.",
       "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "afme-1-enabled": {
+      "type": "bool",
+      "name": "AFME 1.0",
+      "description": "Uses GL_QCOM_frame_extrapolation through glExtrapolateTex2DQCOM only when the active GLES driver exposes it. Unsupported drivers are not emulated as AFME.",
+      "default": false,
+      "enable-if": "fps-smooth-motion",
+      "platforms": [
+        "android"
+      ]
+    },
+    "gles-fg-enabled": {
+      "type": "bool",
+      "name": "GLES FG",
+      "description": "Enables the mod's GLES motion-matching and reprojection path. Adds GPU work and may reduce performance.",
+      "default": false,
+      "enable-if": "fps-smooth-motion",
+      "platforms": [
+        "android"
+      ]
+    },
+    "gles-multi-fg": {
+      "type": "string",
+      "name": "GLES Multi FG",
+      "description": "Total presented-frame multiplier: x2 adds one generated frame, x3 adds two, and x4 adds three. Applies to GLES FG.",
+      "default": "x2",
+      "one-of": [
+        "x2",
+        "x3",
+        "x4"
+      ],
+      "enable-if": "gles-fg-enabled",
       "platforms": [
         "android"
       ]
