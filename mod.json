@@ -111,17 +111,17 @@
             "name": "GLES Multi FG",
             "description": "Total frame multiplier for GLES FG. x2 adds one generated frame, x3 adds two, x4 adds three. Higher modes increase GPU load.",
             "default": "x2",
-            "options": [
-                {"name": "x2", "value": "x2"},
-                {"name": "x3", "value": "x3"},
-                {"name": "x4", "value": "x4"}
+            "one-of": [
+                "x2",
+                "x3",
+                "x4"
             ],
             "platforms": ["android"]
         },
         "frame-history-capture": {
             "type": "bool",
             "name": "Frame Generation (Experimental, Android)",
-            "description": "Experimental Android forward-predictive frame generation targeting a 1.5x display cadence: one predicted frame every two real-frame intervals. Requires EGL_ANDROID_presentation_time; if unavailable, generated presentation is disabled rather than risking real-frame pacing. Uses a 16x16 motion field, protected 8x8 refinement, alpha-aware matching, and conditional diagonal search for faster motion. High-displacement regions use conservative quarter-step prediction; modest luminance fades and alpha transitions can use a same-pixel temporal blend, while hard cuts and uncertain regions keep the real-frame fallback. The real frame is submitted first; late generated frames are dropped rather than shifted to a later timestamp. When GPU timer queries are supported, generation pauses if measured GPU cost exceeds 4 ms and probes again after a cooldown. It can still reduce performance and does not increase game simulation FPS.",
+            "description": "Experimental Android forward-predictive frame generation. Generates one interpolated frame between consecutive real frames (x2 total cadence). Requires EGL_ANDROID_presentation_time; if unavailable, generated presentation is disabled rather than risking real-frame pacing. Uses a 16x16 motion field, protected 8x8 refinement, alpha-aware matching, and conditional diagonal search for faster motion. High-displacement regions use conservative quarter-step prediction; modest luminance fades and alpha transitions can use a same-pixel temporal blend, while hard cuts and uncertain regions keep the real-frame fallback. The real frame is submitted first; late generated frames are dropped rather than shifted to a later timestamp. When GPU timer queries are supported, generation pauses if measured GPU cost exceeds 4 ms and probes again after a cooldown. It can still reduce performance and does not increase game simulation FPS.",
             "default": false,
             "platforms": [
                 "android"
