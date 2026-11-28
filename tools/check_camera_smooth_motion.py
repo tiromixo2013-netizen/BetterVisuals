@@ -12,7 +12,7 @@ for token in (
     "GJBaseGameLayer::get()",
     "m_gameState.m_cameraPosition",
     "std::exp(-std::max(dt, 0.f) * 18.f)",
-    "GJBaseGameLayer::updateCamera(dt)",
+    "PlayLayer::updateCamera(dt)",
 ):
     assert token in hook, f"missing camera smoothing stage: {token}"
 
