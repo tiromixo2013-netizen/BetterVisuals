@@ -92,6 +92,32 @@
                 "android"
             ]
         },
+        "afme-1-enabled": {
+            "type": "bool",
+            "name": "AFME 1.0 (Qualcomm)",
+            "description": "Uses GL_QCOM_frame_extrapolation only when the active GLES driver exposes the extension and entry point. Inserts one vendor-generated frame (x2). Unsupported devices safely skip AFME.",
+            "default": false,
+            "platforms": ["android"]
+        },
+        "gles-fg-enabled": {
+            "type": "bool",
+            "name": "GLES FG",
+            "description": "Enables the mod's GLES motion-reconstruction frame generation. Requires EGL presentation timestamps; generated frames are dropped when late.",
+            "default": false,
+            "platforms": ["android"]
+        },
+        "gles-multi-fg": {
+            "type": "string",
+            "name": "GLES Multi FG",
+            "description": "Total frame multiplier for GLES FG. x2 adds one generated frame, x3 adds two, x4 adds three. Higher modes increase GPU load.",
+            "default": "x2",
+            "options": [
+                {"name": "x2", "value": "x2"},
+                {"name": "x3", "value": "x3"},
+                {"name": "x4", "value": "x4"}
+            ],
+            "platforms": ["android"]
+        },
         "frame-history-capture": {
             "type": "bool",
             "name": "Frame Generation (Experimental, Android)",
