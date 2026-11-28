@@ -16,6 +16,7 @@
 #include <Geode/modify/CCEGLViewProtocol.hpp>
 #include <Geode/modify/CCNode.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/platform/cplatform.h>
 #include <Geode/ui/PopupManager.hpp>
@@ -1851,6 +1852,25 @@ class $modify(BetterVisualsGameLayer, GJBaseGameLayer) {
         }
     }
 
+    void visit() {
+        if (g_temporarilyDisabled.load(std::memory_order_relaxed) ||
+            !g_modEnabled.load(std::memory_order_relaxed) ||
+            g_fullSceneEnabled.load(std::memory_order_relaxed) || g_isSceneVisitActive ||
+            static_cast<GJBaseGameLayer*>(this) != GJBaseGameLayer::get()) {
+            teardownDisabledPostProcess();
+            GJBaseGameLayer::visit();
+            return;
+        }
+
+        g_isSceneVisitActive = true;
+        renderSceneWithPostProcessing([this] {
+            GJBaseGameLayer::visit();
+        });
+        g_isSceneVisitActive = false;
+    }
+};
+
+class $modify(BetterVisualsPlayLayerCameraHook, PlayLayer) {
     void updateCamera(float dt) {
 #ifdef GEODE_IS_ANDROID
         if (!g_cameraSmoothMotionEnabled.load(std::memory_order_relaxed) ||
@@ -1859,7 +1879,7 @@ class $modify(BetterVisualsGameLayer, GJBaseGameLayer) {
                 g_cameraSmoothLayer = nullptr;
                 g_cameraSmoothInitialized = false;
             }
-            GJBaseGameLayer::updateCamera(dt);
+            PlayLayer::updateCamera(dt);
             return;
         }
 
@@ -1879,31 +1899,15 @@ class $modify(BetterVisualsGameLayer, GJBaseGameLayer) {
         g_cameraSmoothPosition.x += (target.x - g_cameraSmoothPosition.x) * alpha;
         g_cameraSmoothPosition.y += (target.y - g_cameraSmoothPosition.y) * alpha;
         m_gameState.m_cameraPosition = g_cameraSmoothPosition;
-        GJBaseGameLayer::updateCamera(dt);
+        PlayLayer::updateCamera(dt);
         m_gameState.m_cameraPosition = target;
 #else
-        GJBaseGameLayer::updateCamera(dt);
+        PlayLayer::updateCamera(dt);
 #endif
     }
 
-    void visit() {
-        if (g_temporarilyDisabled.load(std::memory_order_relaxed) ||
-            !g_modEnabled.load(std::memory_order_relaxed) ||
-            g_fullSceneEnabled.load(std::memory_order_relaxed) || g_isSceneVisitActive ||
-            static_cast<GJBaseGameLayer*>(this) != GJBaseGameLayer::get()) {
-            teardownDisabledPostProcess();
-            GJBaseGameLayer::visit();
-            return;
-        }
-
-        g_isSceneVisitActive = true;
-        renderSceneWithPostProcessing([this] {
-            GJBaseGameLayer::visit();
-        });
-        g_isSceneVisitActive = false;
-    }
 };
-
+ 
 class $modify(BetterVisualsSceneVisitHook, CCNode) {
     static void onModify(auto& self) {
         if (!self.setHookPriorityPre("cocos2d::CCNode::visit", Priority::VeryLate)) {
