@@ -922,7 +922,6 @@ namespace {
     std::atomic<bool> g_eglPresentationDiagnosticsLogged = false;
     std::atomic<bool> g_eglPresentationTimeUnavailableLogged = false;
     std::atomic<bool> g_generatedSwapAcceptedLogged = false;
-    std::atomic<bool> g_frameHistoryEnabled = false;
     std::atomic<bool> g_afmeEnabled = false;
     std::atomic<bool> g_glesFgEnabled = false;
     std::atomic<int> g_glesMultiFgMultiplier = 2;
@@ -1011,8 +1010,7 @@ namespace {
         bool const fpsSmoothMotion = g_fpsSmoothMotionEnabled.load(std::memory_order_relaxed);
         bool const framePacing = g_framePacingEnabled.load(std::memory_order_relaxed);
         bool const frameGeneration =
-            (g_frameHistoryEnabled.load(std::memory_order_relaxed) ||
-             g_afmeEnabled.load(std::memory_order_relaxed) ||
+            (g_afmeEnabled.load(std::memory_order_relaxed) ||
              g_glesFgEnabled.load(std::memory_order_relaxed)) &&
             supportsAndroidPresentationTime(display);
         // Frame generation submits a second buffer between real frames. It must
@@ -1634,7 +1632,7 @@ namespace {
             isGamePresentationContext && g_glesFgEnabled.load(std::memory_order_relaxed);
         bool const frameGenerationRequested =
             isGamePresentationContext &&
-            (g_frameHistoryEnabled.load(std::memory_order_relaxed) || afmeRequested || glesRequested);
+            (afmeRequested || glesRequested);
         bool const frameGenerationEnabled =
             frameGenerationRequested && supportsAndroidPresentationTime(display);
         if (frameGenerationRequested && !frameGenerationEnabled &&
@@ -1753,7 +1751,6 @@ $on_mod(Loaded) {
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
 #ifdef GEODE_IS_ANDROID
-    bindBoolSetting("frame-history-capture", g_frameHistoryEnabled);
     bindBoolSetting("afme-1-enabled", g_afmeEnabled);
     bindBoolSetting("gles-fg-enabled", g_glesFgEnabled);
     bindStringSetting("gles-multi-fg", [](std::string_view value) {
