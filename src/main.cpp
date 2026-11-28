@@ -933,7 +933,7 @@ namespace {
     std::atomic<bool> g_fpsSmoothMotionEnabled = false;
     std::atomic<bool> g_cameraSmoothMotionEnabled = false;
     GJBaseGameLayer* g_cameraSmoothLayer = nullptr;
-    CCPoint g_cameraSmoothPosition = CCPointZero;
+    CCPoint g_cameraSmoothPosition = { 0.f, 0.f };
     bool g_cameraSmoothInitialized = false;
     std::atomic<bool> g_framePacingEnabled = false;
     std::atomic<bool> g_lowLatencyEnabled = false;
