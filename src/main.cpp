@@ -922,6 +922,9 @@ namespace {
     std::atomic<bool> g_eglPresentationTimeUnavailableLogged = false;
     std::atomic<bool> g_generatedSwapAcceptedLogged = false;
     std::atomic<bool> g_frameHistoryEnabled = false;
+    // Independent presentation smoothing: requests display-synchronized EGL swaps.
+    // It does not enable or depend on frame generation.
+    std::atomic<bool> g_fpsSmoothMotionEnabled = false;
     std::atomic<bool> g_framePacingEnabled = false;
     std::atomic<bool> g_lowLatencyEnabled = false;
     EGLDisplay g_swapPolicyDisplay = EGL_NO_DISPLAY;
@@ -979,6 +982,7 @@ namespace {
 
     void applyAndroidSwapPolicy(EGLDisplay display) {
         bool const lowLatency = g_lowLatencyEnabled.load(std::memory_order_relaxed);
+        bool const fpsSmoothMotion = g_fpsSmoothMotionEnabled.load(std::memory_order_relaxed);
         bool const framePacing = g_framePacingEnabled.load(std::memory_order_relaxed);
         bool const frameGeneration = g_frameHistoryEnabled.load(std::memory_order_relaxed) &&
             supportsAndroidPresentationTime(display);
@@ -986,8 +990,11 @@ namespace {
         // not wait for another full swap interval; EGL presentation timestamps
         // control when that buffer is eligible for display. Low Latency keeps
         // its existing precedence and also requests interval 0.
+        // Generated-frame timestamp scheduling still requires interval 0.
+        // Otherwise FPS Smooth Motion and the explicit Frame Pacing toggle
+        // independently request display-synchronized presentation.
         EGLint const requestedInterval = lowLatency || frameGeneration ? 0 :
-            (framePacing ? 1 : -1);
+            ((fpsSmoothMotion || framePacing) ? 1 : -1);
 
         if (requestedInterval < 0) {
             if (g_appliedSwapInterval >= 0 && g_swapPolicyDisplay == display) {
@@ -1009,7 +1016,8 @@ namespace {
             log::info("[Presentation] EGL swap interval set to {} ({})",
                 requestedInterval,
                 lowLatency ? "low-latency request" :
-                (frameGeneration ? "frame-generation timestamp submission" : "frame-pacing request"));
+                (frameGeneration ? "frame-generation timestamp submission" :
+                (fpsSmoothMotion ? "FPS Smooth Motion request" : "frame-pacing request")));
         }
         else {
             log::warn("[Presentation] eglSwapInterval({}) failed: {}",
@@ -1675,6 +1683,7 @@ $on_mod(Loaded) {
     bindBoolSetting("enable-fun", g_funEnabled);
 #ifdef GEODE_IS_ANDROID
     bindBoolSetting("frame-history-capture", g_frameHistoryEnabled);
+    bindBoolSetting("fps-smooth-motion", g_fpsSmoothMotionEnabled);
     g_renderGpuProfiler.setEnabled(Mod::get()->getSettingValue<bool>("render-gpu-diagnostics"));
     listenForSettingChanges<bool>("render-gpu-diagnostics", [](bool enabled) {
         g_renderGpuProfiler.setEnabled(enabled);
