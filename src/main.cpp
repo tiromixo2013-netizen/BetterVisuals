@@ -922,6 +922,12 @@ namespace {
     std::atomic<bool> g_eglPresentationTimeUnavailableLogged = false;
     std::atomic<bool> g_generatedSwapAcceptedLogged = false;
     std::atomic<bool> g_frameHistoryEnabled = false;
+    std::atomic<bool> g_afmeEnabled = false;
+    std::atomic<bool> g_glesFgEnabled = false;
+    std::atomic<int> g_glesMultiFgMultiplier = 2;
+    using QcomFrameExtrapolate = void (*)(GLuint, GLuint, GLuint, GLfloat);
+    QcomFrameExtrapolate g_qcomFrameExtrapolate = nullptr;
+    bool g_qcomFrameExtrapolateChecked = false;
     // Independent presentation smoothing: requests display-synchronized EGL swaps.
     // It does not enable or depend on frame generation.
     std::atomic<bool> g_fpsSmoothMotionEnabled = false;
@@ -942,6 +948,21 @@ namespace {
             position = end;
         }
         return false;
+    }
+
+    bool hasQcomFrameExtrapolation() {
+        if (!g_qcomFrameExtrapolateChecked) {
+            g_qcomFrameExtrapolateChecked = true;
+            auto const extensions = reinterpret_cast<char const*>(glGetString(GL_EXTENSIONS));
+            if (hasEglExtension(extensions, "GL_QCOM_frame_extrapolation")) {
+                g_qcomFrameExtrapolate = reinterpret_cast<QcomFrameExtrapolate>(
+                    eglGetProcAddress("glExtrapolateTex2DQCOM")
+                );
+            }
+            log::info("[AFME 1.0] Qualcomm frame extrapolation {}",
+                g_qcomFrameExtrapolate ? "available" : "not supported by this GLES driver");
+        }
+        return g_qcomFrameExtrapolate != nullptr;
     }
 
     bool supportsAndroidPresentationTime(EGLDisplay display) {
@@ -1455,7 +1476,7 @@ namespace {
         // Called only after the current real frame has successfully reached EGL.
         // This keeps the expensive motion search and reconstruction off the
         // critical path to the real-frame swap.
-        bool generate() {
+        bool generate(float factor = 0.5f) {
             if (m_validFrames < 2 || m_width <= 0 || m_height <= 0) return false;
             auto const cpuSubmitStart = std::chrono::steady_clock::now();
             m_gpuTimer.begin();
@@ -1463,9 +1484,11 @@ namespace {
             bool generated = false;
             auto const previousIndex = m_writeIndex;
             auto const currentIndex = 1 - m_writeIndex;
+            m_previousIndex = previousIndex;
+            m_currentIndex = currentIndex;
             if (m_gpuTimer.shouldInterpolate() &&
                 m_interpolator.prepare(m_width, m_height) &&
-                m_interpolator.generate(m_textures[previousIndex], m_textures[currentIndex])) {
+                m_interpolator.generate(m_textures[previousIndex], m_textures[currentIndex], factor)) {
                 generated = true;
                 if (!m_pairLogged) {
                     m_pairLogged = true;
@@ -1493,6 +1516,17 @@ namespace {
                 m_cpuGenerationMicros = 0;
             }
             return generated;
+        }
+
+        bool presentAfmeFrame(float factor) {
+            if (!g_qcomFrameExtrapolate || !m_textures[2] ||
+                m_validFrames < 2 || m_width <= 0 || m_height <= 0) return false;
+            bv::render::GlStateGuard state;
+            g_qcomFrameExtrapolate(
+                m_textures[m_previousIndex], m_textures[m_currentIndex], m_textures[2],
+                std::clamp(factor, 0.f, 1.f)
+            );
+            return m_interpolator.presentTexture(m_textures[2]);
         }
 
         bool presentGeneratedFrame() {
@@ -1552,6 +1586,8 @@ namespace {
         GLint m_maxTextureSize = 0;
         std::size_t m_writeIndex = 0;
         std::size_t m_validFrames = 0;
+        std::size_t m_previousIndex = 0;
+        std::size_t m_currentIndex = 0;
         bool m_pairLogged = false;
         bool m_generationWarningLogged = false;
     };
@@ -1571,9 +1607,15 @@ namespace {
         }
 
         EGLBoolean result = EGL_FALSE;
+        bool const afmeRequested =
+            isGamePresentationContext &&
+            g_afmeEnabled.load(std::memory_order_relaxed) &&
+            hasQcomFrameExtrapolation();
+        bool const glesRequested =
+            isGamePresentationContext && g_glesFgEnabled.load(std::memory_order_relaxed);
         bool const frameGenerationRequested =
             isGamePresentationContext &&
-            g_frameHistoryEnabled.load(std::memory_order_relaxed);
+            (g_frameHistoryEnabled.load(std::memory_order_relaxed) || afmeRequested || glesRequested);
         bool const frameGenerationEnabled =
             frameGenerationRequested && supportsAndroidPresentationTime(display);
         if (frameGenerationRequested && !frameGenerationEnabled &&
@@ -1606,29 +1648,39 @@ namespace {
             EGLBoolean const realSwapResult = eglSwapBuffers(display, surface);
             result = realSwapResult;
             if (realSwapResult == EGL_TRUE && frameReady && generateOnThisInterval) {
-                bool const generated = g_androidFrameHistory.generate();
-                bool const drawn = generated && g_androidFrameHistory.presentGeneratedFrame();
-                if (drawn) {
+                bool const useAfme = afmeRequested;
+                int const syntheticCount = useAfme ? 1 :
+                    (glesRequested
+                        ? std::clamp(g_glesMultiFgMultiplier.load(std::memory_order_relaxed), 2, 4) - 1
+                        : 1);
+                for (int i = 0; i < syntheticCount; ++i) {
+                    float const factor = static_cast<float>(i + 1) /
+                        static_cast<float>(syntheticCount + 1);
+                    bool const generated = useAfme
+                        ? g_androidFrameHistory.presentAfmeFrame(factor)
+                        : g_androidFrameHistory.generate(factor) &&
+                          g_androidFrameHistory.presentGeneratedFrame();
+                    if (!generated) {
+                        log::warn("[FrameGeneration] Generated frame {} failed; keeping the already-presented real frame", i + 1);
+                        break;
+                    }
                     g_androidFrameHistory.finishPresentation(display);
-                    if (androidPresentationScheduler().scheduleGeneratedFrame(
-                        display, surface, usePresentationScheduler
+                    if (!androidPresentationScheduler().scheduleGeneratedFrame(
+                        display, surface, usePresentationScheduler, factor
                     )) {
-                        EGLBoolean const generatedSwapResult = eglSwapBuffers(display, surface);
-                        if (generatedSwapResult != EGL_TRUE) {
-                            auto const error = eglGetError();
-                            log::error("[FrameGeneration][Presentation] Generated buffer swap failed (EGL error 0x{:04x}); keeping the already-presented real frame",
-                                static_cast<unsigned>(error));
-                        }
-                        else if (!g_generatedSwapAcceptedLogged.exchange(true, std::memory_order_relaxed)) {
-                            log::info("[FrameGeneration][Presentation] EGL accepted the first generated-frame swap; physical display presentation still depends on SurfaceFlinger");
-                        }
+                        log::warn("[FrameGeneration] Generated frame {} missed its presentation deadline", i + 1);
+                        break;
                     }
-                    else {
-                        log::warn("[FrameGeneration][Presentation] Generated frame missed its midpoint deadline; dropped to preserve real-frame pacing");
+                    EGLBoolean const generatedSwapResult = eglSwapBuffers(display, surface);
+                    if (generatedSwapResult != EGL_TRUE) {
+                        auto const error = eglGetError();
+                        log::error("[FrameGeneration][Presentation] Generated buffer swap failed (EGL error 0x{:04x}); keeping the already-presented real frame",
+                            static_cast<unsigned>(error));
+                        break;
                     }
-                }
-                else {
-                    log::warn("[FrameGeneration][Presentation] Prediction or fullscreen draw failed; real frame remains presented");
+                    if (!g_generatedSwapAcceptedLogged.exchange(true, std::memory_order_relaxed)) {
+                        log::info("[FrameGeneration][Presentation] EGL accepted the first generated-frame swap; physical display presentation still depends on SurfaceFlinger");
+                    }
                 }
             }
         }
@@ -1683,6 +1735,12 @@ $on_mod(Loaded) {
     bindBoolSetting("enable-fun", g_funEnabled);
 #ifdef GEODE_IS_ANDROID
     bindBoolSetting("frame-history-capture", g_frameHistoryEnabled);
+    bindBoolSetting("afme-1-enabled", g_afmeEnabled);
+    bindBoolSetting("gles-fg-enabled", g_glesFgEnabled);
+    bindStringSetting("gles-multi-fg", [](std::string_view value) {
+        int const multiplier = value == "x4" ? 4 : (value == "x3" ? 3 : 2);
+        g_glesMultiFgMultiplier.store(multiplier, std::memory_order_relaxed);
+    });
     bindBoolSetting("fps-smooth-motion", g_fpsSmoothMotionEnabled);
     g_renderGpuProfiler.setEnabled(Mod::get()->getSettingValue<bool>("render-gpu-diagnostics"));
     listenForSettingChanges<bool>("render-gpu-diagnostics", [](bool enabled) {
