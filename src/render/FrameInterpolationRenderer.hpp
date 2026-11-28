@@ -16,7 +16,7 @@ namespace bv::render {
         FrameInterpolationRenderer& operator=(FrameInterpolationRenderer const&) = delete;
 
         bool prepare(GLsizei width, GLsizei height);
-        bool generate(GLuint previousFrame, GLuint currentFrame);
+        bool generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor = 0.5f);
         bool present();
         bool presentTexture(GLuint texture);
         GLuint outputTexture() const { return m_outputTexture; }
@@ -45,6 +45,7 @@ namespace bv::render {
         GLint m_motionUniform = -1;
         GLint m_invResolutionUniform = -1;
         GLint m_motionTexelUniform = -1;
+        GLint m_predictionFractionUniform = -1;
         GLint m_presentTextureUniform = -1;
 
         GLsizei m_width = 0;
