@@ -83,6 +83,15 @@
                 "android"
             ]
         },
+        "fps-smooth-motion": {
+            "type": "bool",
+            "name": "FPS Smooth Motion (Android)",
+            "description": "Independently requests EGL swap interval 1 for display-synchronized real-frame presentation. Does not generate frames, does not enable GLES/AFME frame generation, and does not change game simulation FPS. Low Latency and timestamped frame generation can override the requested swap interval.",
+            "default": false,
+            "platforms": [
+                "android"
+            ]
+        },
         "frame-history-capture": {
             "type": "bool",
             "name": "Frame Generation (Experimental, Android)",
@@ -277,7 +286,7 @@
         "frame-pacing-enabled": {
             "type": "bool",
             "name": "Frame Pacing (Android)",
-            "description": "Requests EGL swap interval 1 and, when EGL_ANDROID_presentation_time is available, timestamps real frames and places generated frames halfway through the measured app-frame interval. Falls back to normal EGL swap pacing when unsupported; the compositor still controls final presentation.",
+            "description": "Requests EGL swap interval 1 for display-synchronized presentation. Independent of FPS Smooth Motion and frame generation; the compositor and driver still control final presentation.",
             "default": false,
             "platforms": [
                 "android"
