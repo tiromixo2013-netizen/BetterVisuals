@@ -931,6 +931,10 @@ namespace {
     // Independent presentation smoothing: requests display-synchronized EGL swaps.
     // It does not enable or depend on frame generation.
     std::atomic<bool> g_fpsSmoothMotionEnabled = false;
+    std::atomic<bool> g_cameraSmoothMotionEnabled = false;
+    GJBaseGameLayer* g_cameraSmoothLayer = nullptr;
+    CCPoint g_cameraSmoothPosition = CCPointZero;
+    bool g_cameraSmoothInitialized = false;
     std::atomic<bool> g_framePacingEnabled = false;
     std::atomic<bool> g_lowLatencyEnabled = false;
     EGLDisplay g_swapPolicyDisplay = EGL_NO_DISPLAY;
@@ -1756,6 +1760,7 @@ $on_mod(Loaded) {
         g_glesMultiFgMultiplier.store(multiplier, std::memory_order_relaxed);
     });
     bindBoolSetting("fps-smooth-motion", g_fpsSmoothMotionEnabled);
+    bindBoolSetting("camera-smooth-motion", g_cameraSmoothMotionEnabled);
     g_renderGpuProfiler.setEnabled(Mod::get()->getSettingValue<bool>("render-gpu-diagnostics"));
     listenForSettingChanges<bool>("render-gpu-diagnostics", [](bool enabled) {
         g_renderGpuProfiler.setEnabled(enabled);
@@ -1844,6 +1849,41 @@ class $modify(BetterVisualsGameLayer, GJBaseGameLayer) {
         if (auto hook = self.getHook("GJBaseGameLayer::visit")) {
             g_gameLayerVisitHook = hook.unwrap();
         }
+    }
+
+    void updateCamera(float dt) {
+#ifdef GEODE_IS_ANDROID
+        if (!g_cameraSmoothMotionEnabled.load(std::memory_order_relaxed) ||
+            static_cast<GJBaseGameLayer*>(this) != GJBaseGameLayer::get()) {
+            if (g_cameraSmoothLayer == this) {
+                g_cameraSmoothLayer = nullptr;
+                g_cameraSmoothInitialized = false;
+            }
+            GJBaseGameLayer::updateCamera(dt);
+            return;
+        }
+
+        auto const target = m_gameState.m_cameraPosition;
+        if (g_cameraSmoothLayer != this) {
+            g_cameraSmoothLayer = this;
+            g_cameraSmoothPosition = target;
+            g_cameraSmoothInitialized = true;
+        }
+        if (!g_cameraSmoothInitialized) {
+            g_cameraSmoothPosition = target;
+            g_cameraSmoothInitialized = true;
+        }
+        // Exponential smoothing is frame-rate independent. The original target
+        // is restored after updateCamera so triggers and gameplay state remain intact.
+        float const alpha = 1.f - std::exp(-std::max(dt, 0.f) * 18.f);
+        g_cameraSmoothPosition.x += (target.x - g_cameraSmoothPosition.x) * alpha;
+        g_cameraSmoothPosition.y += (target.y - g_cameraSmoothPosition.y) * alpha;
+        m_gameState.m_cameraPosition = g_cameraSmoothPosition;
+        GJBaseGameLayer::updateCamera(dt);
+        m_gameState.m_cameraPosition = target;
+#else
+        GJBaseGameLayer::updateCamera(dt);
+#endif
     }
 
     void visit() {
