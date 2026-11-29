@@ -22,7 +22,7 @@ required_source = (
     "g_androidFrameHistory.generate(factor)",
     "g_androidFrameHistory.presentAfmeFrame(factor)",
     "g_afmeEnabled.load(std::memory_order_relaxed)",
-    "g_glesFgEnabled.load(std::memory_order_relaxed)",
+    "g_glesFg2Enabled.load(std::memory_order_relaxed)",
     "m_textures[2]",
     "Forward prediction generated after the real-frame swap",
     "bool hasEglExtension(char const* extensions, std::string_view name)",
@@ -40,7 +40,7 @@ for token in required_source:
     assert token in source, f"missing frame-history safeguard or stage: {token}"
 
 assert '"afme-1-enabled"' in manifest
-assert '"gles-fg-enabled"' in manifest
+assert '"gles-fg-2-enabled"' in manifest
 assert '"gles-multi-fg"' in manifest
 assert '"default": false' in manifest
 assert "opt-in" in source
