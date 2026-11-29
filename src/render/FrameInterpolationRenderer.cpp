@@ -293,6 +293,37 @@ void main() {
                 if (c < best) { second = best; best = c; refinedOffset += vec2(fineStep.x, fineStep.y); }
                 else { second = min(second, c); }
             }
+
+            // GLES FG 2.0: uncertain blocks receive a final half-pixel
+            // refinement. All probes are measured around the same base offset
+            // so a successful tap cannot bias the remaining search directions.
+            if (best > 0.012 && best < 0.105) {
+                vec2 subpixelBase = refinedOffset;
+                vec2 subpixelStep = fineStep * 0.5;
+                vec2 candidateOffset = subpixelBase + vec2(-subpixelStep.x, 0.0);
+                c = matchCost(refineCurrentSample, texture2D(u_previous,
+                    clamp(refineUv + candidateOffset, 0.0, 1.0)));
+                if (c < best) { second = best; best = c; refinedOffset = candidateOffset; }
+                else { second = min(second, c); }
+
+                candidateOffset = subpixelBase + vec2(subpixelStep.x, 0.0);
+                c = matchCost(refineCurrentSample, texture2D(u_previous,
+                    clamp(refineUv + candidateOffset, 0.0, 1.0)));
+                if (c < best) { second = best; best = c; refinedOffset = candidateOffset; }
+                else { second = min(second, c); }
+
+                candidateOffset = subpixelBase + vec2(0.0, -subpixelStep.y);
+                c = matchCost(refineCurrentSample, texture2D(u_previous,
+                    clamp(refineUv + candidateOffset, 0.0, 1.0)));
+                if (c < best) { second = best; best = c; refinedOffset = candidateOffset; }
+                else { second = min(second, c); }
+
+                candidateOffset = subpixelBase + vec2(0.0, subpixelStep.y);
+                c = matchCost(refineCurrentSample, texture2D(u_previous,
+                    clamp(refineUv + candidateOffset, 0.0, 1.0)));
+                if (c < best) { second = best; best = c; refinedOffset = candidateOffset; }
+                else { second = min(second, c); }
+            }
         }
         confidence = clamp((second - best) * 10.0, 0.0, 1.0);
         if (best > 0.105) confidence = 0.0;
