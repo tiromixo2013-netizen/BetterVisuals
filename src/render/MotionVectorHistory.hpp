@@ -1,0 +1,48 @@
+#pragma once
+
+#include <Geode/Geode.hpp>
+
+#include <array>
+#include <cstdint>
+#include <unordered_map>
+
+class MotionVectorHistory {
+public:
+    struct Point {
+        float x = 0.f;
+        float y = 0.f;
+    };
+
+    struct Sample {
+        std::array<Point, 4> previousCorners{};
+        std::array<Point, 4> currentCorners{};
+        bool valid = false;
+    };
+
+    void beginFrame();
+    void record(cocos2d::CCSprite* sprite);
+    void endFrame();
+    void erase(cocos2d::CCNode* node);
+
+    bool getSample(cocos2d::CCNode const* node, Sample& out) const;
+    std::uint64_t frame() const { return m_frame; }
+
+private:
+    struct Transform {
+        float a = 1.f, b = 0.f, c = 0.f, d = 1.f, tx = 0.f, ty = 0.f;
+        float width = 0.f, height = 0.f;
+    };
+
+    struct Entry {
+        Transform previous{};
+        Transform current{};
+        std::uint64_t lastSeenFrame = 0;
+        bool valid = false;
+    };
+
+    static Transform capture(cocos2d::CCSprite* sprite);
+    static std::array<Point, 4> corners(Transform const& transform);
+
+    std::unordered_map<cocos2d::CCNode const*, Entry> m_entries;
+    std::uint64_t m_frame = 0;
+};
