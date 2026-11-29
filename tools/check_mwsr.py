@@ -34,6 +34,12 @@ assert "auto const fallbackPrepared = g_renderScaleRenderer.prepare(" in main
 assert "auto const mwsrPrepared = g_mwsrRenderer.prepare();" in main
 assert "if (!mwsrPrepared)" in main
 assert "linear fallback remains active" in main
+# SGSR1 is compiled during post-process preparation, not on the first visible frame.
+assert "auto const sgsrPrepared = g_sgsrRenderer.prepare();" in main
+assert "if (!sgsrPrepared)" in main
+assert "SGSR1] Renderer unavailable during preparation; linear fallback remains active" in main
+assert main.index("auto const sgsrPrepared = g_sgsrRenderer.prepare();") < main.index("g_sgsrRenderer.apply(")
+assert "if (config.upscaling != UpscaleMethod::Sgsr)" in main
 assert main.index("auto const mwsrPrepared = g_mwsrRenderer.prepare();") < main.index("g_mwsrRenderer.apply(")
 assert "kAqr4Shader" not in shader_header
 assert "MWSR" in settings["upscale-method"]["one-of"]
