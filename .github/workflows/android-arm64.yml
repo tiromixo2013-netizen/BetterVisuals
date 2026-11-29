@@ -29,6 +29,7 @@ jobs:
           python3 tools/check_sgsr_alpha.py
           python3 tools/check_fsr_lite.py
           python3 tools/check_uer.py
+          python3 tools/check_uer_spd.py
 
       - name: Build Android64 Geode mod
         id: build
