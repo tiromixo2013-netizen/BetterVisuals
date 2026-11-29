@@ -4,6 +4,13 @@ from math import floor, isfinite
 
 EPSILON = 1e-7
 
+# The shared sharpness slider must not disable EASU by blending it with
+# bilinear. EASU reconstruction is fixed; sharpness is a separate post-step.
+fsr_shader = Path("src/shaders/upscale/FsrShader.cpp").read_text(encoding="utf-8")
+assert "vec3 easu = min(max4, max(min4, accumulation * (1.0 / weight)));" in fsr_shader
+assert "vec3 pixel = easu + (easu - bilinear) * (0.20 * sharpness);" in fsr_shader
+assert "mix(\n        bilinear," not in fsr_shader
+
 
 def sample_tap(
     image: list[list[tuple[float, float, float]]],
