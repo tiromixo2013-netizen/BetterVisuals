@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from math import floor, isfinite
+from pathlib import Path
 
 EPSILON = 1e-7
 
