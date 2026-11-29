@@ -22,6 +22,7 @@ namespace {
     constexpr GLenum kGlComputeShader = 0x91B9;
     constexpr GLenum kGlRgba8 = 0x8058;
     constexpr GLenum kGlWriteOnly = 0x88B9;
+    constexpr GLenum kGlReadOnly = 0x88B8;
     constexpr GLenum kGlImageBindingName = 0x8F3A;
     constexpr GLenum kGlImageBindingLevel = 0x8F3B;
     constexpr GLenum kGlImageBindingLayered = 0x8F3C;
@@ -32,6 +33,7 @@ namespace {
     constexpr GLenum kGlMaxComputeWorkGroupInvocations = 0x90EB;
     constexpr GLenum kGlMaxComputeWorkGroupSize = 0x91BF;
     constexpr GLenum kGlMaxImageUnits = 0x8F38;
+    constexpr GLenum kGlTextureBaseLevel = 0x813C;
     constexpr GLenum kGlTextureMaxLevel = 0x813D;
     constexpr GLbitfield kGlShaderImageAccessBarrierBit = 0x00000020;
     constexpr GLbitfield kGlTextureFetchBarrierBit = 0x00000008;
@@ -77,7 +79,7 @@ namespace {
         GLint level = 0;
         GLint layered = 0;
         GLint layer = 0;
-        GLint access = static_cast<GLint>(GL_READ_ONLY);
+        GLint access = static_cast<GLint>(kGlReadOnly);
         GLint format = static_cast<GLint>(kGlRgba8);
     };
 
@@ -129,7 +131,7 @@ precision highp float;
 precision highp int;
 
 layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
-layout(binding = 0) uniform sampler2D u_source;
+uniform sampler2D u_source;
 layout(rgba8, binding = 0) writeonly uniform highp image2D u_mip1;
 layout(rgba8, binding = 1) writeonly uniform highp image2D u_mip2;
 layout(rgba8, binding = 2) writeonly uniform highp image2D u_mip3;
@@ -288,7 +290,7 @@ namespace bv::render {
 
 #ifdef GEODE_IS_ANDROID
         auto const versionRaw = reinterpret_cast<char const*>(glGetString(GL_VERSION));
-        if (!versionRaw || std::string_view(versionRaw).find("OpenGL ES 3.1") == std::string_view::npos) {
+        if (!versionRaw || std::string_view(versionRaw).find("OpenGL ES 3.") == std::string_view::npos) {
             log::info("[UltraScale UER SPD] GLES 3.1 unavailable; legacy UER remains the fallback");
             return false;
         }
@@ -373,7 +375,7 @@ namespace bv::render {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+            glTexParameteri(GL_TEXTURE_2D, kGlTextureBaseLevel, 0);
             glTexParameteri(GL_TEXTURE_2D, kGlTextureMaxLevel, 3);
             for (GLint level = 0; level <= 3; ++level) {
                 auto const width = std::max<GLsizei>(1, inputWidth >> level);
@@ -430,7 +432,7 @@ namespace bv::render {
                     binding.layered ? GL_TRUE : GL_FALSE, binding.layer,
                     static_cast<GLenum>(binding.access), static_cast<GLenum>(binding.format));
             } else {
-                api.bindImageTexture(unit, 0, 0, GL_FALSE, 0, GL_READ_ONLY, kGlRgba8);
+                api.bindImageTexture(unit, 0, 0, GL_FALSE, 0, kGlReadOnly, kGlRgba8);
             }
         }
 
