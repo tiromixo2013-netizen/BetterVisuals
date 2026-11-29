@@ -106,7 +106,8 @@ def main() -> int:
             allowed = (
                 path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
             ) or (
-                path == RENDER / "NISRenderer.cpp" and match.group(0) == "GEODE_IS_ANDROID"
+                path in {RENDER / "NISRenderer.cpp", RENDER / "UerSpdRenderer.cpp"}
+                and match.group(0) == "GEODE_IS_ANDROID"
             )
             if not allowed:
                 line_number = text.count("\n", 0, match.start()) + 1
