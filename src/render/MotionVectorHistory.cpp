@@ -1,5 +1,6 @@
 #include "MotionVectorHistory.hpp"
 
+#include <algorithm>
 #include <array>
 
 void MotionVectorHistory::beginFrame() {
@@ -9,9 +10,19 @@ void MotionVectorHistory::beginFrame() {
 MotionVectorHistory::Transform MotionVectorHistory::capture(cocos2d::CCSprite* sprite) {
     auto const world = sprite->nodeToWorldTransform();
     auto const size = sprite->getContentSize();
+    auto const quad = sprite->getQuad();
+
+    // Keep the engine's actual per-vertex Z and draw-order metadata. Z-order
+    // is only a 2D ordering hint; it is not physical/geometric scene depth.
+    float const vertexZ = (quad.bl.vertices.z + quad.br.vertices.z +
+        quad.tl.vertices.z + quad.tr.vertices.z) * 0.25f;
+    bool const quadHasArea =
+        (quad.bl.vertices.x != quad.br.vertices.x || quad.bl.vertices.y != quad.br.vertices.y) &&
+        (quad.bl.vertices.x != quad.tl.vertices.x || quad.bl.vertices.y != quad.tl.vertices.y);
+
     return {
         world.a, world.b, world.c, world.d, world.tx, world.ty,
-        size.width, size.height
+        size.width, size.height, vertexZ, sprite->getZOrder(), quadHasArea
     };
 }
 
@@ -44,17 +55,35 @@ void MotionVectorHistory::record(cocos2d::CCSprite* sprite) {
     bool const consecutive = entry.lastSeenFrame + 1 == m_frame;
     entry.previous = consecutive ? entry.current : current;
     entry.current = current;
-    entry.valid = consecutive;
+    entry.valid = consecutive && current.visible && entry.previous.visible;
     entry.lastSeenFrame = m_frame;
 }
 
 void MotionVectorHistory::endFrame() {
-    // Keep only sprites visited in this frame; hidden/removed sprites cannot
-    // leave stale pointer history that could be mistaken for a new object.
+    // Drop sprites not submitted this frame, preventing stale pointer history
+    // and invalid motion after an object disappears or is detached.
     for (auto it = m_entries.begin(); it != m_entries.end();) {
         if (it->second.lastSeenFrame != m_frame) it = m_entries.erase(it);
         else ++it;
     }
+
+    bool hasVisibleSprite = false;
+    int minZ = 0;
+    int maxZ = 0;
+    for (auto const& [node, entry] : m_entries) {
+        (void)node;
+        if (!entry.current.visible) continue;
+        if (!hasVisibleSprite) {
+            minZ = maxZ = entry.current.zOrder;
+            hasVisibleSprite = true;
+        }
+        else {
+            minZ = std::min(minZ, entry.current.zOrder);
+            maxZ = std::max(maxZ, entry.current.zOrder);
+        }
+    }
+    m_minZOrder = hasVisibleSprite ? minZ : 0;
+    m_maxZOrder = hasVisibleSprite ? maxZ : 0;
 }
 
 void MotionVectorHistory::erase(cocos2d::CCNode* node) {
@@ -67,7 +96,16 @@ bool MotionVectorHistory::getSample(cocos2d::CCNode const* node, Sample& out) co
 
     auto const& entry = it->second;
     out.valid = entry.valid;
+    out.visible = entry.current.visible;
     out.previousCorners = corners(entry.previous);
     out.currentCorners = corners(entry.current);
+    out.previousVertexZ = entry.previous.vertexZ;
+    out.currentVertexZ = entry.current.vertexZ;
+    out.zOrder = entry.current.zOrder;
+
+    int const zRange = m_maxZOrder - m_minZOrder;
+    out.pseudoDepth = zRange > 0
+        ? static_cast<float>(entry.current.zOrder - m_minZOrder) / static_cast<float>(zRange)
+        : 0.5f;
     return true;
 }
