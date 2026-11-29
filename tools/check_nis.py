@@ -15,6 +15,10 @@ assert 'value == "NVIDIA NIS"' in main
 assert "g_nisRenderer.prepare" in main
 assert "g_nisRenderer.apply" in main
 assert "g_nisRenderer.reset" in main
+assert "GlStateGuard state;" in renderer
+assert "UniformBufferBindingGuard" in renderer
+assert "glBindBuffer(kGlUniformBuffer, static_cast<GLuint>(previous));" in renderer
+assert "if (outputWidth <= 0 || outputHeight <= 0) return false;\n        GlStateGuard state;\n        if (!initialize()) return false;" in renderer
 assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
 assert 'load<DispatchCompute>("glDispatchCompute")' in renderer
 assert "memoryBarrier(kGlShaderImageAccessBarrierBit | kGlTextureFetchBarrierBit)" in renderer
