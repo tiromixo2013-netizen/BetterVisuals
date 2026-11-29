@@ -235,6 +235,19 @@ namespace bv::render {
         m_attempted = true;
 
 #ifdef GEODE_IS_ANDROID
+        // Initialization creates coefficient textures and a UBO. Keep those
+        // bindings local so selecting NIS cannot leak state into the game.
+        GlStateGuard state;
+        struct UniformBufferBindingGuard {
+            GLint previous = 0;
+            UniformBufferBindingGuard() {
+                glGetIntegerv(kGlUniformBufferBinding, &previous);
+            }
+            ~UniformBufferBindingGuard() {
+                glBindBuffer(kGlUniformBuffer, static_cast<GLuint>(previous));
+            }
+        } uniformBufferBindingGuard;
+
         if (!supportsGles31()) {
             log::warn("[NVIDIA NIS] OpenGL ES 3.1 compute is unavailable; using shared-sharpness fallback");
             return false;
@@ -314,7 +327,9 @@ namespace bv::render {
     }
 
     bool NISRenderer::prepare(GLsizei outputWidth, GLsizei outputHeight) {
-        if (outputWidth <= 0 || outputHeight <= 0 || !initialize()) return false;
+        if (outputWidth <= 0 || outputHeight <= 0) return false;
+        GlStateGuard state;
+        if (!initialize()) return false;
         if (outputWidth != m_outputWidth || outputHeight != m_outputHeight) {
 #ifdef GEODE_IS_ANDROID
             if (!m_outputTexture) glGenTextures(1, &m_outputTexture);
