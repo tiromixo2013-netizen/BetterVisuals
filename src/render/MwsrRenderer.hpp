@@ -8,6 +8,7 @@ namespace bv::render {
 
     class MwsrRenderer final {
     public:
+        bool prepare();
         bool apply(
             GLuint inputTexture, GLsizei inputWidth, GLsizei inputHeight,
             GLsizei outputWidth, GLsizei outputHeight, bool chroma444, GLfloat sharpness
@@ -15,7 +16,6 @@ namespace bv::render {
         void reset();
 
     private:
-        bool prepare();
         GLuint m_program = 0;
         GLint m_textureUniform = -1;
         GLint m_texelScaleUniform = -1;
