@@ -8,6 +8,9 @@
     #undef glBindVertexArray
     #undef glDeleteVertexArrays
     #undef glGenVertexArrays
+    #define glBindVertexArray glBindVertexArrayCoreDecl
+    #define glDeleteVertexArrays glDeleteVertexArraysCoreDecl
+    #define glGenVertexArrays glGenVertexArraysCoreDecl
     #include <GLES3/gl31.h>
     #pragma pop_macro("glGenVertexArrays")
     #pragma pop_macro("glDeleteVertexArrays")
