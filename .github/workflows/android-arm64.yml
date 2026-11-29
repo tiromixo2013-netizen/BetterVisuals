@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - deep-repair/android-opengl-hooks
+      - feature/gles-fg-2-smart-frame-pacing
   pull_request:
     branches:
       - deep-repair/android-opengl-hooks
