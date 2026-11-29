@@ -9,7 +9,7 @@ namespace bv::render {
         bool prepare();
         bool apply(
             GLuint inputTexture, GLsizei inputWidth, GLsizei inputHeight,
-            GLsizei outputWidth, GLsizei outputHeight, int operationMode
+            GLsizei outputWidth, GLsizei outputHeight, int operationMode, GLfloat sharpness
         );
         void reset();
 
@@ -22,6 +22,7 @@ namespace bv::render {
         GLint m_alphaTextureUniform = -1;
         GLint m_viewportUniform = -1;
         GLint m_operationModeUniform = -1;
+        GLint m_sharpnessUniform = -1;
         GLint m_rgbYTextureUniform = -1;
         GLsizei m_rgbYWidth = 0;
         GLsizei m_rgbYHeight = 0;
