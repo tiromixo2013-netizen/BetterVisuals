@@ -8,6 +8,7 @@
 #include "render/SgsrRenderer.hpp"
 #include "render/MwsrRenderer.hpp"
 #include "render/NISRenderer.hpp"
+#include "render/MotionVectorHistory.hpp"
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
 
@@ -150,6 +151,7 @@ namespace {
     std::atomic<bool> g_fullSceneEnabled = false;
     geode::Hook* g_sceneVisitHook = nullptr;
     geode::Hook* g_gameLayerVisitHook = nullptr;
+    MotionVectorHistory g_motionVectorHistory;
     std::atomic<bool> g_temporarilyDisabled = false;
     std::atomic<bool> g_disablePopupShown = false;
     bv::render::PostProcessPipeline g_postProcessPipeline;
@@ -2070,12 +2072,29 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
     }
 
     void visit() {
+        auto* director = CCDirector::get();
+        bool const isRunningScene = director &&
+            static_cast<CCNode*>(this) == director->getRunningScene();
+        if (isRunningScene) {
+            g_motionVectorHistory.beginFrame();
+        }
+        if (auto* sprite = typeinfo_cast<CCSprite*>(this)) {
+            g_motionVectorHistory.record(sprite);
+        }
+
+        auto finishMotionFrame = [isRunningScene] {
+            if (isRunningScene) {
+                g_motionVectorHistory.endFrame();
+            }
+        };
+
         if (!g_fullSceneEnabled.load(std::memory_order_relaxed) ||
             g_temporarilyDisabled.load(std::memory_order_relaxed) ||
             !g_modEnabled.load(std::memory_order_relaxed) || g_isSceneVisitActive ||
-            static_cast<CCNode*>(this) != CCDirector::get()->getRunningScene()) {
+            !isRunningScene) {
             teardownDisabledPostProcess();
             CCNode::visit();
+            finishMotionFrame();
             return;
         }
 
@@ -2084,6 +2103,12 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             CCNode::visit();
         });
         g_isSceneVisitActive = false;
+        finishMotionFrame();
+    }
+
+    void onExit() {
+        g_motionVectorHistory.erase(this);
+        CCNode::onExit();
     }
 };
 
