@@ -43,6 +43,9 @@ def main() -> None:
     assert "updateUpscaleQualityPreset" in source
     assert "presetScale > 0.f ? presetScale : configuredScale" in source
     assert "config.upscaling == UpscaleMethod::Fsr" in source
+    assert "config.upscaling == UpscaleMethod::FsrLite" in source
+    assert "config.upscaling == UpscaleMethod::UltraScaleUer" in source
+    assert "config.upscaling == UpscaleMethod::Nis" in source
     assert "config.upscaling == UpscaleMethod::Sgsr" in source
     assert "config.upscaling == UpscaleMethod::Mwsr" in source
     assert 'bindStringSetting("upscale-quality-preset", updateUpscaleQualityPreset)' in source
