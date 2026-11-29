@@ -10,6 +10,9 @@ EPSILON = 1e-7
 fsr_shader = Path("src/shaders/upscale/FsrShader.cpp").read_text(encoding="utf-8")
 assert "vec3 easu = min(max4, max(min4, accumulation * (1.0 / weight)));" in fsr_shader
 assert "vec3 pixel = easu + (easu - bilinear) * (0.20 * sharpness);" in fsr_shader
+assert "float outputAlpha = texture2D(u_texture, v_texCoord).a;" in fsr_shader
+assert "pixel = min(pixel, vec3(outputAlpha));" in fsr_shader
+assert "gl_FragColor = vec4(pixel, outputAlpha);" in fsr_shader
 assert "mix(\n        bilinear," not in fsr_shader
 
 
