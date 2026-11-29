@@ -83,6 +83,15 @@
                 "android"
             ]
         },
+        "motion-matrix-probe": {
+            "type": "bool",
+            "name": "Motion Matrix Probe (Experimental)",
+            "description": "Opt-in CPU-side affine-transform telemetry for up to 512 visible CCSprites. Diagnostic only: does not generate a motion-vector texture; batched sprites and non-sprite renderables are not covered yet. Logs estimated CPU probe cost every 120 frames.",
+            "default": false,
+            "platforms": [
+                "android"
+            ]
+        },
         "fps-smooth-motion": {
             "type": "bool",
             "name": "FPS Smooth Motion (Android)",
