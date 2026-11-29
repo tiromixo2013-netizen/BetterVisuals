@@ -3,6 +3,7 @@
 #include "render/GlStateGuard.hpp"
 #include "render/PostProcessPipeline.hpp"
 #include "render/PostProcessRenderer.hpp"
+#include "render/UerSpdRenderer.hpp"
 #include "render/SmaaRenderer.hpp"
 #include "render/SgsrRenderer.hpp"
 #include "render/MwsrRenderer.hpp"
@@ -158,6 +159,8 @@ namespace {
     bv::render::PostProcessRenderer g_fsrRenderer;
     bv::render::PostProcessRenderer g_fsrLiteRenderer;
     bv::render::PostProcessRenderer g_ultraScaleUerRenderer;
+    bv::render::UerSpdRenderer g_uerSpdRenderer;
+    std::atomic<bool> g_uerSpdFallbackLogged = false;
     std::atomic<bool> g_uerPrepareLogged = false;
     std::atomic<bool> g_uerApplyLogged = false;
     std::atomic<bool> g_uerBypassLogged = false;
@@ -209,6 +212,7 @@ namespace {
         g_fsrRenderer.reset();
         g_fsrLiteRenderer.reset();
         g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
         g_mwsrRenderer.reset();
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
@@ -488,6 +492,7 @@ namespace {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
                 g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
                         g_mwsrRenderer.reset();
                 g_renderScaleRenderer.reset();
                 g_ssaaRenderer.reset();
@@ -500,6 +505,7 @@ namespace {
                 g_renderScaleRenderer.reset();
                 g_fsrLiteRenderer.reset();
                 g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
                         g_mwsrRenderer.reset();
                 g_ssaaRenderer.reset();
                 prepared = g_fsrRenderer.prepare(bv::shaders::kFsrShader, key.width, key.height);
@@ -516,24 +522,32 @@ namespace {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
                 g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
                 g_mwsrRenderer.reset();
                 g_ssaaRenderer.reset();
-                prepared = g_ultraScaleUerRenderer.prepare(
+                auto const spdPrepared = g_uerSpdRenderer.prepare(key.width, key.height);
+                auto const legacyPrepared = g_ultraScaleUerRenderer.prepare(
                     bv::shaders::kUltraScaleUerShader, key.width, key.height
                 );
-                if (prepared && !g_uerPrepareLogged.exchange(true, std::memory_order_relaxed)) {
-                    log::info("[UltraScale UER] Shader prepared successfully at {}x{}; shared preset scale {:.2f}",
+                prepared = spdPrepared || legacyPrepared;
+                if (spdPrepared) {
+                    log::info("[UltraScale UER 2.0] Multi-scale SPD-inspired path prepared at {}x{}; shared preset scale {:.2f}",
                         key.width, key.height, g_upscaleQualityScale.load(std::memory_order_relaxed));
                 }
-                else if (!prepared) {
-                    log::error("[UltraScale UER] Shader preparation failed at {}x{}; UER will not run",
+                else if (legacyPrepared) {
+                    log::warn("[UltraScale UER 2.0] GLES compute path unavailable; prepared legacy UER fallback");
+                }
+                else {
+                    log::error("[UltraScale UER] Both multi-scale and legacy shader preparation failed at {}x{}",
                         key.width, key.height);
                 }
+                if (prepared) g_uerPrepareLogged.store(true, std::memory_order_relaxed);
             }
             else if (config.upscaling == UpscaleMethod::Nis) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
                 g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
                 g_mwsrRenderer.reset();
                 g_sgsrRenderer.reset();
                 g_ssaaRenderer.reset();
@@ -550,6 +564,7 @@ namespace {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
                 g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
                         g_ssaaRenderer.reset();
                 // Prepare a cheap linear fallback in case GLES 3.0 or shader
                 // compilation is unavailable in the active game context.
@@ -561,6 +576,7 @@ namespace {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
                 g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
                 g_mwsrRenderer.reset();
                 g_ssaaRenderer.reset();
                 prepared = g_renderScaleRenderer.prepare(
@@ -573,6 +589,7 @@ namespace {
             g_fsrRenderer.reset();
             g_fsrLiteRenderer.reset();
             g_ultraScaleUerRenderer.reset();
+        g_uerSpdRenderer.reset();
             g_mwsrRenderer.reset();
             g_nisRenderer.reset();
             g_ssaaRenderer.reset();
@@ -955,7 +972,12 @@ namespace {
                         log::info("[UltraScale UER] APPLY reached; input {}x{}, output {}x{}, sharpness {:.2f}",
                             internalWidth, internalHeight, width, height, sharpness);
                     }
-                    g_ultraScaleUerRenderer.apply(sourceTexture, sharpness);
+                    if (!g_uerSpdRenderer.apply(sourceTexture, internalWidth, internalHeight, sharpness)) {
+                        if (!g_uerSpdFallbackLogged.exchange(true, std::memory_order_relaxed)) {
+                            log::warn("[UltraScale UER 2.0] Multi-scale dispatch failed; switching to legacy UER");
+                        }
+                        g_ultraScaleUerRenderer.apply(sourceTexture, sharpness);
+                    }
                 }
                 else if (config.upscaling == UpscaleMethod::Nis) {
                     if (!g_nisRenderer.apply(
