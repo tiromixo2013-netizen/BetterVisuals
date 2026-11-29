@@ -11,6 +11,9 @@ settings = json.loads(Path("mod.json").read_text(encoding="utf-8"))["settings"]
 assert shader.count("texture2D(u_texture,") == 6
 assert "bilinearFallback" in shader
 assert "orientationConfidence" in shader
+assert "vec3 reconstructed = mix(bilinearFallback.rgb, directional, edgeConfidence)" in shader
+assert "reconstructionWeight = edgeConfidence * clamp(u_sharpness" not in shader
+assert "(reconstructed - bilinearFallback.rgb) * (0.20 * clamp(u_sharpness, 0.0, 1.0))" in shader
 assert "float outputAlpha = bilinearFallback.a" in shader
 assert "result = min(result, vec3(outputAlpha))" in shader
 assert "gl_FragColor = vec4(result, outputAlpha)" in shader
