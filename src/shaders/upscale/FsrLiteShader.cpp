@@ -42,8 +42,12 @@ void main() {
 
     float edgeConfidence = smoothstep(0.012, 0.09, edgeEnergy) *
         smoothstep(0.08, 0.42, orientationConfidence);
-    float reconstructionWeight = edgeConfidence * clamp(u_sharpness, 0.0, 1.0);
-    vec3 result = mix(bilinearFallback.rgb, directional, reconstructionWeight);
+    // Reconstruction remains active at zero sharpness. The shared sharpness
+    // control only adds a restrained post-reconstruction edge boost.
+    vec3 reconstructed = mix(bilinearFallback.rgb, directional, edgeConfidence);
+    vec3 result = reconstructed +
+        (reconstructed - bilinearFallback.rgb) * (0.20 * clamp(u_sharpness, 0.0, 1.0));
+    result = clamp(result, neighborhoodMin, neighborhoodMax);
 
     // Keep the smoothly filtered source alpha and constrain reconstructed
     // premultiplied RGB to it, preventing transparent-edge halos.
