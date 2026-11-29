@@ -48,6 +48,7 @@ layout(location = 0) out vec4 oColor;
 
 const vec3 LUMA = vec3(0.25, 0.625, 0.125);
 uniform bool uChroma444;
+uniform float uSharpness;
 
 
 vec3 S(vec2 uv) {
@@ -118,6 +119,8 @@ void main() {
     mediump vec3 mx = max(hM, max(hA, hB));
     mediump vec3 mg = (mx - mn) * uBound.x;
     vec3 result = clamp(R, max(mn - mg, vec3(0.0)), mx + mg);
+    result += (result - rM) * (0.25 * clamp(uSharpness, 0.0, 1.0));
+    result = clamp(result, mn, mx);
     result = min(result, vec3(outAlpha));
     oColor = vec4(result, outAlpha);
 }
@@ -214,8 +217,9 @@ namespace bv::render {
         m_kernelUniform = glGetUniformLocation(m_program, "uKernel");
         m_boundUniform = glGetUniformLocation(m_program, "uBound");
         m_chroma444Uniform = glGetUniformLocation(m_program, "uChroma444");
+        m_sharpnessUniform = glGetUniformLocation(m_program, "uSharpness");
         if (m_textureUniform < 0 || m_texelScaleUniform < 0 || m_dimsAcrossUniform < 0 ||
-            m_kernelUniform < 0 || m_boundUniform < 0 || m_chroma444Uniform < 0) {
+            m_kernelUniform < 0 || m_boundUniform < 0 || m_chroma444Uniform < 0 || m_sharpnessUniform < 0) {
             log::error("[MWSR] Shader is missing required uniforms");
             glDeleteProgram(m_program);
             m_program = 0;
@@ -229,7 +233,7 @@ namespace bv::render {
 
     bool MwsrRenderer::apply(
         GLuint inputTexture, GLsizei inputWidth, GLsizei inputHeight,
-        GLsizei outputWidth, GLsizei outputHeight, bool chroma444
+        GLsizei outputWidth, GLsizei outputHeight, bool chroma444, GLfloat sharpness
     ) {
         if (!inputTexture || inputWidth <= 0 || inputHeight <= 0 ||
             outputWidth <= 0 || outputHeight <= 0 ||
@@ -275,6 +279,7 @@ namespace bv::render {
         glUniform4f(m_kernelUniform, p[0], p[1], p[2], p[4]);
         glUniform4f(m_boundUniform, p[5], 1.0f, 0.0f, 0.0f);
         glUniform1i(m_chroma444Uniform, chroma444 ? 1 : 0);
+        glUniform1f(m_sharpnessUniform, std::clamp(sharpness, 0.f, 1.f));
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, inputTexture);
         m_quad.bind();
@@ -292,6 +297,7 @@ namespace bv::render {
         m_kernelUniform = -1;
         m_boundUniform = -1;
         m_chroma444Uniform = -1;
+        m_sharpnessUniform = -1;
         m_attempted = false;
         m_cachedKernel = {};
         m_cachedInputWidth = 0;
