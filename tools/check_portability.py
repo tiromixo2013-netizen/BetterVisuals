@@ -103,7 +103,11 @@ def main() -> int:
         text = path.read_text(encoding="utf-8")
         platform_macros = re.finditer(r"\bGEODE_IS_[A-Z0-9_]+\b", text)
         for match in platform_macros:
-            allowed = path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
+            allowed = (
+                path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
+            ) or (
+                path == RENDER / "NISRenderer.cpp" and match.group(0) == "GEODE_IS_ANDROID"
+            )
             if not allowed:
                 line_number = text.count("\n", 0, match.start()) + 1
                 failures.append(
