@@ -29,6 +29,12 @@ assert "m_cachedInputWidth != inputWidth" in renderer
 assert "m_cachedOutputHeight != outputHeight" in renderer
 assert "m_cachedKernel = {p.kc, p.ft, p.kg, p.kr, p.kwc, p.kl}" in renderer
 assert "class MwsrRenderer final" in header
+assert "bool prepare();" in header
+assert "auto const fallbackPrepared = g_renderScaleRenderer.prepare(" in main
+assert "auto const mwsrPrepared = g_mwsrRenderer.prepare();" in main
+assert "if (!mwsrPrepared)" in main
+assert "linear fallback remains active" in main
+assert main.index("auto const mwsrPrepared = g_mwsrRenderer.prepare();") < main.index("g_mwsrRenderer.apply(")
 assert "kAqr4Shader" not in shader_header
 assert "MWSR" in settings["upscale-method"]["one-of"]
 assert "AQR-4" not in settings["upscale-method"]["one-of"]
@@ -50,4 +56,4 @@ assert "updateUpscaleQualityPreset" in main
 assert "g_fsrPresetScale" not in main
 assert "g_sgsrPresetScale" not in main
 assert "g_mwsrPresetScale" not in main
-print("MWSR registration, preset, alpha-compositing and AQR-4 removal checks passed.")
+print("MWSR registration, early shader preparation, safe fallback, preset, alpha-compositing and AQR-4 removal checks passed.")
