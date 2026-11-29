@@ -19,7 +19,7 @@ assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
 assert "glDispatchCompute" in renderer
 assert "glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT)" in renderer
 assert "NVScalerUpdateConfig" in renderer
-assert "coef_scale" in renderer and "coef_USM" in renderer
+assert "coef_scale" in renderer and "coef_usm" in renderer
 assert "GL_RGBA32F" in renderer and "GL_RGBA8" in renderer
 assert "NVScaler(gl_WorkGroupID.xy, gl_LocalInvocationID.x)" in renderer
 assert "textureGather(x, pos" in shader
