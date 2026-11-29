@@ -41,6 +41,8 @@
 #include <cmath>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
+#include <Geode/modify/CCSprite.hpp>
 
 using namespace geode::prelude;
 
@@ -182,6 +184,94 @@ namespace {
     std::optional<PostProcessFailureKey> g_failedPostProcessKey;
     bool g_isSceneVisitActive = false;
     bool g_isSceneCaptureActive = false;
+
+#ifdef GEODE_IS_ANDROID
+    // Experimental CPU-side transform probe. It records affine transforms only;
+    // it does not yet render a per-pixel motion-vector texture.
+    struct MotionMatrixSample {
+        float a = 1.f, b = 0.f, c = 0.f, d = 1.f, tx = 0.f, ty = 0.f;
+        std::uint64_t frame = 0;
+    };
+    std::unordered_map<CCSprite*, MotionMatrixSample> g_motionMatrixSamples;
+    std::atomic<bool> g_motionMatrixProbeEnabled = false;
+    std::uint64_t g_motionMatrixFrame = 0;
+    std::uint64_t g_motionMatrixSampleCount = 0;
+    std::uint64_t g_motionMatrixChangedCount = 0;
+    std::uint64_t g_motionMatrixEstimatedMicros = 0;
+    std::uint64_t g_motionMatrixFrameSamples = 0;
+    std::uint64_t g_motionMatrixFrameChanges = 0;
+    std::uint64_t g_motionMatrixFrameEstimatedMicros = 0;
+
+    void beginMotionMatrixProbeFrame() {
+        ++g_motionMatrixFrame;
+        g_motionMatrixFrameSamples = 0;
+        g_motionMatrixFrameChanges = 0;
+        g_motionMatrixFrameEstimatedMicros = 0;
+        if ((g_motionMatrixFrame % 120) == 0) {
+            for (auto it = g_motionMatrixSamples.begin(); it != g_motionMatrixSamples.end();) {
+                if (g_motionMatrixFrame > it->second.frame + 2) it = g_motionMatrixSamples.erase(it);
+                else ++it;
+            }
+        }
+    }
+
+    void recordMotionMatrix(CCSprite* sprite) {
+        if (!sprite || !g_motionMatrixProbeEnabled.load(std::memory_order_relaxed) ||
+            !g_isSceneVisitActive) return;
+        auto it = g_motionMatrixSamples.find(sprite);
+        if (it != g_motionMatrixSamples.end() && it->second.frame == g_motionMatrixFrame) return;
+        if (it == g_motionMatrixSamples.end() && g_motionMatrixSamples.size() >= 512) return;
+
+        bool const measure = (g_motionMatrixFrameSamples & 7u) == 0u;
+        auto const start = measure ? std::chrono::steady_clock::now() :
+            std::chrono::steady_clock::time_point{};
+        auto const transform = sprite->nodeToWorldTransform();
+        MotionMatrixSample current{
+            transform.a, transform.b, transform.c, transform.d,
+            transform.tx, transform.ty, g_motionMatrixFrame
+        };
+
+        if (it != g_motionMatrixSamples.end() &&
+            it->second.frame + 1 == g_motionMatrixFrame) {
+            auto const& previous = it->second;
+            auto const dx = current.tx - previous.tx;
+            auto const dy = current.ty - previous.ty;
+            auto const linearDelta =
+                std::abs(current.a - previous.a) + std::abs(current.b - previous.b) +
+                std::abs(current.c - previous.c) + std::abs(current.d - previous.d);
+            if (std::abs(dx) + std::abs(dy) + linearDelta > 0.01f) {
+                ++g_motionMatrixFrameChanges;
+            }
+        }
+        if (it == g_motionMatrixSamples.end()) g_motionMatrixSamples.emplace(sprite, current);
+        else it->second = current;
+
+        ++g_motionMatrixFrameSamples;
+        if (measure) {
+            auto const elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - start
+            ).count();
+            g_motionMatrixFrameEstimatedMicros +=
+                static_cast<std::uint64_t>(std::max<std::int64_t>(0, elapsed)) * 8;
+        }
+    }
+
+    void endMotionMatrixProbeFrame() {
+        if ((g_motionMatrixFrame % 120) != 0) return;
+        log::info(
+            "[MotionMatrixProbe] 120-frame sample: avg visible tracked sprites={}, "
+            "avg changed transforms={}, estimated CPU probe cost={} us/frame, "
+            "tracked capacity={}/512. Transform telemetry only; no motion-vector texture yet.",
+            g_motionMatrixSampleCount / 120,
+            g_motionMatrixChangedCount / 120,
+            g_motionMatrixEstimatedMicros / 120,
+            g_motionMatrixSamples.size()
+        );
+        g_motionMatrixSampleCount = 0;
+        g_motionMatrixChangedCount = 0;
+        g_motionMatrixEstimatedMicros = 0;
+    }
+#endif
     GLsizei g_captureWidth = 0;
     GLsizei g_captureHeight = 0;
     GLsizei g_captureFullWidth = 0;
@@ -1912,6 +2002,7 @@ $on_mod(Loaded) {
         g_glesMultiFgMultiplier.store(multiplier, std::memory_order_relaxed);
     });
     bindBoolSetting("fps-smooth-motion", g_fpsSmoothMotionEnabled);
+    bindBoolSetting("motion-matrix-probe", g_motionMatrixProbeEnabled);
     bindBoolSetting("camera-smooth-motion", g_cameraSmoothMotionEnabled);
     g_renderGpuProfiler.setEnabled(Mod::get()->getSettingValue<bool>("render-gpu-diagnostics"));
     listenForSettingChanges<bool>("render-gpu-diagnostics", [](bool enabled) {
@@ -1961,6 +2052,16 @@ $on_mod(Loaded) {
     bindBoolSetting("vhs-enabled", g_vhsEnabled);
     bindBoolSetting("crt-enabled", g_crtEnabled);
 }
+
+#ifdef GEODE_IS_ANDROID
+class $modify(BetterVisualsMotionMatrixSpriteHook, CCSprite) {
+    void draw() {
+        // First-stage probe: batched sprites and non-sprite renderables are not covered yet.
+        recordMotionMatrix(this);
+        CCSprite::draw();
+    }
+};
+#endif
 
 class $modify(BetterVisualsDirectorHook, CCDirector) {
     void setProjection(ccDirectorProjection kProjection) {
@@ -2014,9 +2115,22 @@ class $modify(BetterVisualsGameLayer, GJBaseGameLayer) {
         }
 
         g_isSceneVisitActive = true;
+#ifdef GEODE_IS_ANDROID
+        if (g_motionMatrixProbeEnabled.load(std::memory_order_relaxed)) {
+            beginMotionMatrixProbeFrame();
+        }
+#endif
         renderSceneWithPostProcessing([this] {
             GJBaseGameLayer::visit();
         });
+#ifdef GEODE_IS_ANDROID
+        if (g_motionMatrixProbeEnabled.load(std::memory_order_relaxed)) {
+            g_motionMatrixSampleCount += g_motionMatrixFrameSamples;
+            g_motionMatrixChangedCount += g_motionMatrixFrameChanges;
+            g_motionMatrixEstimatedMicros += g_motionMatrixFrameEstimatedMicros;
+            endMotionMatrixProbeFrame();
+        }
+#endif
         g_isSceneVisitActive = false;
     }
 };
