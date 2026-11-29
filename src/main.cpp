@@ -564,13 +564,20 @@ namespace {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
                 g_ultraScaleUerRenderer.reset();
-        g_uerSpdRenderer.reset();
-                        g_ssaaRenderer.reset();
-                // Prepare a cheap linear fallback in case GLES 3.0 or shader
-                // compilation is unavailable in the active game context.
-                prepared = g_renderScaleRenderer.prepare(
+                g_uerSpdRenderer.reset();
+                g_sgsrRenderer.reset();
+                g_nisRenderer.reset();
+                g_ssaaRenderer.reset();
+                // Compile MWSR during preparation, not on its first presented
+                // frame. Keep the linear renderer ready as a safe fallback.
+                auto const fallbackPrepared = g_renderScaleRenderer.prepare(
                     bv::shaders::kRenderScaleShader, key.width, key.height
                 );
+                auto const mwsrPrepared = g_mwsrRenderer.prepare();
+                if (!mwsrPrepared) {
+                    log::warn("[MWSR] Renderer unavailable during preparation; linear fallback remains active");
+                }
+                prepared = fallbackPrepared;
             }
             else {
                 g_fsrRenderer.reset();
