@@ -19,7 +19,10 @@ assert "textureGather(u_texture, coord, 3)" in sgsr
 assert "textureGather(u_texture, coord, 1)" in sgsr
 assert "outColor = vec4(source.rgb, luma)" in sgsr
 assert "textureLod(u_alphaTexture, v_uv, 0.0).a" in sgsr
-assert "color = min(color, vec3(sourceAlpha))" in sgsr
+assert "color = clamp(color, vec3(0.0), vec3(sourceAlpha))" in sgsr
+assert "uniform float u_sharpness" in sgsr
+assert "m_sharpnessUniform" in sgsr
+assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
 assert "m_rgbYFramebuffer" in sgsr
 assert "m_rgbYTexture" in sgsr
 assert "glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(callerFramebuffer))" in sgsr
