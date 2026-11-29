@@ -31,5 +31,6 @@ void main() {
     extern render::PostProcessShader const kRenderScaleShader;
     extern render::PostProcessShader const kFsrShader;
     extern render::PostProcessShader const kFsrLiteShader;
+    extern render::PostProcessShader const kUltraScaleUerShader;
 
 } // namespace bv::shaders
