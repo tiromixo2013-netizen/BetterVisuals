@@ -19,6 +19,7 @@
 #include <Geode/modify/CCEGLViewProtocol.hpp>
 #include <Geode/modify/CCNode.hpp>
 #include <Geode/modify/CCSprite.hpp>
+#include <Geode/modify/CCSpriteBatchNode.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/MenuLayer.hpp>
@@ -2063,14 +2064,22 @@ class $modify(BetterVisualsPlayLayerCameraHook, PlayLayer) {
 
 };
  
-// CCSpriteBatchNode::visit bypasses child visit() and calls updateTransform()
-// directly for every batched sprite. Track those sprites here after Cocos has
-// refreshed their quad/atlas data; this does not modify the quad or GL state.
-class $modify(BetterVisualsBatchSpriteHistoryHook, CCSprite) {
-    void updateTransform() {
-        CCSprite::updateTransform();
-        if (g_motionHistoryFrameActive) {
-            g_motionVectorHistory.record(this);
+// CCSpriteBatchNode bypasses child visit() calls, and updateTransform()
+// only recalculates dirty sprites. Walk its stable descendants list after the
+// batch visit so unchanged sprites remain present in the per-frame history too.
+// This is CPU-side bookkeeping only; it does not touch atlas data or GL state.
+class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
+    void visit() {
+        CCSpriteBatchNode::visit();
+        if (!g_motionHistoryFrameActive) return;
+
+        auto* descendants = getDescendants();
+        if (!descendants) return;
+
+        for (unsigned int i = 0; i < descendants->count(); ++i) {
+            if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(descendants->objectAtIndex(i))) {
+                g_motionVectorHistory.record(sprite);
+            }
         }
     }
 };
