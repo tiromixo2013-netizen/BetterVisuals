@@ -12,6 +12,9 @@ settings = json.loads(Path("mod.json").read_text(encoding="utf-8"))["settings"]
 assert "UpscaleMethod::Mwsr" in main
 assert "g_mwsrRenderer.apply(" in main
 assert "g_mwsrChroma444.load(std::memory_order_relaxed)" in main
+assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
+assert "uSharpness" in renderer
+assert "m_sharpnessUniform" in header
 assert "sourceTexture, internalWidth, internalHeight, width, height" in main
 assert 'bindStringSetting("upscale-quality-preset", updateUpscaleQualityPreset)' in main
 assert "g_aqr4Renderer" not in main and "UpscaleMethod::Aqr4" not in main
