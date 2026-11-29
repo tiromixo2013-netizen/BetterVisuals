@@ -181,10 +181,10 @@
                 "MWSR"
             ]
         },
-        "fsr-sharpness": {
+        "upscale-sharpness": {
             "type": "float",
-            "name": "FSR Reconstruction Blend",
-            "description": "FSR 1: blends bilinear with EASU. FSR Lite: controls edge-guided reconstruction strength and its gradual bilinear fallback.",
+            "name": "Upscale Sharpness",
+            "description": "Shared reconstruction strength for FSR 1, FSR Lite and UltraScale UER. Other methods retain their native reconstruction behavior.",
             "default": 1,
             "min": 0,
             "max": 1,
