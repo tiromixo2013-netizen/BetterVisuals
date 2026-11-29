@@ -923,7 +923,7 @@ namespace {
     std::atomic<bool> g_eglPresentationTimeUnavailableLogged = false;
     std::atomic<bool> g_generatedSwapAcceptedLogged = false;
     std::atomic<bool> g_afmeEnabled = false;
-    std::atomic<bool> g_glesFgEnabled = false;
+    std::atomic<bool> g_glesFg2Enabled = false;
     std::atomic<int> g_glesMultiFgMultiplier = 2;
     using QcomFrameExtrapolate = void (*)(GLuint, GLuint, GLuint, GLfloat);
     QcomFrameExtrapolate g_qcomFrameExtrapolate = nullptr;
@@ -935,7 +935,7 @@ namespace {
     GJBaseGameLayer* g_cameraSmoothLayer = nullptr;
     CCPoint g_cameraSmoothPosition = { 0.f, 0.f };
     bool g_cameraSmoothInitialized = false;
-    std::atomic<bool> g_framePacingEnabled = false;
+    std::atomic<bool> g_smartFramePacingEnabled = false;
     std::atomic<bool> g_lowLatencyEnabled = false;
     EGLDisplay g_swapPolicyDisplay = EGL_NO_DISPLAY;
     EGLint g_appliedSwapInterval = -1;
@@ -1008,20 +1008,20 @@ namespace {
     void applyAndroidSwapPolicy(EGLDisplay display) {
         bool const lowLatency = g_lowLatencyEnabled.load(std::memory_order_relaxed);
         bool const fpsSmoothMotion = g_fpsSmoothMotionEnabled.load(std::memory_order_relaxed);
-        bool const framePacing = g_framePacingEnabled.load(std::memory_order_relaxed);
+        bool const smartFramePacing = g_smartFramePacingEnabled.load(std::memory_order_relaxed);
         bool const frameGeneration =
             (g_afmeEnabled.load(std::memory_order_relaxed) ||
-             g_glesFgEnabled.load(std::memory_order_relaxed)) &&
+             g_glesFg2Enabled.load(std::memory_order_relaxed)) &&
             supportsAndroidPresentationTime(display);
         // Frame generation submits a second buffer between real frames. It must
         // not wait for another full swap interval; EGL presentation timestamps
         // control when that buffer is eligible for display. Low Latency keeps
         // its existing precedence and also requests interval 0.
         // Generated-frame timestamp scheduling still requires interval 0.
-        // Otherwise FPS Smooth Motion and the explicit Frame Pacing toggle
-        // independently request display-synchronized presentation.
-        EGLint const requestedInterval = lowLatency || frameGeneration ? 0 :
-            ((fpsSmoothMotion || framePacing) ? 1 : -1);
+        // Smart Frame Pacing uses timestamp scheduling for real frames; FPS Smooth Motion
+        // remains the simple EGL-vsync option when Smart Frame Pacing is disabled.
+        EGLint const requestedInterval = lowLatency || frameGeneration || smartFramePacing ? 0 :
+            (fpsSmoothMotion ? 1 : -1);
 
         if (requestedInterval < 0) {
             if (g_appliedSwapInterval >= 0 && g_swapPolicyDisplay == display) {
@@ -1044,7 +1044,7 @@ namespace {
                 requestedInterval,
                 lowLatency ? "low-latency request" :
                 (frameGeneration ? "frame-generation timestamp submission" :
-                (fpsSmoothMotion ? "FPS Smooth Motion request" : "frame-pacing request")));
+                (smartFramePacing ? "Smart Frame Pacing timestamp scheduler" : "FPS Smooth Motion request")));
         }
         else {
             log::warn("[Presentation] eglSwapInterval({}) failed: {}",
@@ -1629,7 +1629,7 @@ namespace {
             g_afmeEnabled.load(std::memory_order_relaxed) &&
             hasQcomFrameExtrapolation();
         bool const glesRequested =
-            isGamePresentationContext && g_glesFgEnabled.load(std::memory_order_relaxed);
+            isGamePresentationContext && g_glesFg2Enabled.load(std::memory_order_relaxed);
         bool const frameGenerationRequested =
             isGamePresentationContext &&
             (afmeRequested || glesRequested);
@@ -1646,7 +1646,7 @@ namespace {
         // never delayed or replaced by a stale generated texture.
         bool const usePresentationScheduler =
             isGamePresentationContext &&
-            ((g_framePacingEnabled.load(std::memory_order_relaxed) &&
+            ((g_smartFramePacingEnabled.load(std::memory_order_relaxed) &&
               !g_lowLatencyEnabled.load(std::memory_order_relaxed)) ||
              frameGenerationEnabled);
 
@@ -1752,7 +1752,7 @@ $on_mod(Loaded) {
     bindBoolSetting("enable-fun", g_funEnabled);
 #ifdef GEODE_IS_ANDROID
     bindBoolSetting("afme-1-enabled", g_afmeEnabled);
-    bindBoolSetting("gles-fg-enabled", g_glesFgEnabled);
+    bindBoolSetting("gles-fg-2-enabled", g_glesFg2Enabled);
     bindStringSetting("gles-multi-fg", [](std::string_view value) {
         int const multiplier = value == "x4" ? 4 : (value == "x3" ? 3 : 2);
         g_glesMultiFgMultiplier.store(multiplier, std::memory_order_relaxed);
@@ -1763,7 +1763,7 @@ $on_mod(Loaded) {
     listenForSettingChanges<bool>("render-gpu-diagnostics", [](bool enabled) {
         g_renderGpuProfiler.setEnabled(enabled);
     });
-    bindBoolSetting("frame-pacing-enabled", g_framePacingEnabled);
+    bindBoolSetting("smart-frame-pacing-enabled", g_smartFramePacingEnabled);
     bindBoolSetting("low-latency-enabled", g_lowLatencyEnabled);
 #endif
 
