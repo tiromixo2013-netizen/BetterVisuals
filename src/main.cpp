@@ -912,21 +912,23 @@ namespace {
                 else if (config.upscaling == UpscaleMethod::Mwsr) {
                     if (!g_mwsrRenderer.apply(
                         sourceTexture, internalWidth, internalHeight, width, height,
-                        g_mwsrChroma444.load(std::memory_order_relaxed)
+                        g_mwsrChroma444.load(std::memory_order_relaxed),
+                        g_upscaleSharpness.load(std::memory_order_relaxed)
                     )) {
-                        g_renderScaleRenderer.apply(sourceTexture);
+                        g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                     }
                 }
                 else if (config.upscaling == UpscaleMethod::Sgsr) {
                     if (!g_sgsrRenderer.apply(
                         sourceTexture, internalWidth, internalHeight, width, height,
-                        g_sgsrOperationMode.load(std::memory_order_relaxed)
+                        g_sgsrOperationMode.load(std::memory_order_relaxed),
+                        g_upscaleSharpness.load(std::memory_order_relaxed)
                     )) {
-                        g_renderScaleRenderer.apply(sourceTexture);
+                        g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                     }
                 }
                 else {
-                    g_renderScaleRenderer.apply(sourceTexture);
+                    g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                 }
 
 #ifdef GEODE_IS_ANDROID
