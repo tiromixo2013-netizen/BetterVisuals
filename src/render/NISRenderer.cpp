@@ -1,21 +1,21 @@
+#include "NISRenderer.hpp"
+
+#include "GlStateGuard.hpp"
+#include "../shaders/PostProcessShaders.hpp"
+#include "../shaders/upscale/NISScalerSource.hpp"
+#include "../../third_party/NVIDIAImageScaling/NIS_Config.h"
+
+#include <Geode/Geode.hpp>
+#include <algorithm>
+#include <array>
+#include <string>
+#include <string_view>
+
 #ifdef GEODE_IS_ANDROID
-    // Geode's Android CCGL compatibility macros alias these three core names
-    // to OES entry points. Temporarily remove those aliases while including
-    // the GLES 3.1 declarations, then restore them for the rest of this TU.
-    #pragma push_macro("glBindVertexArray")
-    #pragma push_macro("glDeleteVertexArrays")
-    #pragma push_macro("glGenVertexArrays")
-    #undef glBindVertexArray
-    #undef glDeleteVertexArrays
-    #undef glGenVertexArrays
-    #define glBindVertexArray glBindVertexArrayCoreDecl
-    #define glDeleteVertexArrays glDeleteVertexArraysCoreDecl
-    #define glGenVertexArrays glGenVertexArraysCoreDecl
-    #include <GLES3/gl31.h>
-    #pragma pop_macro("glGenVertexArrays")
-    #pragma pop_macro("glDeleteVertexArrays")
-    #pragma pop_macro("glBindVertexArray")
+    #include <EGL/egl.h>
 #endif
+
+using namespace geode::prelude;
 
 #include "NISRenderer.hpp"
 
@@ -33,6 +33,75 @@
 using namespace geode::prelude;
 
 namespace {
+
+#ifdef GEODE_IS_ANDROID
+    constexpr GLenum kGlComputeShader = 0x91B9;
+    constexpr GLenum kGlUniformBuffer = 0x8A11;
+    constexpr GLenum kGlUniformBufferBinding = 0x8A28;
+    constexpr GLenum kGlDynamicDraw = 0x88E8;
+    constexpr GLenum kGlRgba32f = 0x8814;
+    constexpr GLenum kGlRgba8 = 0x8058;
+    constexpr GLenum kGlWriteOnly = 0x88B9;
+    constexpr GLenum kGlReadOnly = 0x88B8;
+    constexpr GLenum kGlImageBindingName = 0x8F3A;
+    constexpr GLenum kGlImageBindingLevel = 0x8F3B;
+    constexpr GLenum kGlImageBindingLayered = 0x8F3C;
+    constexpr GLenum kGlImageBindingLayer = 0x8F3D;
+    constexpr GLenum kGlImageBindingAccess = 0x8F3E;
+    constexpr GLenum kGlImageBindingFormat = 0x906E;
+    constexpr GLenum kGlMaxComputeSharedMemorySize = 0x8262;
+    constexpr GLenum kGlMaxComputeWorkGroupInvocations = 0x90EB;
+    constexpr GLbitfield kGlShaderImageAccessBarrierBit = 0x00000020;
+    constexpr GLbitfield kGlTextureFetchBarrierBit = 0x00000008;
+    constexpr GLuint kGlInvalidIndex = 0xFFFFFFFFu;
+
+    struct Gles31Api {
+        using GetIntegeri = void (*)(GLenum, GLuint, GLint*);
+        using GetUniformBlockIndex = GLuint (*)(GLuint, GLchar const*);
+        using UniformBlockBinding = void (*)(GLuint, GLuint, GLuint);
+        using BindBufferBase = void (*)(GLenum, GLuint, GLuint);
+        using BindImageTexture = void (*)(GLuint, GLuint, GLint, GLboolean, GLint, GLenum, GLenum);
+        using DispatchCompute = void (*)(GLuint, GLuint, GLuint);
+        using MemoryBarrier = void (*)(GLbitfield);
+
+        GetIntegeri getIntegeri = nullptr;
+        GetUniformBlockIndex getUniformBlockIndex = nullptr;
+        UniformBlockBinding uniformBlockBinding = nullptr;
+        BindBufferBase bindBufferBase = nullptr;
+        BindImageTexture bindImageTexture = nullptr;
+        DispatchCompute dispatchCompute = nullptr;
+        MemoryBarrier memoryBarrier = nullptr;
+        bool attempted = false;
+        bool ready = false;
+
+        template <class T>
+        static T load(char const* name) {
+            return reinterpret_cast<T>(eglGetProcAddress(name));
+        }
+
+        bool initialize() {
+            if (attempted) return ready;
+            attempted = true;
+            getIntegeri = load<GetIntegeri>("glGetIntegeri_v");
+            getUniformBlockIndex = load<GetUniformBlockIndex>("glGetUniformBlockIndex");
+            uniformBlockBinding = load<UniformBlockBinding>("glUniformBlockBinding");
+            bindBufferBase = load<BindBufferBase>("glBindBufferBase");
+            bindImageTexture = load<BindImageTexture>("glBindImageTexture");
+            dispatchCompute = load<DispatchCompute>("glDispatchCompute");
+            memoryBarrier = load<MemoryBarrier>("glMemoryBarrier");
+            ready = getIntegeri && getUniformBlockIndex && uniformBlockBinding &&
+                bindBufferBase && bindImageTexture && dispatchCompute && memoryBarrier;
+            return ready;
+        }
+    };
+
+    Gles31Api& gles31Api() {
+        static Gles31Api api;
+        return api;
+    }
+#endif
+
+
 
     constexpr char kNisComputePrefix[] = R"glsl(#version 310 es
 precision highp float;
@@ -113,7 +182,7 @@ void main() {
     }
 
     GLuint compileComputeProgram(std::string const& source) {
-        GLuint const shader = glCreateShader(GL_COMPUTE_SHADER);
+        GLuint const shader = glCreateShader(kGlComputeShader);
         if (!shader) return 0;
         auto const* sourcePtr = source.c_str();
         GLint const sourceLength = static_cast<GLint>(source.size());
@@ -170,10 +239,15 @@ namespace bv::render {
             log::warn("[NVIDIA NIS] OpenGL ES 3.1 compute is unavailable; using shared-sharpness fallback");
             return false;
         }
+        auto& api = gles31Api();
+        if (!api.initialize()) {
+            log::warn("[NVIDIA NIS] Required GLES 3.1 entry points are unavailable; using fallback");
+            return false;
+        }
         GLint maxSharedBytes = 0;
         GLint maxInvocations = 0;
-        glGetIntegerv(GL_MAX_COMPUTE_SHARED_MEMORY_SIZE, &maxSharedBytes);
-        glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, &maxInvocations);
+        glGetIntegerv(kGlMaxComputeSharedMemorySize, &maxSharedBytes);
+        glGetIntegerv(kGlMaxComputeWorkGroupInvocations, &maxInvocations);
         // NVScaler's 32x24 tile uses about 21.3 KiB of shared storage in FP32.
         if (maxSharedBytes < 22 * 1024 || maxInvocations < 128) {
             log::warn("[NVIDIA NIS] Compute limits are below NVScaler requirements (shared={} bytes, invocations={}); using fallback",
@@ -207,22 +281,22 @@ namespace bv::render {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
             glTexImage2D(
-                GL_TEXTURE_2D, 0, GL_RGBA32F, 2, 64, 0, GL_RGBA, GL_FLOAT, values
+                GL_TEXTURE_2D, 0, kGlRgba32f, 2, 64, 0, GL_RGBA, GL_FLOAT, values
             );
         };
         createCoefficientTexture(m_scalerCoefficients, &coef_scale[0][0]);
         createCoefficientTexture(m_usmCoefficients, &coef_usm[0][0]);
 
-        glBindBuffer(GL_UNIFORM_BUFFER, m_configBuffer);
-        glBufferData(GL_UNIFORM_BUFFER, sizeof(NISConfig), nullptr, GL_DYNAMIC_DRAW);
+        glBindBuffer(kGlUniformBuffer, m_configBuffer);
+        glBufferData(kGlUniformBuffer, sizeof(NISConfig), nullptr, kGlDynamicDraw);
 
         glUseProgram(m_program);
         m_inputUniform = glGetUniformLocation(m_program, "in_texture");
         m_scalerUniform = glGetUniformLocation(m_program, "coef_scaler");
         m_usmUniform = glGetUniformLocation(m_program, "coef_usm");
-        auto const blockIndex = glGetUniformBlockIndex(m_program, "NISParams");
+        auto const blockIndex = api.getUniformBlockIndex(m_program, "NISParams");
         if (m_inputUniform < 0 || m_scalerUniform < 0 || m_usmUniform < 0 ||
-            blockIndex == GL_INVALID_INDEX) {
+            blockIndex == kGlInvalidIndex) {
             log::error("[NVIDIA NIS] Required compute bindings are missing");
             destroyResources();
             return false;
@@ -230,7 +304,7 @@ namespace bv::render {
         glUniform1i(m_inputUniform, 0);
         glUniform1i(m_scalerUniform, 1);
         glUniform1i(m_usmUniform, 2);
-        glUniformBlockBinding(m_program, blockIndex, 0);
+        api.uniformBlockBinding(m_program, blockIndex, 0);
         log::info("[NVIDIA NIS] GLES 3.1 NVScaler compute path initialized");
         return true;
 #else
@@ -251,7 +325,7 @@ namespace bv::render {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
             glTexImage2D(
-                GL_TEXTURE_2D, 0, GL_RGBA8, outputWidth, outputHeight, 0,
+                GL_TEXTURE_2D, 0, kGlRgba8, outputWidth, outputHeight, 0,
                 GL_RGBA, GL_UNSIGNED_BYTE, nullptr
             );
             m_outputWidth = outputWidth;
@@ -298,18 +372,19 @@ namespace bv::render {
         GLint previousImageFormat = GL_RGBA8;
         GLint previousIndexedUbo = 0;
         GLint previousGenericUbo = 0;
-        glGetIntegeri_v(GL_IMAGE_BINDING_NAME, 0, &previousImageName);
-        glGetIntegeri_v(GL_IMAGE_BINDING_LEVEL, 0, &previousImageLevel);
-        glGetIntegeri_v(GL_IMAGE_BINDING_LAYERED, 0, &previousImageLayered);
-        glGetIntegeri_v(GL_IMAGE_BINDING_LAYER, 0, &previousImageLayer);
-        glGetIntegeri_v(GL_IMAGE_BINDING_ACCESS, 0, &previousImageAccess);
-        glGetIntegeri_v(GL_IMAGE_BINDING_FORMAT, 0, &previousImageFormat);
-        glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 0, &previousIndexedUbo);
-        glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &previousGenericUbo);
+        auto& api = gles31Api();
+        api.getIntegeri(kGlImageBindingName, 0, &previousImageName);
+        api.getIntegeri(kGlImageBindingLevel, 0, &previousImageLevel);
+        api.getIntegeri(kGlImageBindingLayered, 0, &previousImageLayered);
+        api.getIntegeri(kGlImageBindingLayer, 0, &previousImageLayer);
+        api.getIntegeri(kGlImageBindingAccess, 0, &previousImageAccess);
+        api.getIntegeri(kGlImageBindingFormat, 0, &previousImageFormat);
+        api.getIntegeri(kGlUniformBufferBinding, 0, &previousIndexedUbo);
+        glGetIntegerv(kGlUniformBufferBinding, &previousGenericUbo);
 
-        glBindBuffer(GL_UNIFORM_BUFFER, m_configBuffer);
-        glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(NISConfig), &config);
-        glBindBufferBase(GL_UNIFORM_BUFFER, 0, m_configBuffer);
+        glBindBuffer(kGlUniformBuffer, m_configBuffer);
+        glBufferSubData(kGlUniformBuffer, 0, sizeof(NISConfig), &config);
+        api.bindBufferBase(kGlUniformBuffer, 0, m_configBuffer);
 
         glUseProgram(m_program);
         glActiveTexture(GL_TEXTURE0);
@@ -318,28 +393,28 @@ namespace bv::render {
         glBindTexture(GL_TEXTURE_2D, m_scalerCoefficients);
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, m_usmCoefficients);
-        glBindImageTexture(0, m_outputTexture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+        api.bindImageTexture(0, m_outputTexture, 0, GL_FALSE, 0, kGlWriteOnly, kGlRgba8);
 
         constexpr GLuint blockWidth = 32;
         constexpr GLuint blockHeight = 24;
-        glDispatchCompute(
+        api.dispatchCompute(
             (static_cast<GLuint>(outputWidth) + blockWidth - 1) / blockWidth,
             (static_cast<GLuint>(outputHeight) + blockHeight - 1) / blockHeight,
             1
         );
-        glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
+        api.memoryBarrier(kGlShaderImageAccessBarrierBit | kGlTextureFetchBarrierBit);
 
         if (previousImageName) {
-            glBindImageTexture(
+            api.bindImageTexture(
                 0, static_cast<GLuint>(previousImageName), previousImageLevel,
                 previousImageLayered ? GL_TRUE : GL_FALSE, previousImageLayer,
-                previousImageAccess, static_cast<GLenum>(previousImageFormat)
+                static_cast<GLenum>(previousImageAccess), static_cast<GLenum>(previousImageFormat)
             );
         } else {
-            glBindImageTexture(0, 0, 0, GL_FALSE, 0, GL_READ_ONLY, GL_RGBA8);
+            api.bindImageTexture(0, 0, 0, GL_FALSE, 0, kGlReadOnly, kGlRgba8);
         }
-        glBindBufferBase(GL_UNIFORM_BUFFER, 0, static_cast<GLuint>(previousIndexedUbo));
-        glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(previousGenericUbo));
+        api.bindBufferBase(kGlUniformBuffer, 0, static_cast<GLuint>(previousIndexedUbo));
+        glBindBuffer(kGlUniformBuffer, static_cast<GLuint>(previousGenericUbo));
 
         // Present the compute result through the existing premultiplied-alpha
         // fullscreen path. Sharpness is already part of NVScaler's config.
