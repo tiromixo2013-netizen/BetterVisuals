@@ -795,6 +795,7 @@ namespace {
         auto const requestedScale = presetScale > 0.f ? presetScale : configuredScale;
         auto const usesSpatialUpscaler =
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
+            config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
             config.upscaling == UpscaleMethod::Sgsr || config.upscaling == UpscaleMethod::Mwsr;
         auto const renderScale =
             std::clamp(requestedScale, 0.25f, usesSpatialUpscaler ? 1.f : 1.2f);
