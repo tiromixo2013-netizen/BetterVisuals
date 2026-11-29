@@ -79,3 +79,46 @@ Do not silently downgrade a temporal method to a spatial approximation while ret
 6. x2/x3/x4 never block or postpone real frames; late generated frames are dropped.
 7. Test transparency/alpha edges, fast motion, static scenes, scene transitions, and camera movement.
 8. Record GPU time, CPU time, frame time, 1% low, dropped generated frames, and pacing variance on target devices.
+
+
+## Upstream implementation compatibility findings (2026-11-29)
+
+This section records source-level integration constraints verified against the upstream project documentation. It is not a claim that these renderers have been ported.
+
+### Mob-FGSR
+
+- Upstream requires OpenGL 4.3 or higher; the mod's Android GLES path is not a direct target for the upstream build.
+- The method consumes color, depth, and motion vectors from rendered frames. Its motion-splatting stage reconstructs bidirectional motion before interpolation/extrapolation.
+- Geometry Dash capture currently gives us color history only. The current frame-interpolation shader estimates block motion on the GPU; it does not provide verified engine depth or engine motion vectors.
+- Therefore, do not relabel the existing shader as Mob-FGSR. A GLES port must implement the splat-based reconstruction stage and clearly identify any image-derived depth as an estimate.
+- Upstream code license is CC BY-NC 4.0. No upstream source should be copied into this mod until the distribution/use case is confirmed compatible with the non-commercial terms and attribution requirements.
+
+### SGSR2
+
+- Official SGSR2 offers a two-fragment-pass path as well as compute variants. The two-pass path still requires application-provided color, depth, and clip-space velocity, plus persistent history textures that are swapped every frame.
+- The official performance figures are from Snapdragon 8 Gen 3 and must not be extrapolated to Adreno 610.
+- SGSR2 is a realistic shader-port candidate for an Adreno-focused renderer, but without depth/velocity/history integration it cannot be enabled as temporal SGSR2. A color-only spatial fallback must have a different honest label.
+- Upstream repository states BSD 3-Clause; preserve its LICENSE and notices if code is vendored.
+
+### Arm ASR
+
+- The generic library documents GLES 3.2 support through a tight/custom backend integration; the standalone backend is not a drop-in GLES integration.
+- ASR remains temporal and requires engine integration for jitter, motion vectors, depth, history and associated resources. This mod's current color-only capture is insufficient.
+- Do not mark it available until the target GLES capability is checked at runtime and all required inputs are supplied. If the target is GLES 3.1 only, ASR must remain unavailable rather than silently falling back.
+- Read and retain the exact upstream LICENSES and notices before vendoring the generic library.
+
+### Mob-SS
+
+- The published repository's LUT super-resolution path documents a Python/PyTorch/CUDA workflow, while its frame-generation project is native C++20/DirectX 11.
+- Neither published path is a ready-to-link GLES renderer. Porting the runtime kernels and temporal resource path is a separate engineering task; do not copy the training pipeline or large datasets into the Android mod.
+
+### Current implementation decision
+
+The next code milestone is not adding dropdown entries. It is a shared, non-blocking input-provider interface that can expose only data already available without synchronous GPU readback, with explicit validity flags for color, depth, motion, camera/jitter and history. Temporal algorithms must refuse dispatch when required inputs are invalid. This interface is the common prerequisite for Mob-FGSR Adapted, SGSR2 and Arm ASR. The 5% CPU estimator ceiling remains a hard fail-safe, not a target to consume fully.
+
+## Upstream references
+
+- Mob-FGSR: https://github.com/Mob-FGSR/MobFGSR and https://mob-fgsr.github.io/
+- SGSR2: https://github.com/SnapdragonGameStudios/snapdragon-gsr/tree/main/sgsr/v2
+- Arm ASR generic library: https://github.com/arm/accuracy-super-resolution-generic-library
+- Mob-SS: https://github.com/Mob-FGSR/mob-ss
