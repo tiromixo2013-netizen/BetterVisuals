@@ -169,7 +169,7 @@
         "upscale-method": {
             "type": "string",
             "name": "Upscale Method",
-            "description": "Selects the reconstruction method used to present the internally rendered scene.",
+            "description": "Selects the reconstruction method used to present the internally rendered scene. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
             "default": "Bilinear",
             "one-of": [
                 "Nearest",
@@ -177,6 +177,7 @@
                 "FSR 1",
                 "FSR Lite (6-Tap)",
                 "UltraScale UER",
+                "NVIDIA NIS",
                 "SGSR 1",
                 "MWSR"
             ]
@@ -184,7 +185,7 @@
         "upscale-sharpness": {
             "type": "float",
             "name": "Upscale Sharpness",
-            "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, SGSR 1 and MWSR. Each method applies it in its own reconstruction path.",
+            "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1 and MWSR. Each method applies it in its own reconstruction path.",
             "default": 1,
             "min": 0,
             "max": 1,
@@ -198,7 +199,7 @@
         "upscale-quality-preset": {
             "type": "string",
             "name": "Upscaling Quality Preset",
-            "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, SGSR 1 and MWSR. Custom uses the Render Scale slider.",
+            "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1 and MWSR. Custom uses the Render Scale slider.",
             "default": "Custom",
             "one-of": [
                 "Custom",
