@@ -23,6 +23,9 @@ required_source = (
     "g_androidFrameHistory.presentAfmeFrame(factor)",
     "g_afmeEnabled.load(std::memory_order_relaxed)",
     "g_glesFg2Enabled.load(std::memory_order_relaxed)",
+    "std::clamp(g_glesMultiFgMultiplier.load(std::memory_order_relaxed), 2, 4) - 1",
+    "static_cast<float>(i + 1) /",
+    "static_cast<float>(syntheticCount + 1)",
     "m_textures[2]",
     "Forward prediction generated after the real-frame swap",
     "bool hasEglExtension(char const* extensions, std::string_view name)",
@@ -42,6 +45,8 @@ for token in required_source:
 assert '"afme-1-enabled"' in manifest
 assert '"gles-fg-2-enabled"' in manifest
 assert '"gles-multi-fg"' in manifest
+assert '"enable-if": "gles-fg-2-enabled"' in manifest
+assert '"x2"' in manifest and '"x3"' in manifest and '"x4"' in manifest
 assert '"smart-frame-pacing-enabled"' in manifest
 assert '"frame-pacing-enabled"' not in manifest
 assert "g_smartFramePacingEnabled" in source
