@@ -68,6 +68,7 @@ namespace {
         Bilinear,
         Fsr,
         FsrLite,
+        UltraScaleUer,
         Sgsr,
         Mwsr,
     };
@@ -154,6 +155,7 @@ namespace {
     bv::render::PostProcessRenderer g_renderScaleRenderer;
     bv::render::PostProcessRenderer g_fsrRenderer;
     bv::render::PostProcessRenderer g_fsrLiteRenderer;
+    bv::render::PostProcessRenderer g_ultraScaleUerRenderer;
     bv::render::MwsrRenderer g_mwsrRenderer;
     std::atomic<bool> g_mwsrChroma444 = false;
     bv::render::SgsrRenderer g_sgsrRenderer;
@@ -200,6 +202,7 @@ namespace {
         g_renderScaleRenderer.reset();
         g_fsrRenderer.reset();
         g_fsrLiteRenderer.reset();
+        g_ultraScaleUerRenderer.reset();
         g_mwsrRenderer.reset();
         g_sgsrRenderer.reset();
         g_casRenderer.reset();
@@ -278,6 +281,10 @@ namespace {
         }
         if (value == "FSR Lite (6-Tap)") {
             g_upscaleMethod.store(UpscaleMethod::FsrLite, std::memory_order_relaxed);
+            return;
+        }
+        if (value == "UltraScale UER") {
+            g_upscaleMethod.store(UpscaleMethod::UltraScaleUer, std::memory_order_relaxed);
             return;
         }
         if (value == "SGSR 1") {
@@ -466,6 +473,7 @@ namespace {
             if (key.needsDownsample) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
                         g_mwsrRenderer.reset();
                 g_renderScaleRenderer.reset();
                 g_ssaaRenderer.reset();
@@ -477,6 +485,7 @@ namespace {
             else if (config.upscaling == UpscaleMethod::Fsr) {
                 g_renderScaleRenderer.reset();
                 g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
                         g_mwsrRenderer.reset();
                 g_ssaaRenderer.reset();
                 prepared = g_fsrRenderer.prepare(bv::shaders::kFsrShader, key.width, key.height);
@@ -488,9 +497,21 @@ namespace {
                 g_ssaaRenderer.reset();
                 prepared = g_fsrLiteRenderer.prepare(bv::shaders::kFsrLiteShader, key.width, key.height);
             }
+            else if (config.upscaling == UpscaleMethod::UltraScaleUer) {
+                g_renderScaleRenderer.reset();
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_ssaaRenderer.reset();
+                prepared = g_ultraScaleUerRenderer.prepare(
+                    bv::shaders::kUltraScaleUerShader, key.width, key.height
+                );
+            }
             else if (config.upscaling == UpscaleMethod::Mwsr) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
                         g_ssaaRenderer.reset();
                 // Prepare a cheap linear fallback in case GLES 3.0 or shader
                 // compilation is unavailable in the active game context.
@@ -501,6 +522,7 @@ namespace {
             else {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
                 g_mwsrRenderer.reset();
                 g_ssaaRenderer.reset();
                 prepared = g_renderScaleRenderer.prepare(
@@ -512,6 +534,7 @@ namespace {
             g_renderScaleRenderer.reset();
             g_fsrRenderer.reset();
             g_fsrLiteRenderer.reset();
+            g_ultraScaleUerRenderer.reset();
                 g_mwsrRenderer.reset();
             g_ssaaRenderer.reset();
         }
@@ -858,6 +881,7 @@ namespace {
                 auto const linearSampling =
                     needsDownsample || config.upscaling == UpscaleMethod::Bilinear ||
                     config.upscaling == UpscaleMethod::FsrLite ||
+                    config.upscaling == UpscaleMethod::UltraScaleUer ||
                     config.upscaling == UpscaleMethod::Sgsr ||
                     config.upscaling == UpscaleMethod::Mwsr;
                 glTexParameteri(
@@ -879,6 +903,11 @@ namespace {
                 }
                 else if (config.upscaling == UpscaleMethod::FsrLite) {
                     g_fsrLiteRenderer.apply(sourceTexture, g_fsrReconstructionBlend.load(std::memory_order_relaxed));
+                }
+                else if (config.upscaling == UpscaleMethod::UltraScaleUer) {
+                    g_ultraScaleUerRenderer.apply(
+                        sourceTexture, g_fsrReconstructionBlend.load(std::memory_order_relaxed)
+                    );
                 }
                 else if (config.upscaling == UpscaleMethod::Mwsr) {
                     if (!g_mwsrRenderer.apply(
