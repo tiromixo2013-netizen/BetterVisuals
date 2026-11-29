@@ -1,3 +1,7 @@
+#ifdef GEODE_IS_ANDROID
+    #include <GLES3/gl31.h>
+#endif
+
 #include "NISRenderer.hpp"
 
 #include "GlStateGuard.hpp"
@@ -10,10 +14,6 @@
 #include <array>
 #include <string>
 #include <string_view>
-
-#ifdef GEODE_IS_ANDROID
-    #include <GLES3/gl31.h>
-#endif
 
 using namespace geode::prelude;
 
@@ -186,7 +186,7 @@ namespace bv::render {
             );
         };
         createCoefficientTexture(m_scalerCoefficients, &coef_scale[0][0]);
-        createCoefficientTexture(m_usmCoefficients, &coef_USM[0][0]);
+        createCoefficientTexture(m_usmCoefficients, &coef_usm[0][0]);
 
         glBindBuffer(GL_UNIFORM_BUFFER, m_configBuffer);
         glBufferData(GL_UNIFORM_BUFFER, sizeof(NISConfig), nullptr, GL_DYNAMIC_DRAW);
