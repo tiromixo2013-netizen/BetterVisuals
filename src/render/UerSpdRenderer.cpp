@@ -237,19 +237,16 @@ void main() {
         a = ne.rgb; b = sw.rgb; da = n.rgb; db = s.rgb;
     }
 
-    float m1x = abs(luma(textureLod(u_mipPyramid, v_texCoord + vec2(px.x * 2.0, 0.0), 1.0).rgb) -
-                    luma(textureLod(u_mipPyramid, v_texCoord - vec2(px.x * 2.0, 0.0), 1.0).rgb));
-    float m1y = abs(luma(textureLod(u_mipPyramid, v_texCoord + vec2(0.0, px.y * 2.0), 1.0).rgb) -
-                    luma(textureLod(u_mipPyramid, v_texCoord - vec2(0.0, px.y * 2.0), 1.0).rgb));
-    float m2x = abs(luma(textureLod(u_mipPyramid, v_texCoord + vec2(px.x * 4.0, 0.0), 2.0).rgb) -
-                    luma(textureLod(u_mipPyramid, v_texCoord - vec2(px.x * 4.0, 0.0), 2.0).rgb));
-    float m2y = abs(luma(textureLod(u_mipPyramid, v_texCoord + vec2(0.0, px.y * 4.0), 2.0).rgb) -
-                    luma(textureLod(u_mipPyramid, v_texCoord - vec2(0.0, px.y * 4.0), 2.0).rgb));
-    float m3x = abs(luma(textureLod(u_mipPyramid, v_texCoord + vec2(px.x * 8.0, 0.0), 3.0).rgb) -
-                    luma(textureLod(u_mipPyramid, v_texCoord - vec2(px.x * 8.0, 0.0), 3.0).rgb));
-    float m3y = abs(luma(textureLod(u_mipPyramid, v_texCoord + vec2(0.0, px.y * 8.0), 3.0).rgb) -
-                    luma(textureLod(u_mipPyramid, v_texCoord - vec2(0.0, px.y * 8.0), 3.0).rgb));
-    float coarseEdge = max(max(m1x, m1y), max(max(m2x, m2y), max(m3x, m3y)));
+    // Follow the locally detected edge-normal direction. This keeps the
+    // multi-scale test to six mip reads instead of twelve on mobile GPUs.
+    vec2 coarseDirection = gx >= gy ? vec2(px.x, 0.0) : vec2(0.0, px.y);
+    float m1 = abs(luma(textureLod(u_mipPyramid, v_texCoord + coarseDirection * 2.0, 1.0).rgb) -
+                   luma(textureLod(u_mipPyramid, v_texCoord - coarseDirection * 2.0, 1.0).rgb));
+    float m2 = abs(luma(textureLod(u_mipPyramid, v_texCoord + coarseDirection * 4.0, 2.0).rgb) -
+                   luma(textureLod(u_mipPyramid, v_texCoord - coarseDirection * 4.0, 2.0).rgb));
+    float m3 = abs(luma(textureLod(u_mipPyramid, v_texCoord + coarseDirection * 8.0, 3.0).rgb) -
+                   luma(textureLod(u_mipPyramid, v_texCoord - coarseDirection * 8.0, 3.0).rgb));
+    float coarseEdge = max(m1, max(m2, m3));
     float localEdge = max(max(gx, gy), max(g1, g2));
     float edgeSignal = max(localEdge, coarseEdge * 0.82);
     float edge = smoothstep(0.008, 0.12, edgeSignal);
