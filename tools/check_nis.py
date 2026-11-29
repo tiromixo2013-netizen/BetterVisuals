@@ -29,7 +29,7 @@ assert "NVIDIA NIS" in settings["upscale-method"]["one-of"]
 assert "NVIDIA NIS" in settings["upscale-sharpness"]["description"]
 assert "NVIDIA NIS" in settings["upscale-quality-preset"]["description"]
 assert "NVIDIA NIS" in settings["upscale-method"]["description"]
-assert "NVIDIAImageScaling" in header
+assert "third_party/NVIDIAImageScaling/NIS_Config.h" in renderer
 assert json.loads(Path("mod.json").read_text(encoding="utf-8"))["version"] == "2.4.5"
 
 print("NVIDIA NIS GLES 3.1 source wiring checks passed (static only; runtime shader validation still required).")
