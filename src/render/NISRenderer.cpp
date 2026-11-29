@@ -1,5 +1,17 @@
 #ifdef GEODE_IS_ANDROID
+    // Geode's Android CCGL compatibility macros alias these three core names
+    // to OES entry points. Temporarily remove those aliases while including
+    // the GLES 3.1 declarations, then restore them for the rest of this TU.
+    #pragma push_macro("glBindVertexArray")
+    #pragma push_macro("glDeleteVertexArrays")
+    #pragma push_macro("glGenVertexArrays")
+    #undef glBindVertexArray
+    #undef glDeleteVertexArrays
+    #undef glGenVertexArrays
     #include <GLES3/gl31.h>
+    #pragma pop_macro("glGenVertexArrays")
+    #pragma pop_macro("glDeleteVertexArrays")
+    #pragma pop_macro("glBindVertexArray")
 #endif
 
 #include "NISRenderer.hpp"
