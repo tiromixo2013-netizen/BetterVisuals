@@ -8,7 +8,7 @@
     },
     "id": "tiromixo2013.bettervisuals-gsr",
     "name": "Better Visuals and FPS",
-    "version": "2.4.4",
+    "version": "2.4.5",
     "developer": "tiromixo2013",
     "description": "Neat upscaling and post-processing mod.",
     "tags": [
@@ -97,33 +97,32 @@
             "name": "Camera Smooth Motion (Android)",
             "description": "Smooths the gameplay camera's position during the camera update without changing the stored trigger target. Independent of FPS Smooth Motion and frame generation.",
             "default": false,
-            "platforms": ["android"]
+            "platforms": [
+                "android"
+            ]
         },
         "afme-1-enabled": {
             "type": "bool",
             "name": "AFME 1.0 (Qualcomm)",
             "description": "Uses GL_QCOM_frame_extrapolation only when the active GLES driver exposes the extension and entry point. Inserts one vendor-generated frame (x2). Unsupported devices safely skip AFME.",
             "default": false,
-            "platforms": ["android"]
-        },
-        "gles-fg-enabled": {
-            "type": "bool",
-            "name": "GLES FG",
-            "description": "Enables the mod's GLES motion-reconstruction frame generation. Requires EGL presentation timestamps; generated frames are dropped when late.",
-            "default": false,
-            "platforms": ["android"]
+            "platforms": [
+                "android"
+            ]
         },
         "gles-multi-fg": {
             "type": "string",
-            "name": "GLES Multi FG",
-            "description": "Total frame multiplier for GLES FG. x2 adds one generated frame, x3 adds two, x4 adds three. Higher modes increase GPU load.",
+            "name": "GLES FG 2.0 Multiplier",
+            "description": "Total frame multiplier for GLES FG 2.0. x2 adds one generated frame, x3 adds two, x4 adds three. Higher modes increase GPU load.",
             "default": "x2",
             "one-of": [
                 "x2",
                 "x3",
                 "x4"
             ],
-            "platforms": ["android"]
+            "platforms": [
+                "android"
+            ]
         },
         "render-scale": {
             "type": "float",
@@ -307,15 +306,6 @@
             "description": "Apply a CRT-style filter.",
             "default": false
         },
-        "frame-pacing-enabled": {
-            "type": "bool",
-            "name": "Frame Pacing (Android)",
-            "description": "Requests EGL swap interval 1 for display-synchronized presentation. Independent of FPS Smooth Motion and frame generation; the compositor and driver still control final presentation.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
         "low-latency-enabled": {
             "type": "bool",
             "name": "Low Latency (Android)",
@@ -359,6 +349,24 @@
                 "Balanced",
                 "Performance",
                 "Ultra Performance"
+            ]
+        },
+        "gles-fg-2-enabled": {
+            "type": "bool",
+            "name": "GLES FG 2.0",
+            "description": "Enables GLES FG 2.0 motion-reconstruction frame generation with adaptive block motion estimation and confidence-checked reconstruction. Requires EGL presentation timestamps; late generated frames are dropped.",
+            "default": false,
+            "platforms": [
+                "android"
+            ]
+        },
+        "smart-frame-pacing-enabled": {
+            "type": "bool",
+            "name": "Smart Frame Pacing (Android)",
+            "description": "Uses EGL presentation timestamps and a rolling estimate of real-frame cadence to schedule frames smoothly without CPU sleeps or glFinish. Low Latency takes precedence. Requires EGL_ANDROID_presentation_time; falls back safely when unavailable.",
+            "default": false,
+            "platforms": [
+                "android"
             ]
         }
     }
