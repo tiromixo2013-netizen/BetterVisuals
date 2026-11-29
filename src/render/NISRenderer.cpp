@@ -418,8 +418,7 @@ namespace bv::render {
 
         // Present the compute result through the existing premultiplied-alpha
         // fullscreen path. Sharpness is already part of NVScaler's config.
-        m_presentRenderer.apply(m_outputTexture, 0.f);
-        return true;
+        return m_presentRenderer.apply(m_outputTexture, 0.f);
 #else
         (void)inputTexture;
         (void)inputWidth;
