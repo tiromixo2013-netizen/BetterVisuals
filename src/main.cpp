@@ -18,6 +18,7 @@
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCEGLViewProtocol.hpp>
 #include <Geode/modify/CCNode.hpp>
+#include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/MenuLayer.hpp>
@@ -152,6 +153,7 @@ namespace {
     geode::Hook* g_sceneVisitHook = nullptr;
     geode::Hook* g_gameLayerVisitHook = nullptr;
     MotionVectorHistory g_motionVectorHistory;
+    bool g_motionHistoryFrameActive = false;
     std::atomic<bool> g_temporarilyDisabled = false;
     std::atomic<bool> g_disablePopupShown = false;
     bv::render::PostProcessPipeline g_postProcessPipeline;
@@ -2061,6 +2063,18 @@ class $modify(BetterVisualsPlayLayerCameraHook, PlayLayer) {
 
 };
  
+// CCSpriteBatchNode::visit bypasses child visit() and calls updateTransform()
+// directly for every batched sprite. Track those sprites here after Cocos has
+// refreshed their quad/atlas data; this does not modify the quad or GL state.
+class $modify(BetterVisualsBatchSpriteHistoryHook, CCSprite) {
+    void updateTransform() {
+        CCSprite::updateTransform();
+        if (g_motionHistoryFrameActive) {
+            g_motionVectorHistory.record(this);
+        }
+    }
+};
+
 class $modify(BetterVisualsSceneVisitHook, CCNode) {
     static void onModify(auto& self) {
         if (!self.setHookPriorityPre("cocos2d::CCNode::visit", Priority::VeryLate)) {
@@ -2077,6 +2091,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             static_cast<CCNode*>(this) == director->getRunningScene();
         if (isRunningScene) {
             g_motionVectorHistory.beginFrame();
+            g_motionHistoryFrameActive = true;
         }
         if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(this)) {
             g_motionVectorHistory.record(sprite);
@@ -2085,6 +2100,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         auto finishMotionFrame = [isRunningScene] {
             if (isRunningScene) {
                 g_motionVectorHistory.endFrame();
+                g_motionHistoryFrameActive = false;
             }
         };
 
