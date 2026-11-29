@@ -16,11 +16,11 @@ assert "g_nisRenderer.prepare" in main
 assert "g_nisRenderer.apply" in main
 assert "g_nisRenderer.reset" in main
 assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
-assert "glDispatchCompute" in renderer
-assert "glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT)" in renderer
+assert 'load<DispatchCompute>("glDispatchCompute")' in renderer
+assert "memoryBarrier(kGlShaderImageAccessBarrierBit | kGlTextureFetchBarrierBit)" in renderer
 assert "NVScalerUpdateConfig" in renderer
 assert "coef_scale" in renderer and "coef_usm" in renderer
-assert "GL_RGBA32F" in renderer and "GL_RGBA8" in renderer
+assert "kGlRgba32f" in renderer and "kGlRgba8" in renderer
 assert "NVScaler(gl_WorkGroupID.xy, gl_LocalInvocationID.x)" in renderer
 assert "textureGather(x, pos" in shader
 assert "textureLod(x, pos, 0)" in shader
