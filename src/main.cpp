@@ -2078,7 +2078,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         if (isRunningScene) {
             g_motionVectorHistory.beginFrame();
         }
-        if (auto* sprite = typeinfo_cast<CCSprite*>(this)) {
+        if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(this)) {
             g_motionVectorHistory.record(sprite);
         }
 
