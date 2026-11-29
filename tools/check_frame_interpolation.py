@@ -51,6 +51,7 @@ for token in (
     "float matchCost(vec4 a, vec4 b)",
     "bool photometricTransition",
     "bool fadeFromBlack",
+    "GLES FG 2.0: uncertain blocks receive a final half-pixel",
     "bool alphaTransition",
     "alphaRgbCost < 0.05",
     "if (best > 0.055)",
