@@ -31,6 +31,7 @@ uniform highp vec4 u_viewportInfo;
 uniform mediump sampler2D u_texture;
 uniform mediump sampler2D u_alphaTexture;
 uniform int u_operationMode;
+uniform float u_sharpness;
 in highp vec2 v_uv;
 layout(location = 0) out vec4 outColor;
 
@@ -52,7 +53,8 @@ void main() {
 
     // LERP (mode 4) is the linear-sampling reference path.
     if (u_operationMode == 4) {
-        color = min(color, vec3(sourceAlpha));
+        color += (color - sourceSample.rgb) * (0.25 * clamp(u_sharpness, 0.0, 1.0));
+    color = clamp(color, vec3(0.0), vec3(sourceAlpha));
         outColor = vec4(color, sourceAlpha);
         return;
     }
@@ -174,9 +176,10 @@ namespace bv::render {
         m_alphaTextureUniform = glGetUniformLocation(m_program, "u_alphaTexture");
         m_viewportUniform = glGetUniformLocation(m_program, "u_viewportInfo");
         m_operationModeUniform = glGetUniformLocation(m_program, "u_operationMode");
+        m_sharpnessUniform = glGetUniformLocation(m_program, "u_sharpness");
         m_rgbYTextureUniform = glGetUniformLocation(m_rgbYProgram, "u_texture");
         if (m_textureUniform < 0 || m_alphaTextureUniform < 0 ||
-            m_viewportUniform < 0 || m_operationModeUniform < 0 ||
+            m_viewportUniform < 0 || m_operationModeUniform < 0 || m_sharpnessUniform < 0 ||
             m_rgbYTextureUniform < 0 || !m_quad.initialize("SGSR1")) {
             reset();
             return false;
@@ -191,7 +194,7 @@ namespace bv::render {
 
     bool SgsrRenderer::apply(
         GLuint inputTexture, GLsizei inputWidth, GLsizei inputHeight,
-        GLsizei outputWidth, GLsizei outputHeight, int operationMode
+        GLsizei outputWidth, GLsizei outputHeight, int operationMode, GLfloat sharpness
     ) {
         if (!inputTexture || inputWidth <= 0 || inputHeight <= 0 ||
             outputWidth <= 0 || outputHeight <= 0 || !prepare()) {
@@ -274,6 +277,7 @@ namespace bv::render {
             static_cast<GLfloat>(outputHeight)
         );
         glUniform1i(m_operationModeUniform, operationMode);
+        glUniform1f(m_sharpnessUniform, std::clamp(sharpness, 0.f, 1.f));
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, upscaleTexture);
         glActiveTexture(GL_TEXTURE1);
@@ -297,6 +301,7 @@ namespace bv::render {
         m_alphaTextureUniform = -1;
         m_viewportUniform = -1;
         m_operationModeUniform = -1;
+        m_sharpnessUniform = -1;
         m_rgbYTextureUniform = -1;
         m_rgbYWidth = 0;
         m_rgbYHeight = 0;
