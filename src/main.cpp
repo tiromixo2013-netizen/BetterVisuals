@@ -488,6 +488,9 @@ namespace {
             if (config.upscaling != UpscaleMethod::Nis) {
                 g_nisRenderer.reset();
             }
+            if (config.upscaling != UpscaleMethod::Sgsr) {
+                g_sgsrRenderer.reset();
+            }
             if (key.needsDownsample) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
@@ -559,6 +562,26 @@ namespace {
                     // requested ratio is outside NVScaler's supported 1x-2x range.
                     (void)g_nisRenderer.prepare(key.width, key.height);
                 }
+            }
+            else if (config.upscaling == UpscaleMethod::Sgsr) {
+                g_renderScaleRenderer.reset();
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_uerSpdRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_nisRenderer.reset();
+                g_ssaaRenderer.reset();
+                // Compile SGSR1 before the first presented frame and keep the
+                // linear renderer ready if the Qualcomm shader cannot initialize.
+                auto const fallbackPrepared = g_renderScaleRenderer.prepare(
+                    bv::shaders::kRenderScaleShader, key.width, key.height
+                );
+                auto const sgsrPrepared = g_sgsrRenderer.prepare();
+                if (!sgsrPrepared) {
+                    log::warn("[SGSR1] Renderer unavailable during preparation; linear fallback remains active");
+                }
+                prepared = fallbackPrepared;
             }
             else if (config.upscaling == UpscaleMethod::Mwsr) {
                 g_fsrRenderer.reset();
