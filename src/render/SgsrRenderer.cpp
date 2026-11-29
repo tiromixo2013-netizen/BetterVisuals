@@ -54,8 +54,6 @@ void main() {
 
     // LERP (mode 4) is the linear-sampling reference path.
     if (u_operationMode == 4) {
-        color += (color - sourceSample.rgb) * (0.25 * clamp(u_sharpness, 0.0, 1.0));
-    color = clamp(color, vec3(0.0), vec3(sourceAlpha));
         outColor = vec4(color, sourceAlpha);
         return;
     }
@@ -115,9 +113,10 @@ void main() {
         color = clamp(color + vec3(deltaY), 0.0, 1.0);
     }
 
-    // Cocos game-layer textures are premultiplied-alpha. This clamp prevents
-    // edge sharpening from creating RGB fringes outside the stored alpha.
-    color = min(color, vec3(sourceAlpha));
+    // Shared sharpness applies after the selected SGSR1 operation mode.
+    color += (color - sourceSample.rgb) * (0.25 * clamp(u_sharpness, 0.0, 1.0));
+    // Cocos game-layer textures are premultiplied-alpha. Clamp RGB to alpha.
+    color = clamp(color, vec3(0.0), vec3(sourceAlpha));
     outColor = vec4(color, sourceAlpha);
 }
 )glsl";
