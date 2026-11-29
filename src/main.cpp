@@ -6,6 +6,7 @@
 #include "render/SmaaRenderer.hpp"
 #include "render/SgsrRenderer.hpp"
 #include "render/MwsrRenderer.hpp"
+#include "render/NISRenderer.hpp"
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
 
@@ -69,6 +70,7 @@ namespace {
         Fsr,
         FsrLite,
         UltraScaleUer,
+        Nis,
         Sgsr,
         Mwsr,
     };
@@ -157,6 +159,7 @@ namespace {
     bv::render::PostProcessRenderer g_fsrLiteRenderer;
     bv::render::PostProcessRenderer g_ultraScaleUerRenderer;
     bv::render::MwsrRenderer g_mwsrRenderer;
+    bv::render::NISRenderer g_nisRenderer;
     std::atomic<bool> g_mwsrChroma444 = false;
     bv::render::SgsrRenderer g_sgsrRenderer;
     bv::render::PostProcessRenderer g_casRenderer;
@@ -204,6 +207,7 @@ namespace {
         g_fsrLiteRenderer.reset();
         g_ultraScaleUerRenderer.reset();
         g_mwsrRenderer.reset();
+        g_nisRenderer.reset();
         g_sgsrRenderer.reset();
         g_casRenderer.reset();
         g_bloomRenderer.reset();
@@ -285,6 +289,10 @@ namespace {
         }
         if (value == "UltraScale UER") {
             g_upscaleMethod.store(UpscaleMethod::UltraScaleUer, std::memory_order_relaxed);
+            return;
+        }
+        if (value == "NVIDIA NIS") {
+            g_upscaleMethod.store(UpscaleMethod::Nis, std::memory_order_relaxed);
             return;
         }
         if (value == "SGSR 1") {
@@ -470,6 +478,9 @@ namespace {
         }
 
         if (prepared && key.needsPresentation) {
+            if (config.upscaling != UpscaleMethod::Nis) {
+                g_nisRenderer.reset();
+            }
             if (key.needsDownsample) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
@@ -508,6 +519,22 @@ namespace {
                     bv::shaders::kUltraScaleUerShader, key.width, key.height
                 );
             }
+            else if (config.upscaling == UpscaleMethod::Nis) {
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_sgsrRenderer.reset();
+                g_ssaaRenderer.reset();
+                prepared = g_renderScaleRenderer.prepare(
+                    bv::shaders::kRenderScaleShader, key.width, key.height
+                );
+                if (prepared) {
+                    // NIS may be unavailable on non-GLES31 devices or when the
+                    // requested ratio is outside NVScaler's supported 1x-2x range.
+                    (void)g_nisRenderer.prepare(key.width, key.height);
+                }
+            }
             else if (config.upscaling == UpscaleMethod::Mwsr) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
@@ -535,7 +562,8 @@ namespace {
             g_fsrRenderer.reset();
             g_fsrLiteRenderer.reset();
             g_ultraScaleUerRenderer.reset();
-                g_mwsrRenderer.reset();
+            g_mwsrRenderer.reset();
+            g_nisRenderer.reset();
             g_ssaaRenderer.reset();
         }
 
@@ -882,6 +910,7 @@ namespace {
                     needsDownsample || config.upscaling == UpscaleMethod::Bilinear ||
                     config.upscaling == UpscaleMethod::FsrLite ||
                     config.upscaling == UpscaleMethod::UltraScaleUer ||
+                    config.upscaling == UpscaleMethod::Nis ||
                     config.upscaling == UpscaleMethod::Sgsr ||
                     config.upscaling == UpscaleMethod::Mwsr;
                 glTexParameteri(
@@ -908,6 +937,16 @@ namespace {
                     g_ultraScaleUerRenderer.apply(
                         sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed)
                     );
+                }
+                else if (config.upscaling == UpscaleMethod::Nis) {
+                    if (!g_nisRenderer.apply(
+                        sourceTexture, internalWidth, internalHeight, width, height,
+                        g_upscaleSharpness.load(std::memory_order_relaxed)
+                    )) {
+                        g_renderScaleRenderer.apply(
+                            sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed)
+                        );
+                    }
                 }
                 else if (config.upscaling == UpscaleMethod::Mwsr) {
                     if (!g_mwsrRenderer.apply(
