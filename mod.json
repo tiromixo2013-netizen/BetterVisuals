@@ -184,7 +184,7 @@
         "upscale-sharpness": {
             "type": "float",
             "name": "Upscale Sharpness",
-            "description": "Shared reconstruction strength for FSR 1, FSR Lite and UltraScale UER. Other methods retain their native reconstruction behavior.",
+            "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, SGSR 1, MWSR and NVIDIA NIS. Each method applies it in its own reconstruction path.",
             "default": 1,
             "min": 0,
             "max": 1,
