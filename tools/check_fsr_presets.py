@@ -53,7 +53,7 @@ def main() -> None:
     for old_setting in ("fsr-quality-preset", "sgsr-quality-preset", "mwsr-quality-preset"):
         assert old_setting not in settings
     assert "GL_MAX_TEXTURE_SIZE" in source
-    assert settings["fsr-sharpness"]["default"] == 1
+    assert settings["upscale-sharpness"]["default"] == 1
     print("Shared upscaling presets and Custom Render Scale checks passed.")
 
 
