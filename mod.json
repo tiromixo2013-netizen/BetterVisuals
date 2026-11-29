@@ -169,17 +169,17 @@
         "upscale-method": {
             "type": "string",
             "name": "Upscale Method",
-            "description": "Selects the reconstruction method used to present the internally rendered scene. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
+            "description": "Selects the reconstruction method used to present the internally rendered scene. Available spatial methods are listed first; temporal methods that require motion, depth and history inputs are not exposed until their renderers are integrated. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
             "default": "Bilinear",
             "one-of": [
+                "SGSR 1",
+                "MWSR",
+                "FSR Lite (6-Tap)",
+                "NVIDIA NIS",
+                "FSR 1",
                 "Nearest",
                 "Bilinear",
-                "FSR 1",
-                "FSR Lite (6-Tap)",
-                "UltraScale UER",
-                "NVIDIA NIS",
-                "SGSR 1",
-                "MWSR"
+                "UltraScale UER"
             ]
         },
         "upscale-sharpness": {
