@@ -42,6 +42,9 @@ for token in required_source:
 assert '"afme-1-enabled"' in manifest
 assert '"gles-fg-2-enabled"' in manifest
 assert '"gles-multi-fg"' in manifest
+assert '"smart-frame-pacing-enabled"' in manifest
+assert '"frame-pacing-enabled"' not in manifest
+assert "g_smartFramePacingEnabled" in source
 assert '"default": false' in manifest
 assert "opt-in" in source
 print("Android EGL frame-history source checks passed (static checks only).")
