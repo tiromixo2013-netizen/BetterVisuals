@@ -155,6 +155,16 @@ namespace bv::render {
             log::warn("[NVIDIA NIS] OpenGL ES 3.1 compute is unavailable; using shared-sharpness fallback");
             return false;
         }
+        GLint maxSharedBytes = 0;
+        GLint maxInvocations = 0;
+        glGetIntegerv(GL_MAX_COMPUTE_SHARED_MEMORY_SIZE, &maxSharedBytes);
+        glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, &maxInvocations);
+        // NVScaler's 32x24 tile uses about 21.3 KiB of shared storage in FP32.
+        if (maxSharedBytes < 22 * 1024 || maxInvocations < 128) {
+            log::warn("[NVIDIA NIS] Compute limits are below NVScaler requirements (shared={} bytes, invocations={}); using fallback",
+                maxSharedBytes, maxInvocations);
+            return false;
+        }
 
         std::string computeSource;
         computeSource.reserve(
