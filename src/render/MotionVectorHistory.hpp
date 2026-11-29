@@ -16,6 +16,11 @@ public:
     struct Sample {
         std::array<Point, 4> previousCorners{};
         std::array<Point, 4> currentCorners{};
+        float previousVertexZ = 0.f;
+        float currentVertexZ = 0.f;
+        float pseudoDepth = 0.5f;
+        int zOrder = 0;
+        bool visible = false;
         bool valid = false;
     };
 
@@ -31,6 +36,9 @@ private:
     struct Transform {
         float a = 1.f, b = 0.f, c = 0.f, d = 1.f, tx = 0.f, ty = 0.f;
         float width = 0.f, height = 0.f;
+        float vertexZ = 0.f;
+        int zOrder = 0;
+        bool visible = false;
     };
 
     struct Entry {
@@ -45,4 +53,6 @@ private:
 
     std::unordered_map<cocos2d::CCNode const*, Entry> m_entries;
     std::uint64_t m_frame = 0;
+    int m_minZOrder = 0;
+    int m_maxZOrder = 0;
 };
