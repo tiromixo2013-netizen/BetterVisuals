@@ -369,7 +369,7 @@ namespace bv::render {
         GLint previousImageLayered = 0;
         GLint previousImageLayer = 0;
         GLint previousImageAccess = GL_READ_ONLY;
-        GLint previousImageFormat = GL_RGBA8;
+        GLint previousImageFormat = static_cast<GLint>(kGlRgba8);
         GLint previousIndexedUbo = 0;
         GLint previousGenericUbo = 0;
         auto& api = gles31Api();
