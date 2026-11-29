@@ -1363,13 +1363,14 @@ namespace {
         return api;
     }
 
-    // opt-in frame history keeps this experimental GPU path disabled by default.
-    // One prediction is inserted every two real-frame intervals (1.5x target),
-    // while every real frame remains independently submitted first.
+    // Opt-in frame history keeps this experimental GPU path disabled by default.
+    // Every real frame is submitted first; GLES FG 2.0 then inserts 1, 2, or 3
+    // predictions for x2, x3, or x4 respectively. AFME remains a separate x2 path.
     class AndroidFrameHistory final {
     public:
-        bool shouldGenerateOnThisInterval() {
-            ++m_realFrameSequence;
+        bool shouldGenerateOnThisInterval() const {
+            // Each successful real-frame swap may be followed by the full
+            // requested synthetic count (x2=1, x3=2, x4=3).
             return true;
         }
         // Capture is intentionally limited to a GPU texture copy before the
@@ -1399,7 +1400,6 @@ namespace {
                 m_height = 0;
                 m_writeIndex = 0;
                 m_validFrames = 0;
-                m_realFrameSequence = 0;
                 m_interpolator.abandonContext();
                 m_gpuTimer.abandonContext();
                 m_context = context;
@@ -1603,7 +1603,6 @@ namespace {
         }
         std::uint64_t m_profiledCaptures = 0;
         std::uint64_t m_profiledGenerations = 0;
-        std::uint64_t m_realFrameSequence = 0;
         std::uint64_t m_cpuCaptureMicros = 0;
         std::uint64_t m_cpuGenerationMicros = 0;
         std::array<GLuint, 3> m_textures = {};
