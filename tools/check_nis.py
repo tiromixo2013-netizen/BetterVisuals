@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Static integration checks for NVIDIA Image Scaling on Android GLES 3.1."""
+import json
+from pathlib import Path
+
+main = Path("src/main.cpp").read_text(encoding="utf-8")
+renderer = Path("src/render/NISRenderer.cpp").read_text(encoding="utf-8")
+header = Path("src/render/NISRenderer.hpp").read_text(encoding="utf-8")
+shader = Path("src/shaders/upscale/NISScalerSource.hpp").read_text(encoding="utf-8")
+config = Path("third_party/NVIDIAImageScaling/NIS_Config.h").read_text(encoding="utf-8")
+settings = json.loads(Path("mod.json").read_text(encoding="utf-8"))["settings"]
+
+assert "UpscaleMethod::Nis" in main
+assert 'value == "NVIDIA NIS"' in main
+assert "g_nisRenderer.prepare" in main
+assert "g_nisRenderer.apply" in main
+assert "g_nisRenderer.reset" in main
+assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
+assert "glDispatchCompute" in renderer
+assert "glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT)" in renderer
+assert "NVScalerUpdateConfig" in renderer
+assert "coef_scale" in renderer and "coef_USM" in renderer
+assert "GL_RGBA32F" in renderer and "GL_RGBA8" in renderer
+assert "NVScaler(gl_WorkGroupID.xy, gl_LocalInvocationID.x)" in renderer
+assert "textureGather(x, pos" in shader
+assert "textureLod(x, pos, 0)" in shader
+assert "NISConfig" in config
+assert "NVIDIA NIS" in settings["upscale-method"]["one-of"]
+assert "NVIDIA NIS" in settings["upscale-sharpness"]["description"]
+assert "NVIDIA NIS" in settings["upscale-quality-preset"]["description"]
+assert "NVIDIA NIS" in settings["upscale-method"]["description"]
+assert "NVIDIAImageScaling" in header
+assert json.loads(Path("mod.json").read_text(encoding="utf-8"))["version"] == "2.4.5"
+
+print("NVIDIA NIS GLES 3.1 source wiring checks passed (static only; runtime shader validation still required).")
