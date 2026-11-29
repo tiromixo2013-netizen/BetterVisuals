@@ -368,7 +368,7 @@ namespace bv::render {
         GLint previousImageLevel = 0;
         GLint previousImageLayered = 0;
         GLint previousImageLayer = 0;
-        GLint previousImageAccess = GL_READ_ONLY;
+        GLint previousImageAccess = static_cast<GLint>(kGlReadOnly);
         GLint previousImageFormat = static_cast<GLint>(kGlRgba8);
         GLint previousIndexedUbo = 0;
         GLint previousGenericUbo = 0;
