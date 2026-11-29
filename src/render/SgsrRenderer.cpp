@@ -54,6 +54,16 @@ void main() {
 
     // LERP (mode 4) is the linear-sampling reference path.
     if (u_operationMode == 4) {
+        vec2 dx = vec2(u_viewportInfo.x, 0.0);
+        vec2 dy = vec2(0.0, u_viewportInfo.y);
+        vec3 neighborhood = 0.25 * (
+            textureLod(u_texture, v_uv - dx, 0.0).rgb +
+            textureLod(u_texture, v_uv + dx, 0.0).rgb +
+            textureLod(u_texture, v_uv - dy, 0.0).rgb +
+            textureLod(u_texture, v_uv + dy, 0.0).rgb
+        );
+        color += (color - neighborhood) * (0.25 * clamp(u_sharpness, 0.0, 1.0));
+        color = clamp(color, vec3(0.0), vec3(sourceAlpha));
         outColor = vec4(color, sourceAlpha);
         return;
     }
