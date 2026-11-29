@@ -176,6 +176,7 @@
                 "Bilinear",
                 "FSR 1",
                 "FSR Lite (6-Tap)",
+                "UltraScale UER",
                 "SGSR 1",
                 "MWSR"
             ]
