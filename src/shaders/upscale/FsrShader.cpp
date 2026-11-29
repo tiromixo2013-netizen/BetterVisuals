@@ -210,7 +210,12 @@ void main() {
     float sharpness = clamp(u_sharpness, 0.0, 1.0);
     vec3 pixel = easu + (easu - bilinear) * (0.20 * sharpness);
     pixel = min(max4, max(min4, pixel));
-    gl_FragColor = vec4(pixel, f.a);
+
+    // The game's render target is premultiplied-alpha. Reconstruct alpha with
+    // the same hardware-filtered footprint and keep RGB inside that coverage.
+    float outputAlpha = texture2D(u_texture, v_texCoord).a;
+    pixel = min(pixel, vec3(outputAlpha));
+    gl_FragColor = vec4(pixel, outputAlpha);
 }
 )glsl";
 
