@@ -33,7 +33,7 @@ precision highp int;
 #define NIS_CLAMP_OUTPUT 1
 #define NIS_BLOCK_WIDTH 32
 #define NIS_BLOCK_HEIGHT 24
-#define NIS_THREAD_GROUP_SIZE 256
+#define NIS_THREAD_GROUP_SIZE 128
 
 layout(std140, binding = 0) uniform NISParams {
     float kDetectRatio;
@@ -74,7 +74,7 @@ layout(rgba8, binding = 0) writeonly uniform highp image2D out_texture;
 )glsl";
 
     constexpr char kNisComputeSuffix[] = R"glsl(
-layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 void main() {
     NVScaler(gl_WorkGroupID.xy, gl_LocalInvocationID.x);
 }
