@@ -290,7 +290,18 @@ namespace bv::render {
 
 #ifdef GEODE_IS_ANDROID
         auto const versionRaw = reinterpret_cast<char const*>(glGetString(GL_VERSION));
-        if (!versionRaw || std::string_view(versionRaw).find("OpenGL ES 3.") == std::string_view::npos) {
+        if (!versionRaw) return false;
+        std::string_view version(versionRaw);
+        auto const marker = version.find("OpenGL ES ");
+        if (marker == std::string_view::npos) return false;
+        version.remove_prefix(marker + 10);
+        if (version.size() < 3 || version[0] < '0' || version[0] > '9' ||
+            version[1] != '.' || version[2] < '0' || version[2] > '9') {
+            return false;
+        }
+        int const major = version[0] - '0';
+        int const minor = version[2] - '0';
+        if (major < 3 || (major == 3 && minor < 1)) {
             log::info("[UltraScale UER SPD] GLES 3.1 unavailable; legacy UER remains the fallback");
             return false;
         }
