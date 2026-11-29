@@ -158,6 +158,9 @@ namespace {
     bv::render::PostProcessRenderer g_fsrRenderer;
     bv::render::PostProcessRenderer g_fsrLiteRenderer;
     bv::render::PostProcessRenderer g_ultraScaleUerRenderer;
+    std::atomic<bool> g_uerPrepareLogged = false;
+    std::atomic<bool> g_uerApplyLogged = false;
+    std::atomic<bool> g_uerBypassLogged = false;
     bv::render::MwsrRenderer g_mwsrRenderer;
     bv::render::NISRenderer g_nisRenderer;
     std::atomic<bool> g_mwsrChroma444 = false;
@@ -518,6 +521,14 @@ namespace {
                 prepared = g_ultraScaleUerRenderer.prepare(
                     bv::shaders::kUltraScaleUerShader, key.width, key.height
                 );
+                if (prepared && !g_uerPrepareLogged.exchange(true, std::memory_order_relaxed)) {
+                    log::info("[UltraScale UER] Shader prepared successfully at {}x{}; shared preset scale {:.2f}",
+                        key.width, key.height, g_upscaleQualityScale.load(std::memory_order_relaxed));
+                }
+                else if (!prepared) {
+                    log::error("[UltraScale UER] Shader preparation failed at {}x{}; UER will not run",
+                        key.width, key.height);
+                }
             }
             else if (config.upscaling == UpscaleMethod::Nis) {
                 g_fsrRenderer.reset();
@@ -821,6 +832,10 @@ namespace {
         auto const internalHeight = scaledDimension(height, boundedScale);
         auto const needsPresentation = internalWidth != width || internalHeight != height;
         auto const needsDownsample = internalWidth > width || internalHeight > height;
+        if (config.upscaling == UpscaleMethod::UltraScaleUer && !needsPresentation &&
+            !g_uerBypassLogged.exchange(true, std::memory_order_relaxed)) {
+            log::warn("[UltraScale UER] Selected but bypassed: source and output sizes are equal. Choose a preset below Native or Render Scale below 1.0.");
+        }
         if (effectCount == 0 && !needsPresentation) {
             if (g_preparedPostProcessKey || g_failedPostProcessKey) {
                 resetRenderResources();
@@ -935,9 +950,12 @@ namespace {
                     g_fsrLiteRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                 }
                 else if (config.upscaling == UpscaleMethod::UltraScaleUer) {
-                    g_ultraScaleUerRenderer.apply(
-                        sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed)
-                    );
+                    auto const sharpness = g_upscaleSharpness.load(std::memory_order_relaxed);
+                    if (!g_uerApplyLogged.exchange(true, std::memory_order_relaxed)) {
+                        log::info("[UltraScale UER] APPLY reached; input {}x{}, output {}x{}, sharpness {:.2f}",
+                            internalWidth, internalHeight, width, height, sharpness);
+                    }
+                    g_ultraScaleUerRenderer.apply(sourceTexture, sharpness);
                 }
                 else if (config.upscaling == UpscaleMethod::Nis) {
                     if (!g_nisRenderer.apply(
