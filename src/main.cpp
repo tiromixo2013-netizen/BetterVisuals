@@ -1008,7 +1008,9 @@ namespace {
     void applyAndroidSwapPolicy(EGLDisplay display) {
         bool const lowLatency = g_lowLatencyEnabled.load(std::memory_order_relaxed);
         bool const fpsSmoothMotion = g_fpsSmoothMotionEnabled.load(std::memory_order_relaxed);
-        bool const smartFramePacing = g_smartFramePacingEnabled.load(std::memory_order_relaxed);
+        bool const smartFramePacing =
+            g_smartFramePacingEnabled.load(std::memory_order_relaxed) &&
+            supportsAndroidPresentationTime(display);
         bool const frameGeneration =
             (g_afmeEnabled.load(std::memory_order_relaxed) ||
              g_glesFg2Enabled.load(std::memory_order_relaxed)) &&
@@ -1241,8 +1243,20 @@ namespace {
                     m_period = (m_period * 7 + elapsed) / 8;
                 }
             }
+            // Keep the real-frame cadence on a gently advancing timestamp
+            // timeline. A small bounded lead absorbs submission jitter without
+            // queueing frames far into the future or sleeping the CPU.
+            auto target = now + std::chrono::microseconds(500);
+            if (m_realTarget != std::chrono::steady_clock::time_point{}) {
+                auto const predicted = m_realTarget + m_period;
+                auto const lead = predicted - now;
+                if (lead > std::chrono::microseconds(200) &&
+                    lead < std::chrono::milliseconds(2)) {
+                    target = predicted;
+                }
+            }
             m_lastRealFrame = now;
-            m_realTarget = now;
+            m_realTarget = target;
             submitTimestamp(display, surface, m_realTarget);
         }
 
