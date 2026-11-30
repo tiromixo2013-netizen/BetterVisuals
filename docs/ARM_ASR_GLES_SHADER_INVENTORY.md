@@ -74,3 +74,15 @@ when checking device format support and creating textures.
 
 No shader has been ported, compiled, or run on the target phone as part of this
 inventory update.
+
+
+## First GLES-native source added
+
+`src/render/shaders/arm_asr_gles/fullscreen.vert` is now added as the first
+native ES 3.20 shader in the port. It replaces Vulkan GLSL's
+`gl_VertexIndex` with GLES `gl_VertexID` and emits the same three-vertex
+fullscreen triangle without a vertex buffer.
+
+This is only the fullscreen vertex stage. It has not yet been compiled by an
+Android GLES driver, and it does not make any FSR2 fragment/compute pipeline
+available.
