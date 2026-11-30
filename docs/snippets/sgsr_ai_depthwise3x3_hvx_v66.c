@@ -89,9 +89,9 @@ int sgsr_ai_depthwise3x3_v66_hvx(
                 const HVX_Vector vin = *(const HVX_Vector*)packed[group];
                 const int32_t w4 = sgsr_dw_pack4(
                     weights[group * 4 + 0],
-                    weights[group * 4 + 1],
-                    weights[group * 4 + 2],
-                    group == 2 ? 0 : weights[group * 4 + 3]);
+                    group * 4 + 1 < 9 ? weights[group * 4 + 1] : 0,
+                    group * 4 + 2 < 9 ? weights[group * 4 + 2] : 0,
+                    group * 4 + 3 < 9 ? weights[group * 4 + 3] : 0);
                 acc = Q6_Vw_vrmpyacc_VwVubRb(acc, vin, w4);
             }
             *(HVX_Vector*)result = acc;
