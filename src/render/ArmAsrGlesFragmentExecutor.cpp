@@ -35,8 +35,28 @@ void ArmAsrGlesFragmentExecutor::reset() {
 bool ArmAsrGlesFragmentExecutor::execute(
     const arm::FfxmFragmentJobDescription& job, void* userData) {
     if (!m_api.ready() || !job.pipeline || !job.viewport[0] || !job.viewport[1] ||
-        !job.pipeline->rtCount || job.pipeline->rtCount > FFXM_MAX_NUM_RTS)
+        !job.pipeline->rtCount || job.pipeline->rtCount > FFXM_MAX_NUM_RTS ||
+        job.pipeline->srvTextureCount > FFXM_MAX_NUM_SRVS ||
+        job.pipeline->uavTextureCount > FFXM_MAX_NUM_UAVS ||
+        job.pipeline->constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
+        job.pipeline->srvBufferCount != 0 || job.pipeline->uavBufferCount != 0)
         return false;
+
+    // FFXM packs job resources by binding-array ordinal. Validate those
+    // handles before invoking the GL binder; slotIndex is not an array index.
+    for (GLuint i = 0; i < job.pipeline->srvTextureCount; ++i) {
+        const auto handle = static_cast<ArmAsrResourceHandle>(job.srvTextures[i].internalIndex);
+        const auto* resource = m_resources.find(handle);
+        if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D)
+            return false;
+    }
+    for (GLuint i = 0; i < job.pipeline->uavTextureCount; ++i) {
+        const auto handle = static_cast<ArmAsrResourceHandle>(job.uavTextures[i].internalIndex);
+        const auto* resource = m_resources.find(handle);
+        if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D ||
+            job.uavTextureMips[i] >= static_cast<GLuint>(resource->desc.mipLevels))
+            return false;
+    }
 
     const GLuint program = m_api.resolveProgram(*job.pipeline, userData);
     if (!program) return false;
