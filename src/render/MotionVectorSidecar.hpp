@@ -19,6 +19,7 @@ public:
     GLuint texture() const { return m_texture; }
     bool valid() const { return m_valid; }
     void reset();
+    void abandonContext();
 
 private:
     bool initialize();
