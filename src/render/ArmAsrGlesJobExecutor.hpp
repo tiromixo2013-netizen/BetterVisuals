@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ArmAsrGlesJobScheduler.hpp"
+#include "ArmAsrGlesResourceRegistry.hpp"
 #include <Geode/cocos/platform/CCGL.h>
 
 namespace bv::render {
@@ -34,6 +35,7 @@ class ArmAsrGlesJobExecutor final {
 public:
     explicit ArmAsrGlesJobExecutor(ArmAsrGlesComputeApi api = {}) : m_api(api) {}
     void setApi(ArmAsrGlesComputeApi api) { m_api = api; }
+    void setResources(const ArmAsrGlesResourceRegistry* resources) { m_resources = resources; }
 
     // Executes a real GLES compute dispatch. Unsupported FFXM job kinds fail
     // closed; they are never reported as successful no-ops.
@@ -50,6 +52,7 @@ public:
 
 private:
     ArmAsrGlesComputeApi m_api;
+    const ArmAsrGlesResourceRegistry* m_resources = nullptr;
 };
 
 } // namespace bv::render
