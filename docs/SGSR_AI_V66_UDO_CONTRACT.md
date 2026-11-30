@@ -35,6 +35,20 @@ QuickSRNet-Small cannot be represented by this single-output-channel primitive a
 ## GLES 3.2 handoff
 The Android integration layer must prove one supported buffer handoff on the target firmware. The GLES consumer uses only GLES 3.2 vertex/fragment shaders and FBOs; no Vulkan API or GLES compute shader is required. The final presented dimensions must equal the game's native output dimensions.
 
+
+## Qualcomm SDK compatibility gate (must be resolved before UDO scaffolding)
+Qualcomm's published documentation shows release-dependent V66 toolchains:
+- The Neural Processing SDK UDO compilation guide describes DSP UDO builds for V65/V66 with Hexagon-SDK 3.5.x and the matching Hexagon tools.
+- The newer QAIRT Linux setup table lists DSP V66 with Hexagon SDK 4.1.0 and notes that the SDK tools are not pre-packaged.
+- The newer QAIRT page also describes the V65/V66 UDO execution path through Qualcomm AI Direct SDK.
+
+These instructions belong to different SDK release lines. Do not mix their headers, generated templates, registration APIs, or tool versions. Before generating package source, pin the exact runtime shipped/available for the target SM6225 firmware, download its matching SDK, and confirm that its V66 DSP UDO sample builds. The existence of a V66/HVX intrinsic alone does not establish that the current Android image exposes a usable UDO runtime.
+
+References:
+- https://docs.qualcomm.com/nav/home/compiling_udo_package.html?product=924033590759186372
+- https://docs.qualcomm.com/bundle/publicresource/topics/80-63442-10/linux_setup.html
+- https://docs.qualcomm.com/nav/home/udo_overview.html?product=924033590759186372
+
 ## Required validation
 1. Run the host-side layout/arithmetic oracle: `cc -std=c11 -O2 -Wall -Wextra -Werror docs/snippets/sgsr_ai_pw4_reference_test.c -o sgsr_ai_ref_test && ./sgsr_ai_ref_test`. This checks boundary values and deterministic randomized tensors; it does not test HVX.
 2. Build the UDO DSP library for the exact V66 target using the matching Qualcomm SDK/toolchain.
