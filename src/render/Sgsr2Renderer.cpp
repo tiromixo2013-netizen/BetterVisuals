@@ -68,6 +68,19 @@ bool supportsGles32() {
     return version[0] > '3' || (version[0] == '3' && version[2] >= '2');
 }
 
+struct UniformBufferBindingGuard {
+    GLint generic = 0;
+    GLint indexed = 0;
+    UniformBufferBindingGuard() {
+        glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &generic);
+        glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 0, &indexed);
+    }
+    ~UniformBufferBindingGuard() {
+        glBindBufferBase(GL_UNIFORM_BUFFER, 0, static_cast<GLuint>(indexed));
+        glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(generic));
+    }
+};
+
 void configureFloatTexture(GLuint texture, GLsizei width, GLsizei height) {
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -164,6 +177,12 @@ bool Sgsr2Renderer::resize(
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_historyTextures[1], 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+    // Initialize both history surfaces; the first reset frame must never sample undefined memory.
+    glViewport(0, 0, ow, oh);
+    glClearColor(0.f, 0.f, 0.f, 0.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_historyTextures[0], 0);
+    glClear(GL_COLOR_BUFFER_BIT);
     m_renderWidth = rw; m_renderHeight = rh; m_outputWidth = ow; m_outputHeight = oh;
     m_historyIndex = 0; m_historyValid = false;
     return glGetError() == GL_NO_ERROR;
@@ -177,6 +196,7 @@ GLuint Sgsr2Renderer::apply(
     if (!colorTexture || !depthTexture || !motionTexture ||
         rw <= 0 || rh <= 0 || ow <= 0 || oh <= 0 || !std::isfinite(fov)) return 0;
     GlStateGuard state;
+    UniformBufferBindingGuard uniformState;
     gl::clearErrors();
     if (!prepare() || !resize(rw, rh, ow, oh)) return 0;
 
