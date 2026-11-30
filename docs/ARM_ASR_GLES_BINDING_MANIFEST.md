@@ -245,3 +245,23 @@ description and must be captured when the shader catalog is integrated.
   blob: `bc65d970921ded1195cd27f8111fe1133117303f`
 - Shader blob IDs are recorded in the pinned upstream commit and the source
   paths listed in the tables above.
+
+
+## GLES constant-buffer upload helper
+
+`src/render/ArmAsrGlesConstantBufferBinder.hpp` now provides a reusable
+`ArmAsrGlesConstantBufferBinder`. FFXM constant buffers are inline payloads
+(`num32BitEntries` plus `data[]`), not registry handles. The helper validates
+the reflected set/count and payload size, uploads each payload into a reusable
+`GL_UNIFORM_BUFFER`, and binds it at the reflected `slotIndex`. It saves and
+restores the indexed UBO bindings touched by the job; its buffer objects are
+owned by the helper and must be reset/destroyed while the GLES context is
+current.
+
+The GLES shader translator must flatten descriptor set 0 while preserving the
+reflected constant-buffer binding number as the ES uniform-block
+`layout(binding = N)`. The helper does not translate shader declarations and
+is not yet wired as the default backend callback; the application-provided
+`BindResources` callback must call it and call `restore()` after the draw or
+dispatch. SRV combined-sampler assignment and image/UAV binding remain
+unimplemented, so pipeline creation stays fail-closed.
