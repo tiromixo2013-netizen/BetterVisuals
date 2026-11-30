@@ -168,6 +168,15 @@ The GLES fragment executor must honor all four resource classes; treating
 fragment passes as SRV-only draws would silently omit writable images and
 render targets.
 
+The pinned upstream Vulkan pipeline builder copies each shader-reflected
+binding's `slotIndex`, `bindCount`, and `bindSet` into the matching
+`FfxmResourceBinding`. The callback GLSL source declares sampler objects and
+constant buffers in set 0, and texture SRV/UAV declarations in set 1. The
+current GLES preflight therefore requires exactly two descriptor sets,
+`bindSet == 1` and `bindCount == 1` for texture SRV/UAV entries, and
+`bindSet == 0` and `bindCount == 1` for CB entries. These checks validate the
+pinned FSR2 layout; they do not reuse Vulkan binding numbers as GLES unit IDs.
+
 The compute executor follows the same ordinal rule. Upstream
 `scheduleCompute()` copies SRVs, UAVs, and constant buffers into their job
 arrays using the corresponding pipeline-binding loop index. The current GLES
