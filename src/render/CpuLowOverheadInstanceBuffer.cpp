@@ -1,0 +1,223 @@
+#include "CpuLowOverheadInstanceBuffer.hpp"
+#include "CpuLowOverheadCapabilities.hpp"
+#include "GlStateGuard.hpp"
+
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#endif
+
+#include <algorithm>
+#include <cstring>
+#include <limits>
+
+namespace bv::render {
+namespace {
+
+#ifdef __ANDROID__
+using GenBuffers = void (GL_APIENTRYP)(GLsizei, GLuint*);
+using DeleteBuffers = void (GL_APIENTRYP)(GLsizei, GLuint const*);
+using BindBuffer = void (GL_APIENTRYP)(GLenum, GLuint);
+using BufferData = void (GL_APIENTRYP)(GLenum, std::intptr_t, void const*, GLenum);
+using BufferSubData = void (GL_APIENTRYP)(GLenum, std::intptr_t, std::intptr_t, void const*);
+using MapBufferRange = void* (GL_APIENTRYP)(GLenum, std::intptr_t, std::intptr_t, GLbitfield);
+using UnmapBuffer = GLboolean (GL_APIENTRYP)(GLenum);
+using BufferStorage = void (GL_APIENTRYP)(GLenum, std::intptr_t, void const*, GLbitfield);
+using FenceSync = void* (GL_APIENTRYP)(GLenum, GLbitfield);
+using ClientWaitSync = GLenum (GL_APIENTRYP)(void*, GLbitfield, std::uint64_t);
+using DeleteSync = void (GL_APIENTRYP)(void*);
+
+template <class T>
+T proc(char const* name) {
+    return reinterpret_cast<T>(eglGetProcAddress(name));
+}
+
+constexpr GLenum ArrayBuffer = 0x8892;
+constexpr GLenum StreamDraw = 0x88E0;
+constexpr GLenum SyncGpuCommandsComplete = 0x9117;
+constexpr GLenum AlreadySignaled = 0x911A;
+constexpr GLenum ConditionSatisfied = 0x911C;
+constexpr GLenum TimeoutExpired = 0x911B;
+constexpr GLenum WaitFailed = 0x911D;
+constexpr GLbitfield MapWrite = 0x0002;
+constexpr GLbitfield MapPersistent = 0x0040;
+constexpr GLbitfield MapCoherent = 0x0080;
+constexpr GLbitfield DynamicStorage = 0x0100;
+constexpr GLbitfield SyncFlushCommands = 0x00000001;
+#endif
+
+} // namespace
+
+bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
+    reset();
+#ifdef __ANDROID__
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT || maxInstances == 0 ||
+        maxInstances > std::numeric_limits<std::size_t>::max() / 32u) return false;
+
+    auto const caps = probeCpuLowOverheadCapabilities();
+    if (!caps.instancingReady()) return false;
+
+    m_capacityBytes = maxInstances * 32u;
+    if (m_capacityBytes > static_cast<std::size_t>(std::numeric_limits<std::intptr_t>::max())) {
+        m_capacityBytes = 0;
+        return false;
+    }
+
+    auto const genBuffers = proc<GenBuffers>("glGenBuffers");
+    auto const deleteBuffers = proc<DeleteBuffers>("glDeleteBuffers");
+    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
+    auto const bufferData = proc<BufferData>("glBufferData");
+    auto const bufferSubData = proc<BufferSubData>("glBufferSubData");
+    auto const mapBufferRange = proc<MapBufferRange>("glMapBufferRange");
+    auto const bufferStorage = proc<BufferStorage>("glBufferStorage" "EXT");
+    if (!genBuffers || !deleteBuffers || !bindBuffer || !bufferData || !bufferSubData) {
+        m_capacityBytes = 0;
+        return false;
+    }
+
+    auto const fenceSync = proc<FenceSync>("glFenceSync");
+    auto const clientWaitSync = proc<ClientWaitSync>("glClientWaitSync");
+    auto const deleteSync = proc<DeleteSync>("glDeleteSync");
+    if (!fenceSync || !clientWaitSync || !deleteSync) {
+        m_capacityBytes = 0;
+        return false;
+    }
+
+    GlStateGuard state;
+    genBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
+    if (std::any_of(m_buffers.begin(), m_buffers.end(), [](GLuint id) { return id == 0; })) {
+        if (std::any_of(m_buffers.begin(), m_buffers.end(), [](GLuint id) { return id != 0; })) {
+            deleteBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
+        }
+        m_buffers = {};
+        m_capacityBytes = 0;
+        return false;
+    }
+
+    m_persistent = caps.persistentMapping && bufferStorage && mapBufferRange;
+    for (std::size_t i = 0; i < BufferCount; ++i) {
+        bindBuffer(ArrayBuffer, m_buffers[i]);
+        if (m_persistent) {
+            auto const storageFlags = MapWrite | MapPersistent | MapCoherent | DynamicStorage;
+            auto const mapFlags = MapWrite | MapPersistent | MapCoherent;
+            bufferStorage(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, storageFlags);
+            m_mapped[i] = mapBufferRange(ArrayBuffer, 0,
+                static_cast<std::intptr_t>(m_capacityBytes), mapFlags);
+            if (!m_mapped[i]) {
+                reset();
+                return false;
+            }
+        }
+        else {
+            bufferData(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, StreamDraw);
+        }
+    }
+    m_ready = true;
+    return true;
+#else
+    (void)maxInstances;
+    return false;
+#endif
+}
+
+bool CpuLowOverheadInstanceBuffer::beginFrame() {
+#ifdef __ANDROID__
+    if (!m_ready || eglGetCurrentContext() == EGL_NO_CONTEXT) return false;
+    auto const clientWaitSync = proc<ClientWaitSync>("glClientWaitSync");
+    auto const deleteSync = proc<DeleteSync>("glDeleteSync");
+    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
+    auto const bufferData = proc<BufferData>("glBufferData");
+    if (!clientWaitSync || !deleteSync || !bindBuffer || !bufferData) return false;
+
+    m_current = (m_current + 1u) % BufferCount;
+    auto& fence = m_fences[m_current];
+    if (fence) {
+        auto const status = clientWaitSync(fence, 0, 0);
+        if (status == TimeoutExpired || status == WaitFailed) return false;
+        if (status != AlreadySignaled && status != ConditionSatisfied) return false;
+        deleteSync(fence);
+        fence = nullptr;
+    }
+
+    if (!m_persistent) {
+        GlStateGuard state;
+        bindBuffer(ArrayBuffer, m_buffers[m_current]);
+        bufferData(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, StreamDraw);
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool CpuLowOverheadInstanceBuffer::upload(void const* data, std::size_t bytes) {
+#ifdef __ANDROID__
+    if (!m_ready || !data || bytes == 0 || bytes > m_capacityBytes ||
+        eglGetCurrentContext() == EGL_NO_CONTEXT) return false;
+    if (m_persistent) {
+        if (!m_mapped[m_current]) return false;
+        std::memcpy(m_mapped[m_current], data, bytes);
+        return true;
+    }
+    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
+    auto const bufferSubData = proc<BufferSubData>("glBufferSubData");
+    if (!bindBuffer || !bufferSubData) return false;
+    GlStateGuard state;
+    bindBuffer(ArrayBuffer, m_buffers[m_current]);
+    bufferSubData(ArrayBuffer, 0, static_cast<std::intptr_t>(bytes), data);
+    return true;
+#else
+    (void)data;
+    (void)bytes;
+    return false;
+#endif
+}
+
+void CpuLowOverheadInstanceBuffer::endFrame() {
+#ifdef __ANDROID__
+    if (!m_ready || eglGetCurrentContext() == EGL_NO_CONTEXT) return;
+    auto const fenceSync = proc<FenceSync>("glFenceSync");
+    if (!fenceSync) return;
+    if (m_fences[m_current]) {
+        auto const deleteSync = proc<DeleteSync>("glDeleteSync");
+        if (deleteSync) deleteSync(m_fences[m_current]);
+    }
+    m_fences[m_current] = fenceSync(SyncGpuCommandsComplete, 0);
+#endif
+}
+
+void CpuLowOverheadInstanceBuffer::reset() {
+#ifdef __ANDROID__
+    if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
+        auto const deleteSync = proc<DeleteSync>("glDeleteSync");
+        auto const deleteBuffers = proc<DeleteBuffers>("glDeleteBuffers");
+        auto const unmapBuffer = proc<UnmapBuffer>("glUnmapBuffer");
+        auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
+        GlStateGuard state;
+        for (auto& fence : m_fences) {
+            if (fence && deleteSync) deleteSync(fence);
+            fence = nullptr;
+        }
+        for (std::size_t i = 0; i < BufferCount; ++i) {
+            if (m_mapped[i] && unmapBuffer && bindBuffer && m_buffers[i]) {
+                bindBuffer(ArrayBuffer, m_buffers[i]);
+                unmapBuffer(ArrayBuffer);
+            }
+            m_mapped[i] = nullptr;
+        }
+        if (deleteBuffers &&
+            std::any_of(m_buffers.begin(), m_buffers.end(), [](GLuint id) { return id != 0; })) {
+            deleteBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
+        }
+    }
+#endif
+    m_buffers = {};
+    m_fences = {};
+    m_mapped = {};
+    m_capacityBytes = 0;
+    m_current = 0;
+    m_persistent = false;
+    m_ready = false;
+}
+
+} // namespace bv::render
