@@ -28,6 +28,7 @@ public:
     bool bind(const arm::FfxmPipelineState& pipeline,
               const arm::FfxmConstantBuffer* buffers) {
         restore();
+        while (glGetError() != GL_NO_ERROR) {}
         if (pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
             (pipeline.constCount && !buffers)) return false;
 
