@@ -15,7 +15,7 @@ public:
     bool draw(GLsizei quadCount);
     void reset();
 
-    bool ready() const { return m_vao != 0 && m_atlasVbo != 0; }
+    bool ready() const { return m_atlasVbo != 0 && m_maxVertexAttributes >= 12; }
     GLuint atlasBuffer() const { return m_atlasVbo; }
 
 private:
