@@ -1,0 +1,180 @@
+#include "MotionVectorSidecar.hpp"
+
+#include "Gl.hpp"
+#include "GlStateGuard.hpp"
+#include "ShaderProgram.hpp"
+
+#include <Geode/Geode.hpp>
+#include <array>
+#include <cstddef>
+
+using namespace geode::prelude;
+
+namespace {
+
+constexpr char kVertex[] = R"glsl(
+attribute vec2 a_position;
+attribute vec2 a_motion;
+attribute float a_confidence;
+varying vec2 v_motion;
+varying float v_confidence;
+void main() {
+    gl_Position = vec4(a_position, 0.0, 1.0);
+    v_motion = a_motion;
+    v_confidence = a_confidence;
+}
+)glsl";
+
+constexpr char kFragment[] = R"glsl(
+precision highp float;
+varying vec2 v_motion;
+varying float v_confidence;
+void main() {
+    // RG stores signed NDC displacement remapped to [0,1].
+    // B is reserved (zero); A is validity/confidence.
+    gl_FragColor = vec4(clamp(v_motion * 0.5 + 0.5, 0.0, 1.0), 0.0,
+                        clamp(v_confidence, 0.0, 1.0));
+}
+)glsl";
+
+struct AttributeState {
+    GLint enabled = GL_FALSE;
+    GLint buffer = 0;
+    GLint size = 0;
+    GLint stride = 0;
+    GLint type = GL_FLOAT;
+    GLint normalized = GL_FALSE;
+    void* pointer = nullptr;
+};
+
+AttributeState captureAttribute(GLuint index) {
+    AttributeState state;
+    glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &state.enabled);
+    glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &state.buffer);
+    glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_SIZE, &state.size);
+    glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &state.stride);
+    glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_TYPE, &state.type);
+    glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &state.normalized);
+    glGetVertexAttribPointerv(index, GL_VERTEX_ATTRIB_ARRAY_POINTER, &state.pointer);
+    return state;
+}
+
+void restoreAttribute(GLuint index, AttributeState const& state) {
+    glBindBuffer(GL_ARRAY_BUFFER, state.buffer);
+    glVertexAttribPointer(index, state.size, state.type,
+        static_cast<GLboolean>(state.normalized), state.stride, state.pointer);
+    if (state.enabled == GL_TRUE) glEnableVertexAttribArray(index);
+    else glDisableVertexAttribArray(index);
+}
+
+} // namespace
+
+namespace bv::render {
+
+bool MotionVectorSidecar::initialize() {
+    if (m_program && m_vbo && m_texture && m_framebuffer) return true;
+    std::array<std::string_view, 1> vertex{kVertex};
+    std::array<std::string_view, 1> fragment{kFragment};
+    m_program = compileShaderProgram("motion vector sidecar", vertex, fragment);
+    if (!m_program) return false;
+
+    m_positionLocation = glGetAttribLocation(m_program, "a_position");
+    m_motionLocation = glGetAttribLocation(m_program, "a_motion");
+    m_confidenceLocation = glGetAttribLocation(m_program, "a_confidence");
+    if (m_positionLocation < 0 || m_motionLocation < 0 || m_confidenceLocation < 0) {
+        destroy();
+        return false;
+    }
+    glGenBuffers(1, &m_vbo);
+    glGenTextures(1, &m_texture);
+    glGenFramebuffers(1, &m_framebuffer);
+    if (!m_vbo || !m_texture || !m_framebuffer) {
+        destroy();
+        return false;
+    }
+    gl::configureTexture(m_texture);
+    return true;
+}
+
+bool MotionVectorSidecar::resize(GLsizei width, GLsizei height) {
+    if (width == m_width && height == m_height) return true;
+    glBindTexture(GL_TEXTURE_2D, m_texture);
+    if (!gl::allocateTexture(m_texture, width, height)) return false;
+    glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
+    auto const status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        log::warn("Motion sidecar framebuffer unavailable ({:#x})", status);
+        m_valid = false;
+        return false;
+    }
+    m_width = width;
+    m_height = height;
+    return true;
+}
+
+bool MotionVectorSidecar::render(
+    MotionVectorHistory const& history, GLsizei width, GLsizei height
+) {
+    m_valid = false;
+    if (width <= 0 || height <= 0 || !initialize()) return false;
+
+    std::vector<MotionVectorHistory::GpuVertex> vertices;
+    history.appendGpuVertices(vertices);
+    if (vertices.empty()) return false;
+
+    GlStateGuard state;
+    constexpr GLuint kConfidenceAttribute = 2;
+    auto const previousAttribute = captureAttribute(kConfidenceAttribute);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+    if (!resize(width, height)) {
+        restoreAttribute(kConfidenceAttribute, previousAttribute);
+        return false;
+    }
+
+    glViewport(0, 0, width, height);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(0.f, 0.f, 0.f, 0.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+    glBufferData(GL_ARRAY_BUFFER,
+        static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])),
+        vertices.data(), GL_STREAM_DRAW);
+    glUseProgram(m_program);
+
+    constexpr GLsizei stride = sizeof(MotionVectorHistory::GpuVertex);
+    glEnableVertexAttribArray(static_cast<GLuint>(m_positionLocation));
+    glVertexAttribPointer(static_cast<GLuint>(m_positionLocation), 2, GL_FLOAT, GL_FALSE,
+        stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, positionX)));
+    glEnableVertexAttribArray(static_cast<GLuint>(m_motionLocation));
+    glVertexAttribPointer(static_cast<GLuint>(m_motionLocation), 2, GL_FLOAT, GL_FALSE,
+        stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, motionX)));
+    glEnableVertexAttribArray(kConfidenceAttribute);
+    glVertexAttribPointer(kConfidenceAttribute, 1, GL_FLOAT, GL_FALSE,
+        stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, confidence)));
+
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    restoreAttribute(kConfidenceAttribute, previousAttribute);
+    m_valid = glGetError() == GL_NO_ERROR;
+    return m_valid;
+}
+
+void MotionVectorSidecar::reset() { destroy(); }
+
+void MotionVectorSidecar::destroy() {
+    if (m_program) glDeleteProgram(m_program);
+    if (m_vbo) glDeleteBuffers(1, &m_vbo);
+    if (m_texture) glDeleteTextures(1, &m_texture);
+    if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
+    m_program = m_vbo = m_texture = m_framebuffer = 0;
+    m_positionLocation = m_motionLocation = m_confidenceLocation = -1;
+    m_width = m_height = 0;
+    m_valid = false;
+}
+
+} // namespace bv::render
