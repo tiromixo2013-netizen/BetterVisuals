@@ -1,4 +1,5 @@
 #include "ArmAsrGlesPipelineRegistry.hpp"
+#include "GlStateGuard.hpp"
 
 #include <limits>
 #include <string>
@@ -44,6 +45,7 @@ ArmAsrPipelineHandle ArmAsrGlesPipelineRegistry::create(
     const ArmAsrGlesPipelineDesc& desc
 ) {
     while (glGetError() != GL_NO_ERROR) {}
+    GlStateGuard state;
     GLuint vertex = 0;
     GLuint fragment = 0;
     GLuint compute = 0;
@@ -88,7 +90,8 @@ ArmAsrPipelineHandle ArmAsrGlesPipelineRegistry::create(
             glDeleteProgram(programObject);
             return 0;
         }
-        auto const location = glGetUniformLocation(programObject, sampler.name.data());
+        std::string const samplerName(sampler.name);
+        auto const location = glGetUniformLocation(programObject, samplerName.c_str());
         if (location < 0) {
             glDeleteProgram(programObject);
             return 0;
@@ -102,7 +105,8 @@ ArmAsrPipelineHandle ArmAsrGlesPipelineRegistry::create(
             glDeleteProgram(programObject);
             return 0;
         }
-        auto const index = glGetUniformBlockIndex(programObject, block.name.data());
+        std::string const blockName(block.name);
+        auto const index = glGetUniformBlockIndex(programObject, blockName.c_str());
         if (index == GL_INVALID_INDEX) {
             glDeleteProgram(programObject);
             return 0;
