@@ -24,6 +24,15 @@
 
 enum { SGSR_DW_PIXELS = 32, SGSR_DW_GROUPS = 3 };
 
+static inline int32_t sgsr_dw_pack4(
+    int8_t a, int8_t b, int8_t c, int8_t d
+) {
+    return (int32_t)((uint32_t)(uint8_t)a |
+        ((uint32_t)(uint8_t)b << 8) |
+        ((uint32_t)(uint8_t)c << 16) |
+        ((uint32_t)(uint8_t)d << 24));
+}
+
 int sgsr_ai_depthwise3x3_v66_hvx(
     const uint8_t* input,
     int32_t* output,
