@@ -31,8 +31,10 @@ public:
               GLuint program,
               CallbackContext& context) {
         restore();
-        if (!context.resolveUniform || !context.resolveSampler ||
-            !context.resolveImageFormat || !context.resolveImageAccess)
+        if ((pipeline.srvTextureCount &&
+                (!context.resolveUniform || !context.resolveSampler)) ||
+            (pipeline.uavTextureCount &&
+                (!context.resolveImageFormat || !context.resolveImageAccess)))
             return false;
 
         if (!m_textures.bindSrvs(pipeline, srvs, m_registry, program,
