@@ -229,7 +229,8 @@ bool CpuLowOverheadInstanceBuffer::upload(void const* data, std::size_t bytes) {
     ArrayBufferBindingGuard bindingGuard(bindBuffer);
     bindBuffer(ArrayBuffer, m_buffers[m_current]);
     bufferSubData(ArrayBuffer, 0, static_cast<std::intptr_t>(bytes), data);
-    return true;
+    // Do not report a successful upload when the driver rejected the write.
+    return glGetError() == GL_NO_ERROR;
 #else
     (void)data;
     (void)bytes;
