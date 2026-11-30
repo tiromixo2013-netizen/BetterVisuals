@@ -57,9 +57,8 @@ run_host "host_depthwise" bash -c '"$1" -std=c11 -O2 -Wall -Wextra -Werror "$2" 
 run_host "host_depthwise_hvx_layout" bash -c '"$1" -std=c11 -O2 -Wall -Wextra -Werror "$2" "$3" -o "$4" && "$4"' _ "$HOST_CC" "$ROOT/docs/snippets/sgsr_ai_depthwise3x3_reference.c" "$ROOT/docs/snippets/sgsr_ai_depthwise3x3_hvx_reference_test.c" "$HOST_OUT/depthwise_hvx_layout_test"
 run_host "host_valign" bash -c '"$1" -std=c11 -O2 -Wall -Wextra -Werror "$2" -o "$3" && "$3"' _ "$HOST_CC" "$ROOT/docs/snippets/sgsr_ai_hvx_valign_reference_test.c" "$HOST_OUT/valign_test"
 
-wait_lane HOST_PIDS
-
 if [[ -z "${HEXAGON_SDK_ROOT:-}" || -z "${HEXAGON_TOOLS_ROOT:-}" ]]; then
+  wait_lane HOST_PIDS
   echo "[SKIP] V66 object lane: set HEXAGON_SDK_ROOT and HEXAGON_TOOLS_ROOT (V66 SDK 4.1.0 / Tools 8.4.06)."
   if [[ "$FAIL" -ne 0 ]]; then exit 1; fi
   echo "[SGSR-AI] Host lane complete; DSP lane not run. No UDO/runtime claim."
@@ -79,6 +78,7 @@ run_dsp "dsp_pw4" "$HEXAGON_CLANG" -c -O3 -mv66 -mhvx -mhvx-length=128B -fno-str
 run_dsp "dsp_pw4x4" "$HEXAGON_CLANG" -c -O3 -mv66 -mhvx -mhvx-length=128B -fno-strict-aliasing "$ROOT/docs/snippets/sgsr_ai_hvx_pw4x4_v66.c" -o "$DSP_OUT/sgsr_ai_hvx_pw4x4_v66.o"
 run_dsp "dsp_depthwise3x3" "$HEXAGON_CLANG" -c -O3 -mv66 -mhvx -mhvx-length=128B -fno-strict-aliasing "$ROOT/docs/snippets/sgsr_ai_depthwise3x3_hvx_v66.c" -o "$DSP_OUT/sgsr_ai_depthwise3x3_hvx_v66.o"
 
+wait_lane HOST_PIDS
 wait_lane DSP_PIDS
 if [[ "$FAIL" -ne 0 ]]; then
   echo "[SGSR-AI] One or more matrix jobs failed. Inspect $LOG_OUT."
