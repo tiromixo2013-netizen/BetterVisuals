@@ -36,6 +36,7 @@ public:
 private:
     const ArmAsrGlesResourceRegistry& m_resources;
     ArmAsrGlesFragmentApi m_api;
+    FullscreenQuad m_quad;
     GLuint m_framebuffer = 0;
 };
 
