@@ -4,6 +4,13 @@
 #include <limits>
 #include <string>
 
+#ifndef GL_COMPUTE_SHADER
+#define GL_COMPUTE_SHADER 0x91B9
+#endif
+#ifndef GL_INVALID_INDEX
+#define GL_INVALID_INDEX 0xFFFFFFFFu
+#endif
+
 namespace {
 
 GLuint compileStage(GLenum type, std::string_view source) {
@@ -100,18 +107,22 @@ ArmAsrPipelineHandle ArmAsrGlesPipelineRegistry::create(
         glUniform1i(location, sampler.textureUnit);
     }
 
+    if (!desc.uniformBlocks.empty() && !m_api.ready()) {
+        glDeleteProgram(programObject);
+        return 0;
+    }
     for (auto const& block : desc.uniformBlocks) {
         if (block.name.empty()) {
             glDeleteProgram(programObject);
             return 0;
         }
         std::string const blockName(block.name);
-        auto const index = glGetUniformBlockIndex(programObject, blockName.c_str());
+        auto const index = m_api.getUniformBlockIndex(programObject, blockName.c_str());
         if (index == GL_INVALID_INDEX) {
             glDeleteProgram(programObject);
             return 0;
         }
-        glUniformBlockBinding(programObject, index, block.bindingPoint);
+        m_api.uniformBlockBinding(programObject, index, block.bindingPoint);
     }
 
     auto handle = nextHandle();
