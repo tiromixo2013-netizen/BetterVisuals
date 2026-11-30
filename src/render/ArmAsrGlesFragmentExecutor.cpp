@@ -2,6 +2,7 @@
 #include "GlStateGuard.hpp"
 
 #include <array>
+#include <algorithm>
 
 #ifndef GL_DRAW_FRAMEBUFFER
 #define GL_DRAW_FRAMEBUFFER 0x8CA9
