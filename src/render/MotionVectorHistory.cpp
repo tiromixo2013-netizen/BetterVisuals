@@ -172,7 +172,7 @@ void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
     std::sort(ordered.begin(), ordered.end(), [](Entry const* a, Entry const* b) { return a->drawOrder < b->drawOrder; });
     for (auto const* entryPointer : ordered) {
         auto const& entry = *entryPointer;
-        auto const current = corners(entry);
+        auto const current = corners(entry.current);
         auto const previous = corners(entry.previous);
         for (auto index : indices) {
             auto const& position = current[index];
