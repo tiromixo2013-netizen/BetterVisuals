@@ -40,7 +40,8 @@ layout(location = 0) out vec4 outColor;
 void main() {
     float coverage = texture(u_sprite, v_uv).a * v_alpha;
     if (coverage <= 0.01) discard;
-    outColor = vec4(1.0);
+    float reactive = (coverage < 0.99) ? coverage : 0.0;
+    outColor = vec4(reactive, 0.0, 0.0, 1.0);
     gl_FragDepth = clamp(v_depth, 0.0, 1.0);
 }
 )glsl";
@@ -98,7 +99,11 @@ bool DepthProxyRenderer::initialize() {
         return false;
     }
 
-    gl::configureTexture(m_colorTexture);
+    glBindTexture(GL_TEXTURE_2D, m_colorTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glBindTexture(GL_TEXTURE_2D, m_depthStencilTexture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -111,7 +116,9 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     if (width == m_width && height == m_height) return true;
 
     glBindTexture(GL_TEXTURE_2D, m_colorTexture);
-    if (!gl::allocateTexture(m_colorTexture, width, height)) return false;
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0,
+        GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    if (glGetError() != GL_NO_ERROR) return false;
 
     glBindTexture(GL_TEXTURE_2D, m_depthStencilTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, width, height, 0,
