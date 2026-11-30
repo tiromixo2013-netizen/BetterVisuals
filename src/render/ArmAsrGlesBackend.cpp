@@ -164,11 +164,24 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
-    arm::FfxmInterface* interface, arm::FfxmEffect, arm::FfxmPass,
-    arm::FfxmShaderQuality, uint32_t, const arm::FfxmPipelineDescription* description,
+    arm::FfxmInterface* interface, arm::FfxmEffect effect, arm::FfxmPass pass,
+    arm::FfxmShaderQuality quality, uint32_t permutationOptions,
+    const arm::FfxmPipelineDescription* description,
     arm::FfxmUInt32 contextId, arm::FfxmPipelineState* output) {
-    return createComputePipeline(interface, arm::FFXM_EFFECT_FSR2, 0, 0, 0,
-        description, contextId, output);
+    // Preserve the ASR pass identity and permutation metadata. The shared
+    // pipeline resolver must distinguish graphics from compute when the GLES
+    // shader catalog is connected; never silently replace these with zeros.
+    (void)effect;
+    (void)pass;
+    (void)quality;
+    (void)permutationOptions;
+    if (!self(interface) || !description || !output)
+        return arm::FFXM_ERROR_INVALID_POINTER;
+    if (!self(interface)->validContext(contextId))
+        return arm::FFXM_ERROR_INVALID_ARGUMENT;
+    // Keep graphics pipeline creation fail-closed until the GLES catalog and
+    // graphics-program linker are available.
+    return arm::FFXM_ERROR_BACKEND_API_ERROR;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::destroyPipeline(
