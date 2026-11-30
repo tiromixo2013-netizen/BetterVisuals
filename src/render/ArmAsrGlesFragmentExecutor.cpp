@@ -43,6 +43,12 @@ bool ArmAsrGlesFragmentExecutor::execute(
     if (!m_framebuffer || !m_quad.initialize("Arm ASR fragment executor")) return false;
 
     GlStateGuard state;
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     while (glGetError() != GL_NO_ERROR) {}
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
 
