@@ -241,3 +241,21 @@ The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a dep
 - The implementation plan is now concrete: compile each FSR2/ASR pass from the official GLSL shader sources with the correct permutation; map Ffxm resources to GLES textures/buffers; implement the interface's resource, pipeline, and job callbacks; then dispatch the library's graphics and compute jobs in order while restoring all touched GL state.
 - The public repository search found Vulkan backend examples (including OpenRAC and DagorEngine), but no ready-made GLES FfxmInterface implementation. Those Vulkan backends are reference material for lifecycle and dispatch semantics only, not code to transplant into this GLES renderer.
 - No ASR runtime is enabled yet. This entry records the verified implementation path, not a completed backend.
+
+## Arm ASR GLES 3.2 backend implementation audit (2026-11-30)
+
+A direct inspection of the current Arm upstream tree narrows the GLES port requirements:
+
+- The upstream GLSL source set contains five fragment stages: depth clip, accumulate, auto-reactive, reconstruct-previous-depth, and RCAS.
+- It also contains two compute stages: luminance-pyramid/auto-exposure and lock generation. GLES 3.2 supports compute, but these passes still need ES-compatible shader source and correct image/buffer binding.
+- The shared GLSL callback header declares Vulkan-style separate `texture2D` and `sampler` objects with `layout(set=..., binding=...)`. This is not directly valid GLES 3.2 source. GLES porting must combine texture/sampler declarations (or provide equivalent ES sampler bindings), flatten descriptor sets into GLES binding points, and preserve UBO/image bindings.
+- Upstream fragment shaders use up to four color outputs in the accumulate path. The GLES backend must check `GL_MAX_DRAW_BUFFERS` and `GL_MAX_COLOR_ATTACHMENTS` and bind every MRT attachment in the correct order.
+- The API's fragment job is a first-class job type; implementing only compute dispatch is insufficient. The backend must preserve scheduled job order, bind named SRVs/RTs/constant buffers, and execute fullscreen fragment draws as well as compute jobs.
+- The interface contract has 15 callbacks: SDK version, backend context create/capabilities/destroy, resource create/register/get/unregister/describe/destroy, compute pipeline create, graphics pipeline create, pipeline destroy, job schedule, and job execute.
+- The upstream MIT license is confirmed in `LICENSES/MIT.txt`; retain that notice if upstream source is vendored.
+
+### Porting gate
+
+Do not compile the Vulkan prebuilt shader blobs for GLES and do not merely rewrite `#version 450` to `#version 320 es`. The required sampler model, descriptor-set layout, storage-image operations, and compute/fragment pipeline bindings must all be ported. The existing `ArmAsrInputAdapter` only prepares depth, motion and reactive inputs; it does not satisfy any of the 15 backend callbacks.
+
+Current state remains: **Arm ASR is not selectable and is not integrated**. The next code milestone is the ES shader/binding layer, followed by the resource registry and ordered GPU-job executor. Only after both are complete should the FSR2 context be created and dispatched.
