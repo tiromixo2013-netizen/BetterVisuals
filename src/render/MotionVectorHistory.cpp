@@ -163,7 +163,9 @@ bool MotionVectorHistory::getSample(cocos2d::CCNode const* node, Sample& out) co
     return true;
 }
 
-void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
+std::size_t MotionVectorHistory::writeGpuVertices(GpuVertex* out, std::size_t capacity) const {
+    if (!out || capacity == 0) return 0;
+    std::size_t written = 0;
     // Emit in the exact order sprites were first submitted this frame.
     // m_orderedNodes retains capacity across frames and avoids a temporary
     // pointer vector plus O(N log N) sorting on every SGSR2 frame.
@@ -184,6 +186,30 @@ void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
                 !std::isfinite(dx) || !std::isfinite(dy)) {
                 continue;
             }
+            if (written >= capacity) return written;
+            out[written++] = {position.x, position.y, dx, dy, 1.f};
+        }
+    }
+    return written;
+}
+
+void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
+    // Compatibility path for non-persistent upload buffers.
+    constexpr std::array<std::size_t, 6> indices{{0, 1, 2, 1, 3, 2}};
+    for (auto const* node : m_orderedNodes) {
+        auto const found = m_entries.find(node);
+        if (found == m_entries.end()) continue;
+        auto const& entry = found->second;
+        if (!entry.valid || !entry.current.visible || !entry.current.projected || !entry.previous.projected) continue;
+        auto const current = corners(entry.current);
+        auto const previous = corners(entry.previous);
+        for (auto index : indices) {
+            auto const& position = current[index];
+            auto const& before = previous[index];
+            auto const dx = position.x - before.x;
+            auto const dy = position.y - before.y;
+            if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+                !std::isfinite(dx) || !std::isfinite(dy)) continue;
             out.push_back({position.x, position.y, dx, dy, 1.f});
         }
     }
