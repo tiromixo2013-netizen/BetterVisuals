@@ -52,9 +52,6 @@ namespace bv::render::gl {
 #ifndef GL_HALF_FLOAT
 #define GL_HALF_FLOAT 0x140B
 #endif
-#ifndef GL_R8
-#define GL_R8 0x8229
-#endif
 #ifndef GL_RED
 #define GL_RED 0x1903
 #endif
