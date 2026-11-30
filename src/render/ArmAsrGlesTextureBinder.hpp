@@ -63,7 +63,7 @@ public:
 
             const char* uniformName = resolveUniform(binding.name, binding.slotIndex, userData);
             const GLuint sampler = resolveSampler(binding.name, binding.slotIndex, userData);
-            if (!uniformName || !*uniformName || !sampler) {
+            if (!uniformName || !*uniformName) {
                 restore();
                 return false;
             }
