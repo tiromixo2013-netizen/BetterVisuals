@@ -218,7 +218,7 @@ namespace {
         std::chrono::steady_clock::time_point started) {
         auto const elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - started).count();
-        auto const* atlas = batch ? batch->getTextureAtlas() : nullptr;
+        auto* atlas = batch ? batch->getTextureAtlas() : nullptr;
         auto const quads = atlas ? atlas->getTotalQuads() : 0u;
         g_cpuAtlasDiagnosticNanoseconds.fetch_add(
             static_cast<std::uint64_t>(std::max<std::int64_t>(elapsed, 0)),
