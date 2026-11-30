@@ -169,8 +169,8 @@ namespace {
     // Retain capacity across frames; SGSR2 batch traversal can contain many sprites.
     std::vector<CCSprite*> g_depthSpritesScratch;
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
-    // Keep CPU motion capture dormant until a temporal upscaler actually consumes it.
-    // This avoids per-sprite map/projection work in the current non-temporal renderers.
+    // Keep CPU motion capture dormant until SGSR2 or Android frame generation consumes it.
+    // This avoids per-sprite map/projection work in ordinary spatial-only rendering.
     bool g_motionHistoryFrameActive = false;
     std::atomic<bool> g_cpuAtlasDiagnosticsEnabled = false;
     std::atomic<std::uint32_t> g_cpuAtlasDiagnosticSamples = 0;
