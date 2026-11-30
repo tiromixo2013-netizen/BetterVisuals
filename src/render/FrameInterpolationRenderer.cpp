@@ -1,4 +1,5 @@
 #include "FrameInterpolationRenderer.hpp"
+#include "Gl.hpp"
 
 #include "GlStateGuard.hpp"
 #include "ShaderProgram.hpp"
@@ -772,7 +773,7 @@ namespace bv::render {
         if (m_hasMotionHistory) {
             constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
             glBindFramebuffer(GL_FRAMEBUFFER, m_motionFramebuffers[m_motionReadIndex]);
-            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
+            bv::render::gl::discardFramebufferAttachment(GL_FRAMEBUFFER, colorAttachment);
         }
 
         m_motionReadIndex = writeIndex;
@@ -789,7 +790,7 @@ namespace bv::render {
         FramePassStateGuard state;
         glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
         constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
-        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
+        bv::render::gl::discardFramebufferAttachment(GL_FRAMEBUFFER, colorAttachment);
         return true;
     }
 
