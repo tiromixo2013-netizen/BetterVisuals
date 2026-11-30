@@ -22,13 +22,29 @@ bool ArmAsrGlesJobExecutor::execute(
     // FFXM job arrays are packed by binding ordinal. Buffer descriptors are
     // not implemented by the current GLES ASR binder, so reject them rather
     // than dispatching with partially bound resources.
-    if (compute.pipeline.srvTextureCount > FFXM_MAX_NUM_SRVS ||
+    if (!m_resources ||
+        compute.pipeline.srvTextureCount > FFXM_MAX_NUM_SRVS ||
         compute.pipeline.uavTextureCount > FFXM_MAX_NUM_UAVS ||
         compute.pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
         compute.pipeline.srvBufferCount != 0 ||
         compute.pipeline.uavBufferCount != 0 ||
         !compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2])
         return false;
+
+    // Validate packed job handles exactly as the fragment path does.
+    for (GLuint i = 0; i < compute.pipeline.srvTextureCount; ++i) {
+        const auto handle = static_cast<ArmAsrResourceHandle>(compute.srvTextures[i].internalIndex);
+        const auto* resource = m_resources->find(handle);
+        if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D)
+            return false;
+    }
+    for (GLuint i = 0; i < compute.pipeline.uavTextureCount; ++i) {
+        const auto handle = static_cast<ArmAsrResourceHandle>(compute.uavTextures[i].internalIndex);
+        const auto* resource = m_resources->find(handle);
+        if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D ||
+            compute.uavTextureMips[i] >= static_cast<GLuint>(resource->desc.mipLevels))
+            return false;
+    }
 
     auto const program = m_api.resolveProgram(compute.pipeline, userData);
     if (!program) return false;
