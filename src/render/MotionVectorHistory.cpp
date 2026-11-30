@@ -80,7 +80,7 @@ void MotionVectorHistory::recordScreen(cocos2d::CCSprite* sprite, float const* m
         float const x = v.x * mvp[0] + v.y * mvp[4] + v.z * mvp[8] + mvp[12];
         float const y = v.x * mvp[1] + v.y * mvp[5] + v.z * mvp[9] + mvp[13];
         float const w = v.x * mvp[3] + v.y * mvp[7] + v.z * mvp[11] + mvp[15];
-        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || std::fabs(w) < 1e-6f) {
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || w <= 1e-6f) {
             current.visible = false;
             break;
         }
@@ -108,23 +108,9 @@ void MotionVectorHistory::endFrame() {
         else ++it;
     }
 
-    bool hasVisibleSprite = false;
-    int minZ = 0;
-    int maxZ = 0;
-    for (auto const& [node, entry] : m_entries) {
-        (void)node;
-        if (!entry.current.visible) continue;
-        if (!hasVisibleSprite) {
-            minZ = maxZ = entry.current.zOrder;
-            hasVisibleSprite = true;
-        }
-        else {
-            minZ = std::min(minZ, entry.current.zOrder);
-            maxZ = std::max(maxZ, entry.current.zOrder);
-        }
-    }
-    m_minZOrder = hasVisibleSprite ? minZ : 0;
-    m_maxZOrder = hasVisibleSprite ? maxZ : 0;
+    // No depth normalization pass: zOrder is draw ordering, not geometric depth.
+    // Keep endFrame to one pruning pass instead of a second O(N) walk.
+
 }
 
 void MotionVectorHistory::erase(cocos2d::CCNode* node) {
@@ -140,13 +126,20 @@ bool MotionVectorHistory::getSample(cocos2d::CCNode const* node, Sample& out) co
     out.visible = entry.current.visible;
     out.previousCorners = corners(entry.previous);
     out.currentCorners = corners(entry.current);
+    out.motionVectorsNdc = {};
+    if (entry.valid) {
+        for (std::size_t i = 0; i < out.motionVectorsNdc.size(); ++i) {
+            out.motionVectorsNdc[i] = {
+                out.currentCorners[i].x - out.previousCorners[i].x,
+                out.currentCorners[i].y - out.previousCorners[i].y
+            };
+        }
+    }
     out.previousVertexZ = entry.previous.vertexZ;
     out.currentVertexZ = entry.current.vertexZ;
     out.zOrder = entry.current.zOrder;
 
-    int const zRange = m_maxZOrder - m_minZOrder;
-    out.pseudoDepth = zRange > 0
-        ? static_cast<float>(entry.current.zOrder - m_minZOrder) / static_cast<float>(zRange)
-        : 0.5f;
+    // zOrder is not physical depth; keep this field neutral.
+    out.pseudoDepth = 0.5f;
     return true;
 }
