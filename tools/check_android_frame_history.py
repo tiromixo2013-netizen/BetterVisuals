@@ -45,7 +45,7 @@ for token in required_source:
 assert '"afme-1-enabled"' in manifest
 assert '"gles-fg-3-enabled"' in manifest
 assert '"gles-multi-fg"' in manifest
-assert '"enable-if": "gles-fg-2-enabled"' in manifest
+assert '"enable-if": "gles-fg-3-enabled"' in manifest
 assert '"x2"' in manifest and '"x3"' in manifest and '"x4"' in manifest
 assert '"smart-frame-pacing-enabled"' in manifest
 assert '"frame-pacing-enabled":' not in manifest
