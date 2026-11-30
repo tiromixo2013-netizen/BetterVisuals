@@ -119,11 +119,11 @@ bool MotionVectorSidecar::render(
     m_valid = false;
     if (width <= 0 || height <= 0) return false;
     GlStateGuard state;
+    gl::clearErrors();
     if (!initialize()) return false;
 
     std::vector<MotionVectorHistory::GpuVertex> vertices;
     history.appendGpuVertices(vertices);
-    if (vertices.empty()) return false;
 
     auto const motionAttribute = static_cast<GLuint>(m_motionLocation);
     auto const confidenceAttribute = static_cast<GLuint>(m_confidenceLocation);
@@ -144,6 +144,10 @@ bool MotionVectorSidecar::render(
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT);
+    if (vertices.empty()) {
+        m_valid = glGetError() == GL_NO_ERROR;
+        return m_valid;
+    }
 
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
     glBufferData(GL_ARRAY_BUFFER,
