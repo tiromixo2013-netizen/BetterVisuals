@@ -30,10 +30,9 @@ precision highp float;
 varying vec2 v_motion;
 varying float v_confidence;
 void main() {
-    // RG stores signed NDC displacement remapped to [0,1].
+    // RG stores signed current-minus-previous NDC motion in float precision.
     // B is reserved (zero); A is validity/confidence.
-    gl_FragColor = vec4(clamp(v_motion * 0.5 + 0.5, 0.0, 1.0), 0.0,
-                        clamp(v_confidence, 0.0, 1.0));
+    gl_FragColor = vec4(v_motion, 0.0, clamp(v_confidence, 0.0, 1.0));
 }
 )glsl";
 
@@ -99,7 +98,9 @@ bool MotionVectorSidecar::initialize() {
 bool MotionVectorSidecar::resize(GLsizei width, GLsizei height) {
     if (width == m_width && height == m_height) return true;
     glBindTexture(GL_TEXTURE_2D, m_texture);
-    if (!gl::allocateTexture(m_texture, width, height)) return false;
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0,
+        GL_RGBA, GL_HALF_FLOAT, nullptr);
+    if (glGetError() != GL_NO_ERROR) return false;
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
     auto const status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
