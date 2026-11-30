@@ -211,7 +211,7 @@ The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a dep
 ### Arm ASR (GLES 3.2 input preparation)
 
 - Arm's Generic Library explicitly supports GLES 3.2 through its tight-integration backend path using `FFXM_FSR2_OPENGL_ES_3_2` and `FSR2_SHADER_PERMUTATION_PLATFORM_GLES_3_2`.
-- `ArmAsrInputAdapter` now converts the D24S8 2D depth proxy to an R32F texture and converts current-minus-previous NDC motion to previous-minus-current screen-pixel motion in RG16F. This is input preparation only; it is not an Arm ASR backend or a completed ASR renderer.
+- `ArmAsrInputAdapter` now converts the D24S8 2D depth proxy to R32F, current-minus-previous NDC motion to previous-minus-current screen-pixel motion in RG16F, and the depth proxy's alpha-derived reactive mask to an RGBA texture. This is input preparation only; it is not an Arm ASR backend or a completed ASR renderer.
 - The depth remains the same 2D painter-order estimate, not true geometry depth. The current motion sidecar still rasterizes sprite quads rather than alpha-tested visible silhouettes, so its vectors can cover transparent texels.
 - A GLES FfxmInterface backend is still required to implement resource registration/creation, fragment and compute pipeline creation, GPU-job scheduling/execution, shader binding and history resources. ASR must remain unavailable in the settings until that backend and its shader permutations are integrated and tested.
 - ASR also needs frame-time delta, reset/jump-cut handling and a deliberate jitter policy. Geometry Dash's camera/projection path is not jittered by this patch.
