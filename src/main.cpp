@@ -1952,19 +1952,22 @@ namespace {
                 display, surface, usePresentationScheduler
             );
 
-            // Submit the real frame first. Prediction runs only on alternating
-            // real-frame intervals, targeting 1.5x rather than an accidental 2x.
+            // Submit the real frame first. GLES FG can then insert up to three
+            // evenly spaced predictions: x2=1, x3=2, x4=3 synthetic frames.
+            // AFME remains its independent single-frame x2 path.
             // TulipHook's ARM64 nested-call dispatch advances its per-thread chain index
-            // so the generated swap reaches the next hook/original.
+            // so every generated swap reaches the next hook/original.
             EGLBoolean const realSwapResult = eglSwapBuffers(display, surface);
             result = realSwapResult;
             if (realSwapResult == EGL_TRUE && frameReady && generateOnThisInterval) {
                 bool const useAfme = afmeRequested;
+                int const requestedMultiplier = std::clamp(
+                    g_glesMultiFgMultiplier.load(std::memory_order_relaxed), 2, 4);
                 int const syntheticCount = useAfme ? 1 :
-                    (glesRequested
-                        ? std::clamp(g_glesMultiFgMultiplier.load(std::memory_order_relaxed), 2, 4) - 1
-                        : 1);
+                    (glesRequested ? requestedMultiplier - 1 : 1);
                 for (int i = 0; i < syntheticCount; ++i) {
+                    // Distribute x4 at 0.25/0.50/0.75 (x3 at
+                    // 0.333/0.667), keeping the real frame at factor 0.
                     float const factor = static_cast<float>(i + 1) /
                         static_cast<float>(syntheticCount + 1);
                     bool const generated = useAfme
