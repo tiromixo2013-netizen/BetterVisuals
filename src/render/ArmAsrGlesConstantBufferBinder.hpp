@@ -3,7 +3,6 @@
 #include <Geode/cocos/platform/CCGL.h>
 #include "../../third_party/ArmASR/include/host/ffxm_types.h"
 
-#include <array>
 #include <cstdint>
 #include <unordered_map>
 #include <utility>
@@ -38,7 +37,6 @@ public:
 
         GLint genericBinding = 0;
         glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &genericBinding);
-        std::array<bool, FFXM_MAX_NUM_CONST_BUFFERS> seen{};
         bool ok = true;
 
         for (GLuint i = 0; i < pipeline.constCount; ++i) {
