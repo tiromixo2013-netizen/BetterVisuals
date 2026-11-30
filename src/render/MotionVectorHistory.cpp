@@ -154,3 +154,31 @@ bool MotionVectorHistory::getSample(cocos2d::CCNode const* node, Sample& out) co
     out.pseudoDepth = 0.5f;
     return true;
 }
+
+void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
+    // Emit a triangle list for GPU rasterization into a motion sidecar target.
+    // Positions and vectors are NDC; invalid/newly-visible sprites are omitted.
+    // Quad corner order is BL, BR, TL, TR.
+    constexpr std::array<std::size_t, 6> indices{{0, 1, 2, 1, 3, 2}};
+    for (auto const& [node, entry] : m_entries) {
+        (void)node;
+        if (!entry.valid || !entry.current.visible || !entry.current.projected ||
+            !entry.previous.projected) {
+            continue;
+        }
+
+        auto const current = corners(entry.current);
+        auto const previous = corners(entry.previous);
+        for (auto index : indices) {
+            auto const& position = current[index];
+            auto const& before = previous[index];
+            auto const dx = position.x - before.x;
+            auto const dy = position.y - before.y;
+            if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+                !std::isfinite(dx) || !std::isfinite(dy)) {
+                continue;
+            }
+            out.push_back({position.x, position.y, dx, dy, 1.f});
+        }
+    }
+}
