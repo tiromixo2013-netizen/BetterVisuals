@@ -36,12 +36,13 @@ QuickSRNet-Small cannot be represented by this single-output-channel primitive a
 The Android integration layer must prove one supported buffer handoff on the target firmware. The GLES consumer uses only GLES 3.2 vertex/fragment shaders and FBOs; no Vulkan API or GLES compute shader is required. The final presented dimensions must equal the game's native output dimensions.
 
 ## Required validation
-1. Build the UDO DSP library for the exact V66 target using the matching Qualcomm SDK/toolchain.
-2. Run a DSP micro-test comparing each output accumulator against an independent scalar reference over boundary values and randomized inputs.
-3. Validate the full layer quantization against a trusted reference implementation.
-4. Profile to prove the convolution executes on HVX, not ARM CPU.
-5. Validate buffer synchronization and GLES consumption on Android 15 / SM6225.
-6. Measure end-to-end latency, memory traffic, power and thermals before enabling the setting by default.
+1. Run the host-side layout/arithmetic oracle: `cc -std=c11 -O2 -Wall -Wextra -Werror docs/snippets/sgsr_ai_pw4_reference_test.c -o sgsr_ai_ref_test && ./sgsr_ai_ref_test`. This checks boundary values and deterministic randomized tensors; it does not test HVX.
+2. Build the UDO DSP library for the exact V66 target using the matching Qualcomm SDK/toolchain.
+3. Run a DSP micro-test comparing each output accumulator against the host scalar reference.
+4. Validate the full layer quantization against a trusted reference implementation.
+5. Profile to prove the convolution executes on HVX, not ARM CPU.
+6. Validate buffer synchronization and GLES consumption on Android 15 / SM6225.
+7. Measure end-to-end latency, memory traffic, power and thermals before enabling the setting by default.
 
 ## Status
-Kernel source prototype exists. UDO wrapper, registration package, SDK build, DSP numerical test, GLES buffer import, and device measurements remain unimplemented.
+Kernel source prototype and host-side reference test source exist. The host test has not been run in this workflow. UDO wrapper, registration package, SDK build, DSP numerical test, GLES buffer import, and device measurements remain unimplemented.
