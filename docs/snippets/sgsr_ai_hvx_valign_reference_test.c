@@ -28,10 +28,6 @@ static void model_valign(
     }
 }
 
-static uint8_t sample(const uint8_t *tile, int index) {
-    if (index < 0 || index >= TILE) return 0x7d;
-    return tile[index];
-}
 
 int main(void) {
     uint8_t tile[TILE];
