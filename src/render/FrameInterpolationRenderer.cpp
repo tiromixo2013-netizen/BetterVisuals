@@ -30,9 +30,11 @@ varying vec2 v_uv;
 uniform sampler2D u_previous;
 uniform sampler2D u_current;
 uniform sampler2D u_reusedMotion;
+uniform sampler2D u_gameMotion;
 uniform vec2 u_invResolution;
 uniform vec2 u_motionGridSize;
 uniform float u_hasReuse;
+uniform float u_hasGameMotion;
 
 float matchCost(vec4 a, vec4 b) {
     float alphaCost = abs(a.a - b.a);
@@ -48,7 +50,7 @@ void main() {
     vec2 blockIndex = floor(v_uv * u_motionGridSize);
     vec2 blockUv = clamp((blockIndex * 16.0 + vec2(8.0)) * u_invResolution,
         0.5 * u_invResolution, vec2(1.0) - 0.5 * u_invResolution);
-    vec2 searchStep = 4.0 * u_invResolution;
+    vec2 searchStep = 8.0 * u_invResolution;
     vec4 current = texture2D(u_current, blockUv);
     float best = 1.0;
     float second = 1.0;
@@ -60,7 +62,23 @@ void main() {
         u_previous, clamp(blockUv + reusedOffset, 0.0, 1.0)));
     bool reuseValid = u_hasReuse > 0.5 && reused.a > 0.45 && reusedCost < 0.065;
 
-    if (reuseValid) {
+    // Prefer the game's own per-sprite motion when it agrees with the captured
+    // colour pair. The sidecar stores current-minus-previous NDC, so negate and
+    // convert to texture UV displacement to sample the previous frame.
+    vec4 gameMotion = texture2D(u_gameMotion, blockUv);
+    vec2 gameOffset = -gameMotion.rg * 0.5;
+    bool gameInRange = abs(gameOffset.x) <= searchStep.x && abs(gameOffset.y) <= searchStep.y;
+    float gameCost = matchCost(current, texture2D(
+        u_previous, clamp(blockUv + gameOffset, 0.0, 1.0)));
+    bool gameValid = u_hasGameMotion > 0.5 && gameMotion.a > 0.5 &&
+        gameInRange && gameCost < 0.12;
+
+    if (gameValid) {
+        best = gameCost;
+        bestOffset = gameOffset;
+        second = gameCost + 0.02;
+    }
+    else if (reuseValid) {
         best = reusedCost;
         bestOffset = reusedOffset;
         second = reusedCost + 0.02;
@@ -142,11 +160,12 @@ void main() {
         abs(reverseOffset.y + bestOffset.y) > searchStep.y * 0.55;
     float confidence = clamp((second - best) * 12.0, 0.0, 1.0) *
         clamp((0.12 - best) * 9.0, 0.0, 1.0);
-    if (reuseValid) confidence = min(reused.a, clamp((0.065 - best) * 16.0, 0.0, 1.0));
+    if (gameValid) confidence = min(gameMotion.a, clamp((0.12 - best) * 9.0, 0.0, 1.0));
+    else if (reuseValid) confidence = min(reused.a, clamp((0.065 - best) * 16.0, 0.0, 1.0));
     else if (u_hasReuse > 0.5 && reused.a < 0.65 && confidence > reused.a)
         confidence = mix(reused.a, confidence, 0.35);
     if (best > 0.105 || reverseBest > 0.105 || inconsistent) confidence = 0.0;
-    bool directionReversal = u_hasReuse > 0.5 && reused.a > 0.45 &&
+    bool directionReversal = !gameValid && u_hasReuse > 0.5 && reused.a > 0.45 &&
         !reuseValid && dot(bestOffset, reusedOffset) < -0.000001;
     if (directionReversal) confidence = 0.0;
     vec2 encodedOffset = clamp(bestOffset / max(searchStep, vec2(0.000001)),
@@ -496,6 +515,8 @@ namespace bv::render {
             m_motionInvResolutionUniform = glGetUniformLocation(m_motionProgram, "u_invResolution");
             m_motionGridSizeUniform = glGetUniformLocation(m_motionProgram, "u_motionGridSize");
             m_motionHasReuseUniform = glGetUniformLocation(m_motionProgram, "u_hasReuse");
+            m_motionGameUniform = glGetUniformLocation(m_motionProgram, "u_gameMotion");
+            m_motionHasGameUniform = glGetUniformLocation(m_motionProgram, "u_hasGameMotion");
             m_previousUniform = glGetUniformLocation(m_program, "u_previous");
             m_currentUniform = glGetUniformLocation(m_program, "u_current");
             m_motionUniform = glGetUniformLocation(m_program, "u_motion");
@@ -505,7 +526,7 @@ namespace bv::render {
             m_presentTextureUniform = glGetUniformLocation(m_presentProgram, "u_texture");
 
             if (m_motionPreviousUniform < 0 || m_motionCurrentUniform < 0 ||
-                m_motionReuseUniform < 0 || m_motionInvResolutionUniform < 0 ||
+                m_motionReuseUniform < 0 || m_motionGameUniform < 0 || m_motionHasGameUniform < 0 || m_motionInvResolutionUniform < 0 ||
                 m_motionGridSizeUniform < 0 || m_motionHasReuseUniform < 0 ||
                 m_previousUniform < 0 || m_currentUniform < 0 || m_motionUniform < 0 ||
                 m_invResolutionUniform < 0 || m_motionTexelUniform < 0 ||
@@ -577,6 +598,7 @@ namespace bv::render {
         glUniform1i(m_motionPreviousUniform, 0);
         glUniform1i(m_motionCurrentUniform, 1);
         glUniform1i(m_motionReuseUniform, 2);
+        glUniform1i(m_motionGameUniform, 3);
         glUseProgram(m_program);
         glUniform1i(m_previousUniform, 0);
         glUniform1i(m_currentUniform, 1);
@@ -586,7 +608,7 @@ namespace bv::render {
         return true;
     }
 
-    bool FrameInterpolationRenderer::generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor) {
+    bool FrameInterpolationRenderer::generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor, GLuint gameMotionTexture) {
         if (!previousFrame || !currentFrame || previousFrame == currentFrame ||
             !m_motionProgram || !m_program || !m_framebuffer || !m_outputTexture ||
             !m_motionTextures[0] || !m_motionTextures[1] ||
@@ -619,8 +641,16 @@ namespace bv::render {
         glBindTexture(GL_TEXTURE_2D, currentFrame);
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, m_motionTextures[m_motionReadIndex]);
+        GLint previousGameMotionBinding = 0;
+        glActiveTexture(GL_TEXTURE3);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousGameMotionBinding);
+        glBindTexture(GL_TEXTURE_2D, gameMotionTexture);
+        glUseProgram(m_motionProgram);
+        glUniform1f(m_motionHasGameUniform, gameMotionTexture ? 1.f : 0.f);
         m_quad.bind();
         FullscreenQuad::draw();
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousGameMotionBinding));
+        glActiveTexture(GL_TEXTURE2);
         auto const motionPassError = glGetError();
         if (motionPassError != GL_NO_ERROR) {
             log::error("Predictive motion pass failed with GL error 0x{:04x}",
@@ -712,6 +742,10 @@ namespace bv::render {
         m_motionInvResolutionUniform = -1;
         m_motionGridSizeUniform = -1;
         m_motionHasReuseUniform = -1;
+        m_motionGameUniform = -1;
+        m_motionHasGameUniform = -1;
+        m_motionGameUniform = -1;
+        m_motionHasGameUniform = -1;
         m_previousUniform = -1;
         m_currentUniform = -1;
         m_motionUniform = -1;
