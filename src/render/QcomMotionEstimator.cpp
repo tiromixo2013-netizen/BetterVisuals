@@ -81,8 +81,23 @@ bool QcomMotionEstimator::prepare(GLsizei width, GLsizei height) {
     if (m_available && width == m_width && height == m_height) return true;
     if (width <= 0 || height <= 0) return false;
 #ifdef __ANDROID__
-    if (eglGetCurrentContext() == EGL_NO_CONTEXT ||
-        !hasExtension("GL_QCOM_motion_estimation") || !resolveMotionEstimator()) {
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT) {
+        m_available = false;
+        return false;
+    }
+    if (!hasExtension("GL_QCOM_motion_estimation")) {
+        if (!m_failureLogged) {
+            m_failureLogged = true;
+            log::info("[QCOM Motion Estimation] GL_QCOM_motion_estimation is not exposed; GLES block matcher remains the fallback");
+        }
+        m_available = false;
+        return false;
+    }
+    if (!resolveMotionEstimator()) {
+        if (!m_failureLogged) {
+            m_failureLogged = true;
+            log::warn("[QCOM Motion Estimation] Extension string exists but glTexEstimateMotionQCOM could not be resolved");
+        }
         m_available = false;
         return false;
     }
@@ -91,7 +106,13 @@ bool QcomMotionEstimator::prepare(GLsizei width, GLsizei height) {
     GLint blockHeight = 0;
     glGetIntegerv(GL_MOTION_ESTIMATION_SEARCH_BLOCK_X_QCOM, &blockWidth);
     glGetIntegerv(GL_MOTION_ESTIMATION_SEARCH_BLOCK_Y_QCOM, &blockHeight);
-    if (blockWidth <= 0 || blockHeight <= 0) return false;
+    if (blockWidth <= 0 || blockHeight <= 0) {
+        if (!m_failureLogged) {
+            m_failureLogged = true;
+            log::warn("[QCOM Motion Estimation] Driver returned invalid search block size {}x{}", blockWidth, blockHeight);
+        }
+        return false;
+    }
 
     destroyResources();
     m_width = width;
