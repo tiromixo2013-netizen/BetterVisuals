@@ -7,6 +7,7 @@
 void MotionVectorHistory::beginFrame() {
     ++m_frame;
     m_drawSequence = 0;
+    m_orderedNodes.clear();
 }
 
 MotionVectorHistory::Transform MotionVectorHistory::capture(cocos2d::CCSprite* sprite) {
@@ -55,6 +56,7 @@ void MotionVectorHistory::record(cocos2d::CCSprite* sprite) {
     auto const current = capture(sprite);
     auto& entry = m_entries[sprite];
     if (entry.lastSeenFrame == m_frame) return;
+    m_orderedNodes.push_back(sprite);
 
     bool const consecutive = entry.lastSeenFrame + 1 == m_frame;
     entry.previous = consecutive ? entry.current : current;
@@ -106,6 +108,7 @@ void MotionVectorHistory::recordScreen(cocos2d::CCSprite* sprite, float const* m
     }
     auto& entry = m_entries[sprite];
     if (entry.lastSeenFrame == m_frame) return;
+    m_orderedNodes.push_back(sprite);
     bool const consecutive = entry.lastSeenFrame + 1 == m_frame;
     entry.previous = consecutive ? entry.current : current;
     entry.current = current;
@@ -129,6 +132,8 @@ void MotionVectorHistory::endFrame() {
 
 void MotionVectorHistory::erase(cocos2d::CCNode* node) {
     m_entries.erase(node);
+    auto const it = std::find(m_orderedNodes.begin(), m_orderedNodes.end(), node);
+    if (it != m_orderedNodes.end()) m_orderedNodes.erase(it);
 }
 
 bool MotionVectorHistory::getSample(cocos2d::CCNode const* node, Sample& out) const {
@@ -159,19 +164,15 @@ bool MotionVectorHistory::getSample(cocos2d::CCNode const* node, Sample& out) co
 }
 
 void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
-    // Emit a triangle list for GPU rasterization into a motion sidecar target.
-    // Positions and vectors are NDC; invalid/newly-visible sprites are omitted.
-    // Quad corner order is BL, BR, TL, TR.
+    // Emit in the exact order sprites were first submitted this frame.
+    // m_orderedNodes retains capacity across frames and avoids a temporary
+    // pointer vector plus O(N log N) sorting on every SGSR2 frame.
     constexpr std::array<std::size_t, 6> indices{{0, 1, 2, 1, 3, 2}};
-    std::vector<Entry const*> ordered;
-    ordered.reserve(m_entries.size());
-    for (auto const& [node, entry] : m_entries) {
-        (void)node;
-        if (entry.valid && entry.current.visible && entry.current.projected && entry.previous.projected) ordered.push_back(&entry);
-    }
-    std::sort(ordered.begin(), ordered.end(), [](Entry const* a, Entry const* b) { return a->drawOrder < b->drawOrder; });
-    for (auto const* entryPointer : ordered) {
-        auto const& entry = *entryPointer;
+    for (auto const* node : m_orderedNodes) {
+        auto const found = m_entries.find(node);
+        if (found == m_entries.end()) continue;
+        auto const& entry = found->second;
+        if (!entry.valid || !entry.current.visible || !entry.current.projected || !entry.previous.projected) continue;
         auto const current = corners(entry.current);
         auto const previous = corners(entry.previous);
         for (auto index : indices) {
