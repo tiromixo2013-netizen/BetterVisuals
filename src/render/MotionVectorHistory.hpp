@@ -16,6 +16,9 @@ public:
     struct Sample {
         std::array<Point, 4> previousCorners{};
         std::array<Point, 4> currentCorners{};
+        // Per-corner screen-space displacement in NDC (current - previous).
+        // CPU history only; this is not a GPU motion-vector attachment.
+        std::array<Point, 4> motionVectorsNdc{};
         float previousVertexZ = 0.f;
         float currentVertexZ = 0.f;
         float pseudoDepth = 0.5f;
@@ -56,6 +59,4 @@ private:
 
     std::unordered_map<cocos2d::CCNode const*, Entry> m_entries;
     std::uint64_t m_frame = 0;
-    int m_minZOrder = 0;
-    int m_maxZOrder = 0;
 };
