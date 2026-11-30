@@ -267,6 +267,20 @@ on a real per-permutation shader-reflection resolver. Pipeline creation stays
 fail-closed until that resolver and the GLES shader catalog are implemented.
 
 
+## GLES resource-format fallback implementation
+
+`ArmAsrFfxmResourceBridge` applies the documented GLES storage-format
+fallbacks only when allocating backend-owned ASR textures: `R8_UNORM` and
+`R16_FLOAT` become `R32F`, while `R16G16_FLOAT` becomes `RGBA16F`. Imported
+textures keep their declared format because the bridge cannot change the
+actual storage format of a borrowed game GL object. The public FFXM resource
+description remains the original upstream description; the registry records
+the actual GLES allocation format used by image binding validation.
+
+This is source-level wiring only. Driver format support, shader image
+qualifiers, texture sampling semantics, and actual GLES execution still need
+validation against the compiled per-pass shader variants.
+
 ## GLES SRV/UAV and unified resource binder
 
 Three helper headers now cover the GLES resource-binding operations:
