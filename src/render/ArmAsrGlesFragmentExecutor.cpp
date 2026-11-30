@@ -52,12 +52,32 @@ bool ArmAsrGlesFragmentExecutor::execute(
     while (glGetError() != GL_NO_ERROR) {}
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
 
+    // FFXM job arrays are packed in pipeline-binding order. slotIndex is
+    // the shader output/attachment location, not an index into job.rtTextures.
     std::array<GLenum, FFXM_MAX_NUM_RTS> drawBuffers{};
-    bool valid = true;
-    for (GLuint i = 0; i < job.pipeline->rtCount; ++i) {
-        const GLuint slot = job.pipeline->rtBindings[i].slotIndex;
-        if (slot >= FFXM_MAX_NUM_RTS) { valid = false; break; }
-        const auto handle = static_cast<ArmAsrResourceHandle>(job.rtTextures[slot].internalIndex);
+    std::array<bool, FFXM_MAX_NUM_RTS> occupiedSlots{};
+    GLint maxDrawBuffers = 0;
+    glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
+    bool valid = maxDrawBuffers > 0;
+    GLuint drawBufferCount = 0;
+
+    // Detach stale attachments from a previous pass before validating this one.
+    for (GLuint slot = 0; slot < FFXM_MAX_NUM_RTS; ++slot) {
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + slot,
+            GL_TEXTURE_2D, 0, 0);
+    }
+
+    for (GLuint i = 0; valid && i < job.pipeline->rtCount; ++i) {
+        const GLuint outputSlot = job.pipeline->rtBindings[i].slotIndex;
+        if (outputSlot >= FFXM_MAX_NUM_RTS ||
+            outputSlot >= static_cast<GLuint>(maxDrawBuffers) ||
+            occupiedSlots[outputSlot]) {
+            valid = false;
+            break;
+        }
+
+        // scheduleFragment() writes rtTextures by binding-array ordinal (i).
+        const auto handle = static_cast<ArmAsrResourceHandle>(job.rtTextures[i].internalIndex);
         const auto* resource = m_resources.find(handle);
         if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D ||
             resource->desc.width != static_cast<GLsizei>(job.viewport[0]) ||
@@ -65,14 +85,17 @@ bool ArmAsrGlesFragmentExecutor::execute(
             valid = false;
             break;
         }
-        const GLenum attachment = GL_COLOR_ATTACHMENT0 + i;
+
+        const GLenum attachment = GL_COLOR_ATTACHMENT0 + outputSlot;
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, attachment, GL_TEXTURE_2D,
             resource->object, 0);
-        drawBuffers[i] = attachment;
+        drawBuffers[outputSlot] = attachment;
+        occupiedSlots[outputSlot] = true;
+        drawBufferCount = std::max(drawBufferCount, outputSlot + 1);
     }
 
     if (valid) {
-        glDrawBuffers(static_cast<GLsizei>(job.pipeline->rtCount), drawBuffers.data());
+        glDrawBuffers(static_cast<GLsizei>(drawBufferCount), drawBuffers.data());
         valid = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
 
