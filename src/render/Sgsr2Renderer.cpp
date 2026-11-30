@@ -222,7 +222,7 @@ GLuint Sgsr2Renderer::apply(
     params.outputSizeRcp[0] = 1.f / ow;
     params.outputSizeRcp[1] = 1.f / oh;
     params.scaleRatio[0] = static_cast<float>(ow) / rw;
-    params.scaleRatio[1] = static_cast<float>(oh) / rh;
+    params.scaleRatio[1] = std::min(20.f, std::pow((static_cast<float>(ow) / rw) * (static_cast<float>(oh) / rh), 3.f));
     params.cameraFovAngleHor = std::clamp(fov, 0.01f, 3.13f);
     params.minLerpContribution = 0.f;
     params.reset = m_historyValid ? 0.f : 1.f;
