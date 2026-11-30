@@ -10,9 +10,6 @@
 #include <array>
 #include <cmath>
 #include <string_view>
-#ifdef GEODE_IS_ANDROID
-#include <EGL/egl.h>
-#endif
 
 using namespace geode::prelude;
 
@@ -75,29 +72,7 @@ constexpr GLenum kGlUniformBuffer = 0x8A11;
 constexpr GLenum kGlUniformBufferBinding = 0x8A28;
 constexpr GLuint kGlInvalidIndex = 0xFFFFFFFFu;
 
-struct Gles32Api {
-    using GetIntegeri = void (*)(GLenum, GLuint, GLint*);
-    using GetUniformBlockIndex = GLuint (*)(GLuint, GLchar const*);
-    using UniformBlockBinding = void (*)(GLuint, GLuint, GLuint);
-    using BindBufferBase = void (*)(GLenum, GLuint, GLuint);
-    GetIntegeri getIntegeri = nullptr;
-    GetUniformBlockIndex getUniformBlockIndex = nullptr;
-    UniformBlockBinding uniformBlockBinding = nullptr;
-    BindBufferBase bindBufferBase = nullptr;
-    bool ready = false;
-    bool initialize() {
-#ifdef GEODE_IS_ANDROID
-        if (ready) return true;
-        getIntegeri = reinterpret_cast<GetIntegeri>(eglGetProcAddress("glGetIntegeri_v"));
-        getUniformBlockIndex = reinterpret_cast<GetUniformBlockIndex>(eglGetProcAddress("glGetUniformBlockIndex"));
-        uniformBlockBinding = reinterpret_cast<UniformBlockBinding>(eglGetProcAddress("glUniformBlockBinding"));
-        bindBufferBase = reinterpret_cast<BindBufferBase>(eglGetProcAddress("glBindBufferBase"));
-        ready = getIntegeri && getUniformBlockIndex && uniformBlockBinding && bindBufferBase;
-#endif
-        return ready;
-    }
-};
-Gles32Api g_gles32;
+Sgsr2GlesApi g_gles32;
 
 struct UniformBufferBindingGuard {
     GLint generic = 0;
@@ -126,10 +101,12 @@ void configureFloatTexture(GLuint texture, GLsizei width, GLsizei height) {
 
 namespace bv::render {
 
+void Sgsr2Renderer::setGlesApi(Sgsr2GlesApi api) { g_gles32 = api; }
+
 bool Sgsr2Renderer::prepare() {
     if (m_attempted) return m_velocityProgram && m_convertProgram && m_upscaleProgram;
     m_attempted = true;
-    if (!supportsGles32() || !g_gles32.initialize()) {
+    if (!supportsGles32() || !g_gles32.ready()) {
         log::warn("[SGSR2] OpenGL ES 3.2 UBO entry points are unavailable; temporal SGSR2 is disabled");
         return false;
     }
