@@ -107,6 +107,9 @@ namespace bv::render {
             glAttachShader(program, fragmentShader);
             glBindAttribLocation(program, FullscreenQuad::kPositionAttribute, "a_position");
             glBindAttribLocation(program, FullscreenQuad::kTexCoordAttribute, "a_texCoord");
+            // Reserved optional locations for temporal sidecar shaders.
+            glBindAttribLocation(program, 2, "a_motion");
+            glBindAttribLocation(program, 3, "a_confidence");
             glLinkProgram(program);
         }
         glDeleteShader(vertexShader);
