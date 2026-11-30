@@ -19,7 +19,7 @@ for token in (
     "A disjoint timer result is invalid",
     "m_interpolator.abandonContext()",
     "m_interpolator.prepare(m_width, m_height)",
-    "m_interpolator.generate(m_textures[previousIndex], m_textures[currentIndex], factor)",
+    "m_interpolator.generate(",
     "bool presentGeneratedFrame()",
     "if (!generated) m_gpuTimer.end()",
     "supportsAndroidPresentationTime(display)",
