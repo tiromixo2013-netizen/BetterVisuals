@@ -94,3 +94,16 @@ References:
 
 ## Status
 Two HVX pointwise kernel source prototypes (one-output and four-output activation-reuse), their host-side layout tests, a scalar depthwise 3x3 luma reference and edge/padding test, and `tools/sgsr_ai/build_v66_pw4.sh` build harness now exist. The four-output kernel reuses each loaded activation vector across four output-channel accumulators. The original single-output host reference passed its boundary and deterministic-random cases. The new four-output host layout oracle also passed (4 outputs × 64 pixels × 3 input groups) under `cc -std=c11 -O2 -Wall -Wextra -Werror`. The packed depthwise arithmetic/layout model passed a randomized 35×7 test with padded strides and edge pixels; it matches the centered scalar reference. The depthwise 3x3 zero-point/padding oracle passed a 5x5 edge-inclusive test under `cc -std=c11 -O2 -Wall -Wextra -Werror`; the repaired build harness shell syntax passed `bash -n`. The Qualcomm V66 compiler was not available here, so no HVX object was built. Optimized fully vectorized depthwise sliding-window implementation, UDO wrapper, registration package, DSP numerical tests, GLES buffer import, and device measurements remain unimplemented. The script targets the QAIRT-documented V66 DSP toolchain (Hexagon SDK 4.1.0 + Hexagon Tools 8.4.06); it intentionally stops rather than silently compiling for ARM when those tools are absent.
+
+## Target-specific QAIRT correction (SM6225 / Hexagon V66)
+
+The current Qualcomm QAIRT documentation lists Snapdragon 680 (SM6225) as Hexagon architecture V66. Its current Linux setup matrix specifies Hexagon SDK 4.1.0 and Hexagon Tools 8.4.06 for DSP V66. The current UDO compilation guidance states that DSP V65/V66 UDO implementation libraries use Qualcomm AI Direct SDK APIs. Do not mix this current V66 route with the older legacy SNPE V65/V66 recipe that uses Hexagon SDK 3.5.x / Tools 8.3.07.
+
+Before implementing the UDO package:
+1. Pin the exact QAIRT / AI Direct SDK release and matching V66 SDK + Tools 8.4.06.
+2. Build and run Qualcomm's own V66 DSP UDO sample for SM6225 first.
+3. Use the matching generated UDO interfaces and registration APIs; do not hand-invent ABI structures.
+4. Keep `executeOp` allocation-free on the hot path: preallocate and reuse tile scratch, weights, and output staging.
+5. Profile the actual DSP backend and reject CPU fallback in the SGSR-AI proof mode.
+
+The parallel build script in `tools/sgsr_ai/build_v66_matrix_parallel.sh` intentionally compiles HVX object files only. It does not claim to package or register a UDO.
