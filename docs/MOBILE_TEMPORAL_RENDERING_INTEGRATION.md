@@ -231,3 +231,13 @@ The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a dep
 - The custom backend must implement all 15 `FfxmInterface` callbacks: backend context/capabilities, resource create/register/get/unregister/describe/destroy, compute/graphics pipeline create/destroy, and GPU job schedule/execute.
 - The stock shader blobs are generated for the standalone backend. Tight GLES integration must build the GLES 3.2 shader variants and bind the reflected SRV/UAV/constant-buffer resources correctly; merely linking the Generic Library or feeding the current adapter textures is insufficient.
 - The ASR path should therefore remain disabled until the GLES shader variant build, full callback backend, resource binding, dispatch sequencing and on-device validation are complete. Do not substitute SGSR2 shaders or a hand-written temporal approximation and label it Arm ASR.
+
+
+### Arm ASR GLES backend: shader integration path verified
+
+- The official Generic Library's tight-integration section explicitly supports engine-owned GLSL shaders; it does not require the Vulkan prebuilt SPIR-V blobs. The GLES path must compile the library's GLSL shader variants with `FFXM_GPU=1`, `FFXM_GLSL=1`, `FFXM_HALF=1`, and `FFXM_SHADER_PLATFORM_GLES_3_2=1`, plus the pass-specific permutation defines.
+- The GLES context flag also changes internal resource formats: R8 and R16 single-channel resources are promoted to R32F, and RG16F is promoted to RGBA16F. The backend must honor those formats rather than assuming desktop/Vulkan formats.
+- GLES 3.2 has the required fragment and compute shader stages, so the implementation can stay on the existing OpenGL ES context; no Vulkan interop is required for this route.
+- The implementation plan is now concrete: compile each FSR2/ASR pass from the official GLSL shader sources with the correct permutation; map Ffxm resources to GLES textures/buffers; implement the interface's resource, pipeline, and job callbacks; then dispatch the library's graphics and compute jobs in order while restoring all touched GL state.
+- The public repository search found Vulkan backend examples (including OpenRAC and DagorEngine), but no ready-made GLES FfxmInterface implementation. Those Vulkan backends are reference material for lifecycle and dispatch semantics only, not code to transplant into this GLES renderer.
+- No ASR runtime is enabled yet. This entry records the verified implementation path, not a completed backend.
