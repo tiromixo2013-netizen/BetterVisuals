@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FullscreenQuad.hpp"
+
 #include <Geode/cocos/platform/CCGL.h>
 
 namespace bv::render {
@@ -30,6 +32,7 @@ private:
     GLuint m_framebuffer = 0;
     GLsizei m_width = 0;
     GLsizei m_height = 0;
+    FullscreenQuad m_quad;
     bool m_attempted = false;
     bool m_valid = false;
 };
