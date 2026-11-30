@@ -122,7 +122,7 @@ The sharp pass uses the same fragment source with the sharpening permutation.
 | SRV | 4 | `r_lock_status` | 12 |
 | SRV | 5 | `r_prepared_input_color` | 14 |
 | SRV | 6 | `r_lanczos_lut` | 17 |
-| SRV | 7 | `r_upsample_maximum_bias_lut` | not in the runtime SRV patch table; verify the exact identifier alias before binding |
+| SRV | 7 | `r_upsample_maximum_bias_lut` | 27 (`FFXM_FSR2_RESOURCE_IDENTITIER_UPSAMPLE_MAXIMUM_BIAS_LUT`; upstream spelling contains `IDENTITIER`) |
 | SRV | 8 | `r_imgMips` | 29 (scene luminance base) |
 | SRV | 9 | `r_auto_exposure` | 43 |
 | SRV | 10 | `r_luma_history` | 15 |
@@ -141,11 +141,9 @@ The pinned upstream `ffxm_fsr2_resources.h` defines 58 resource identifiers
 `patchResourceBindings()` tables map shader binding names to resource IDs.
 The constant-buffer IDs are FSR2=0, SPD=1, RCAS=2, GENREACTIVE=3.
 
-The runtime SRV patch table does not visibly include a distinct
-`r_upsample_maximum_bias_lut` entry, despite the accumulate shader declaring
-that name. Do not invent an ID for it: resolve the discrepancy against the
-pinned runtime resource allocation and pipeline metadata before enabling that
-binding. This is a real integration blocker to close, not a reason to guess.
+The runtime SRV patch table maps `r_upsample_maximum_bias_lut` using the
+upstream-spelled identifier `FFXM_FSR2_RESOURCE_IDENTITIER_UPSAMPLE_MAXIMUM_BIAS_LUT`
+(ID 27). Preserve this spelling when referring to the pinned SDK symbol.
 
 ## GLES implementation constraints
 
