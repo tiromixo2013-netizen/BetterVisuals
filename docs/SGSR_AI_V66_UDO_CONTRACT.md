@@ -34,7 +34,7 @@ Sources:
 
 This is a bit-exact scalar oracle for a single planar luma plane: unsigned INT8 activations centered by the input zero point, signed INT8 3x3 weights, INT32 bias and accumulation, and explicit zero-point padding at image borders. It is **not** an HVX kernel and is not dispatched to the DSP. Its purpose is to lock down padding and quantized arithmetic before writing a correct vector implementation. The test checks all 25 output positions of a 5x5 input, including edges and corners.
 
-The build harness runs this oracle alongside the pointwise layout tests before attempting any Hexagon compilation. Depthwise HVX vectorization remains the next implementation task; do not count this reference as DSP acceleration.
+The build harness runs this oracle alongside the pointwise layout tests before attempting any Hexagon compilation. The scalar oracle is not DSP acceleration; the separate V66 source below is the first HVX depthwise prototype.
 
 ### V66 HVX depthwise 3x3 prototype
 
