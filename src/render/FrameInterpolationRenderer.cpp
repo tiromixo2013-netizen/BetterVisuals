@@ -731,7 +731,16 @@ namespace bv::render {
     }
 
     bool FrameInterpolationRenderer::present() {
-        return presentTexture(m_outputTexture);
+        if (!presentTexture(m_outputTexture)) return false;
+
+        // The reconstructed texture has now been sampled by the display pass
+        // and is fully regenerated on the next successful frame. Discard its
+        // attachment contents at end-of-life to avoid an unnecessary store.
+        FramePassStateGuard state;
+        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+        constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
+        return true;
     }
 
     bool FrameInterpolationRenderer::presentTexture(GLuint texture) {
