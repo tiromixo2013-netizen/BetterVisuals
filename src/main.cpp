@@ -6,6 +6,7 @@
 #include "render/UerSpdRenderer.hpp"
 #include "render/SmaaRenderer.hpp"
 #include "render/SgsrRenderer.hpp"
+#include "render/Sgsr2Renderer.hpp"
 #include "render/MwsrRenderer.hpp"
 #include "render/NISRenderer.hpp"
 #include "render/MotionVectorHistory.hpp"
@@ -82,6 +83,7 @@ namespace {
         UltraScaleUer,
         Nis,
         Sgsr,
+        Sgsr2,
         Mwsr,
     };
 
@@ -139,6 +141,7 @@ namespace {
     // source-resolution ratios used by every upscaling method.
     std::atomic<float> g_upscaleQualityScale = 0.f;
     std::atomic<int> g_sgsrOperationMode = 1;
+    std::atomic<bool> g_sgsr2FallbackLogged = false;
     std::atomic<float> g_renderScale = 1.f;
     std::atomic<bool> g_casEnabled = false;
     std::atomic<float> g_casSharpness = 0.f;
@@ -185,6 +188,7 @@ namespace {
     bv::render::NISRenderer g_nisRenderer;
     std::atomic<bool> g_mwsrChroma444 = false;
     bv::render::SgsrRenderer g_sgsrRenderer;
+    bv::render::Sgsr2Renderer g_sgsr2Renderer;
     bv::render::PostProcessRenderer g_casRenderer;
     bv::render::BloomRenderer g_bloomRenderer;
     bv::render::PostProcessRenderer g_grayscaleRenderer;
@@ -233,6 +237,7 @@ namespace {
         g_mwsrRenderer.reset();
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
+        g_sgsr2Renderer.reset();
         g_motionVectorSidecar.reset();
         g_depthProxyRenderer.reset();
         g_casRenderer.reset();
@@ -323,6 +328,10 @@ namespace {
         }
         if (value == "SGSR 1") {
             g_upscaleMethod.store(UpscaleMethod::Sgsr, std::memory_order_relaxed);
+            return;
+        }
+        if (value == "SGSR 2") {
+            g_upscaleMethod.store(UpscaleMethod::Sgsr2, std::memory_order_relaxed);
             return;
         }
         if (value == "MWSR") {
@@ -510,6 +519,9 @@ namespace {
             if (config.upscaling != UpscaleMethod::Sgsr) {
                 g_sgsrRenderer.reset();
             }
+            if (config.upscaling != UpscaleMethod::Sgsr2) {
+                g_sgsr2Renderer.reset();
+            }
             if (key.needsDownsample) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
@@ -599,6 +611,26 @@ namespace {
                 auto const sgsrPrepared = g_sgsrRenderer.prepare();
                 if (!sgsrPrepared) {
                     log::warn("[SGSR1] Renderer unavailable during preparation; linear fallback remains active");
+                }
+                prepared = fallbackPrepared;
+            }
+            else if (config.upscaling == UpscaleMethod::Sgsr2) {
+                g_renderScaleRenderer.reset();
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_uerSpdRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_nisRenderer.reset();
+                g_ssaaRenderer.reset();
+                // Compile SGSR1 before the first presented frame and keep the
+                // linear renderer ready if the Qualcomm shader cannot initialize.
+                auto const fallbackPrepared = g_renderScaleRenderer.prepare(
+                    bv::shaders::kRenderScaleShader, key.width, key.height
+                );
+                auto const sgsrPrepared = g_sgsr2Renderer.prepare();
+                if (!sgsrPrepared) {
+                    log::warn("[SGSR2] Renderer unavailable during preparation; linear fallback remains active");
                 }
                 prepared = fallbackPrepared;
             }
@@ -2166,7 +2198,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         bool const isRunningScene = director &&
             static_cast<CCNode*>(this) == director->getRunningScene();
         bool const captureMotionFrame = isRunningScene &&
-            g_motionVectorCaptureEnabled.load(std::memory_order_relaxed);
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
         if (captureMotionFrame) {
             g_motionVectorHistory.beginFrame();
             g_depthProxyHistory.beginFrame();
