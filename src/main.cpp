@@ -1781,6 +1781,9 @@ namespace {
                     log::info("[FrameGeneration] Forward prediction generated after the real-frame swap");
                 }
                 }
+                // The sidecar texture has been consumed by the interpolation
+                // pass; it is rebuilt next frame, so its tile output is transient.
+                g_motionVectorSidecar.discardTransientOutput();
             }
             else if (!m_generationWarningLogged) {
                 m_generationWarningLogged = true;
