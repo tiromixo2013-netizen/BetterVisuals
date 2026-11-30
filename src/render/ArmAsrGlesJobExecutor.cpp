@@ -40,9 +40,13 @@ bool ArmAsrGlesJobExecutor::execute(
     for (GLuint i = 0; i < compute.pipeline.uavTextureCount; ++i)
         if (compute.pipeline.uavTextureBindings[i].bindSet != 1 ||
             compute.pipeline.uavTextureBindings[i].bindCount != 1) return false;
-    for (GLuint i = 0; i < compute.pipeline.constCount; ++i)
+    for (GLuint i = 0; i < compute.pipeline.constCount; ++i) {
         if (compute.pipeline.constantBufferBindings[i].bindSet != 0 ||
-            compute.pipeline.constantBufferBindings[i].bindCount != 1) return false;
+            compute.pipeline.constantBufferBindings[i].bindCount != 1 ||
+            compute.cbs[i].num32BitEntries == 0 ||
+            compute.cbs[i].num32BitEntries > FFXM_MAX_CONST_SIZE)
+            return false;
+    }
 
     // Validate packed job handles exactly as the fragment path does.
     for (GLuint i = 0; i < compute.pipeline.srvTextureCount; ++i) {
