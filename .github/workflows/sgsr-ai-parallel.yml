@@ -36,6 +36,39 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  fsrcnn-onnx-parity:
+    name: FSRCNN-small x2 ONNX export and FP32 parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install pinned conversion and runtime dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            "numpy<2" tensorflow==2.13.1 tf2onnx==1.16.1 \
+            onnx==1.15.0 onnxruntime==1.17.3
+      - name: Fetch and inspect the exact upstream FSRCNN-small x2 graph
+        run: |
+          python tools/sgsr_ai/inspect_fsrcnn_small_x2.py \
+            --model artifacts/FSRCNN-small_x2.pb --download --inspect
+      - name: Export ONNX and require numerical parity
+        run: |
+          python tools/sgsr_ai/export_fsrcnn_small_x2_onnx.py \
+            --model artifacts/FSRCNN-small_x2.pb \
+            --output build/sgsr-ai/FSRCNN-small-x2.onnx --parity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sgsr-ai-fsrcnn-small-x2-onnx-fp32
+          path: |
+            build/sgsr-ai/FSRCNN-small-x2.onnx
+            build/sgsr-ai/FSRCNN-small-x2.report.json
+            artifacts/FSRCNN-small_x2.pb
+          if-no-files-found: error
+          retention-days: 14
+
   host-model-contract:
     name: Host model and backend correctness
     runs-on: ubuntu-latest
