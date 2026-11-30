@@ -28,8 +28,21 @@ bool ArmAsrGlesJobExecutor::execute(
         compute.pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
         compute.pipeline.srvBufferCount != 0 ||
         compute.pipeline.uavBufferCount != 0 ||
-        !compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2])
+        !compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2] ||
+        compute.pipeline.descriptorSetCount != 2)
         return false;
+
+    // FSR2's pinned GLES callback contract uses set 1 for SRV/UAV textures
+    // and set 0 for constant buffers. Reject arrays and unexpected sets.
+    for (GLuint i = 0; i < compute.pipeline.srvTextureCount; ++i)
+        if (compute.pipeline.srvTextureBindings[i].bindSet != 1 ||
+            compute.pipeline.srvTextureBindings[i].bindCount != 1) return false;
+    for (GLuint i = 0; i < compute.pipeline.uavTextureCount; ++i)
+        if (compute.pipeline.uavTextureBindings[i].bindSet != 1 ||
+            compute.pipeline.uavTextureBindings[i].bindCount != 1) return false;
+    for (GLuint i = 0; i < compute.pipeline.constCount; ++i)
+        if (compute.pipeline.constantBufferBindings[i].bindSet != 0 ||
+            compute.pipeline.constantBufferBindings[i].bindCount != 1) return false;
 
     // Validate packed job handles exactly as the fragment path does.
     for (GLuint i = 0; i < compute.pipeline.srvTextureCount; ++i) {
