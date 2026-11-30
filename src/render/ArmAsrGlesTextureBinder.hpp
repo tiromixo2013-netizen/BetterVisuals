@@ -4,6 +4,7 @@
 #include "../../third_party/ArmASR/include/host/ffxm_types.h"
 
 #include <cwchar>
+#include <limits>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -20,6 +21,7 @@ namespace bv::render {
 // callers provide that mapping and the sampler object selected by reflection.
 class ArmAsrGlesTextureBinder final {
 public:
+    using ResolveTextureUnit = GLuint (*)(const wchar_t*, GLuint, void*);
     using ResolveCombinedUniform = const char* (*)(const wchar_t*, GLuint, void*);
     using ResolveSamplerObject = GLuint (*)(const wchar_t*, GLuint, void*);
 
@@ -31,13 +33,14 @@ public:
                   const arm::FfxmResourceInternal* resources,
                   const ArmAsrGlesResourceRegistry& registry,
                   GLuint program,
+                  ResolveTextureUnit resolveUnit,
                   ResolveCombinedUniform resolveUniform,
                   ResolveSamplerObject resolveSampler,
                   void* userData) {
         restore();
         while (glGetError() != GL_NO_ERROR) {}
         if (!program || pipeline.srvTextureCount > FFXM_MAX_NUM_SRVS ||
-            (pipeline.srvTextureCount && (!resources || !resolveUniform || !resolveSampler)))
+            (pipeline.srvTextureCount && (!resources || !resolveUnit || !resolveUniform || !resolveSampler)))
             return false;
 
         GLint maxUnits = 0;
@@ -73,7 +76,14 @@ public:
                 return false;
             }
 
-            const GLuint unit = binding.slotIndex;
+            const GLuint unit = resolveUnit(binding.name, binding.slotIndex, userData);
+            if (unit == std::numeric_limits<GLuint>::max() || unit >= static_cast<GLuint>(maxUnits)) {
+                restore();
+                return false;
+            }
+            for (const auto& previous : m_previous) {
+                if (previous.unit == unit) { restore(); return false; }
+            }
             GLint previousTexture = 0;
             GLint previousSampler = 0;
             glActiveTexture(GL_TEXTURE0 + unit);
