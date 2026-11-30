@@ -9,6 +9,8 @@
 #include "render/MwsrRenderer.hpp"
 #include "render/NISRenderer.hpp"
 #include "render/MotionVectorHistory.hpp"
+#include "render/DepthProxyHistory.hpp"
+#include "render/DepthProxyRenderer.hpp"
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
 
@@ -156,6 +158,8 @@ namespace {
     geode::Hook* g_sceneVisitHook = nullptr;
     geode::Hook* g_gameLayerVisitHook = nullptr;
     MotionVectorHistory g_motionVectorHistory;
+    bv::render::DepthProxyHistory g_depthProxyHistory;
+    bv::render::DepthProxyRenderer g_depthProxyRenderer;
     // Keep CPU motion capture dormant until a temporal upscaler actually consumes it.
     // This avoids per-sprite map/projection work in the current non-temporal renderers.
     std::atomic<bool> g_motionVectorCaptureEnabled = false;
@@ -226,6 +230,7 @@ namespace {
         g_mwsrRenderer.reset();
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
+        g_depthProxyRenderer.reset();
         g_casRenderer.reset();
         g_bloomRenderer.reset();
         g_grayscaleRenderer.reset();
@@ -2091,6 +2096,7 @@ class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
 
         CCSprite::draw();
         g_motionVectorHistory.recordScreen(this, modelViewProjection.mat);
+        g_depthProxyHistory.recordScreen(this, modelViewProjection.mat);
     }
 };
 
@@ -2115,10 +2121,22 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         CCSpriteBatchNode::draw();
         auto* descendants = getDescendants();
         if (!descendants) return;
+        std::vector<CCSprite*> depthSprites;
+        depthSprites.reserve(descendants->count());
         for (unsigned int i = 0; i < descendants->count(); ++i) {
             if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(descendants->objectAtIndex(i))) {
                 g_motionVectorHistory.recordScreen(sprite, modelViewProjection.mat);
+                depthSprites.push_back(sprite);
             }
+        }
+        // Atlas indices are the batch's actual quad submission order. Keep this
+        // depth-only ordering separate so motion-vector extraction is unchanged.
+        std::sort(depthSprites.begin(), depthSprites.end(),
+            [](CCSprite const* a, CCSprite const* b) {
+                return a->getAtlasIndex() < b->getAtlasIndex();
+            });
+        for (auto* sprite : depthSprites) {
+            g_depthProxyHistory.recordScreen(sprite, modelViewProjection.mat);
         }
     }
 };
@@ -2141,6 +2159,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             g_motionVectorCaptureEnabled.load(std::memory_order_relaxed);
         if (captureMotionFrame) {
             g_motionVectorHistory.beginFrame();
+            g_depthProxyHistory.beginFrame();
             g_motionHistoryFrameActive = true;
         }
         auto finishMotionFrame = [captureMotionFrame] {
