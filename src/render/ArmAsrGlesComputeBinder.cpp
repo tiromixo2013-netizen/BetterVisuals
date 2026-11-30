@@ -105,9 +105,7 @@ bool ArmAsrGlesComputeBinder::bind(
         auto const* resource = m_resources.find(static_cast<ArmAsrResourceHandle>(ref.internalIndex));
         if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D) goto fail;
         std::string name;
-        if (!asciiName(job.srvTextureNames[slot], name)) name.assign(
-            reinterpret_cast<const char*>(binding.name), 0);
-        if (name.empty()) {
+        if (!asciiName(job.srvTextureNames[slot], name)) {
             for (auto p = binding.name; *p; ++p) {
                 if (*p > 0x7f) goto fail;
                 name.push_back(static_cast<char>(*p));
