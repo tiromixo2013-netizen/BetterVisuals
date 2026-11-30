@@ -20,7 +20,7 @@ required_source = (
     "previousTexture",
     "g_androidFrameHistory.capture(display, surface, context)",
     "g_androidFrameHistory.generate(factor)",
-    "g_androidFrameHistory.presentAfmeFrame(factor)",
+    "g_androidFrameHistory.presentAfmeFrame()",
     "g_afmeEnabled.load(std::memory_order_relaxed)",
     "g_glesFg2Enabled.load(std::memory_order_relaxed)",
     "std::clamp(g_glesMultiFgMultiplier.load(std::memory_order_relaxed), 2, 4) - 1",
