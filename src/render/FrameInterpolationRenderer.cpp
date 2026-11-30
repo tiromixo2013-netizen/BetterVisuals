@@ -681,6 +681,7 @@ namespace bv::render {
         glUniform1f(m_motionHasHardwareUniform, hardwareMotionTexture ? 1.f : 0.f);
         m_quad.bind();
         FullscreenQuad::draw();
+        glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousGameMotionBinding));
         glActiveTexture(GL_TEXTURE4);
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousHardwareMotionBinding));
@@ -713,6 +714,15 @@ namespace bv::render {
             log::error("Predictive reconstruction pass failed with GL error 0x{:04x}",
                 static_cast<unsigned>(reconstructionError));
             return false;
+        }
+
+        // The previous history texture is no longer sampled after reconstruction.
+        // Invalidate its attachment now, allowing tile-based GPUs to skip an
+        // otherwise unnecessary external-memory store of stale motion data.
+        if (m_hasMotionHistory) {
+            constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
+            glBindFramebuffer(GL_FRAMEBUFFER, m_motionFramebuffers[m_motionReadIndex]);
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
         }
 
         m_motionReadIndex = writeIndex;
