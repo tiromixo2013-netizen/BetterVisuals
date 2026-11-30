@@ -168,6 +168,16 @@ The GLES fragment executor must honor all four resource classes; treating
 fragment passes as SRV-only draws would silently omit writable images and
 render targets.
 
+The compute executor follows the same ordinal rule. Upstream
+`scheduleCompute()` copies SRVs, UAVs, and constant buffers into their job
+arrays using the corresponding pipeline-binding loop index. The current GLES
+compute executor now rejects out-of-range descriptor counts, unsupported
+buffer SRV/UAV counts, and zero-sized dispatch dimensions before dispatch.
+Its `BindResources` callback contract explicitly requires ordinal array
+access, `slotIndex`/ `bindSet`-based GLES location selection, and preservation
+of each `uavTextureMips[i]` value. This is preflight validation and a binding
+contract; it is not yet a concrete texture/image/UBO binder.
+
 For UAVs whose resource IDs are scene-luminance mip IDs 29 through 41,
 upstream binds the shared scene-luminance texture (resource 29) and supplies
 the actual mip level as `resourceId - 29`. A GLES executor must preserve this
