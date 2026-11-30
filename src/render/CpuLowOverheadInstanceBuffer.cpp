@@ -1,6 +1,5 @@
 #include "CpuLowOverheadInstanceBuffer.hpp"
 #include "CpuLowOverheadCapabilities.hpp"
-#include "GlStateGuard.hpp"
 
 #ifdef __ANDROID__
 #include <EGL/egl.h>
@@ -43,6 +42,18 @@ constexpr GLbitfield MapPersistent = 0x0040;
 constexpr GLbitfield MapCoherent = 0x0080;
 constexpr GLbitfield DynamicStorage = 0x0100;
 constexpr GLbitfield SyncFlushCommands = 0x00000001;
+
+struct ArrayBufferBindingGuard {
+    using BindBuffer = void (GL_APIENTRYP)(GLenum, GLuint);
+    BindBuffer bind = nullptr;
+    GLint previous = 0;
+    explicit ArrayBufferBindingGuard(BindBuffer fn) : bind(fn) {
+        if (bind) glGetIntegerv(0x8894 /* GL_ARRAY_BUFFER_BINDING */, &previous);
+    }
+    ~ArrayBufferBindingGuard() {
+        if (bind) bind(ArrayBuffer, static_cast<GLuint>(previous));
+    }
+};
 #endif
 
 } // namespace
@@ -62,7 +73,6 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
         return false;
     }
 
-    GlStateGuard stateGuard;
     auto const genBuffers = proc<GenBuffers>("glGenBuffers");
     auto const deleteBuffers = proc<DeleteBuffers>("glDeleteBuffers");
     auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
@@ -75,6 +85,7 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
         return false;
     }
 
+    ArrayBufferBindingGuard bindingGuard(bindBuffer);
     auto const fenceSync = proc<FenceSync>("glFenceSync");
     auto const clientWaitSync = proc<ClientWaitSync>("glClientWaitSync");
     auto const deleteSync = proc<DeleteSync>("glDeleteSync");
@@ -128,6 +139,7 @@ bool CpuLowOverheadInstanceBuffer::beginFrame() {
     auto const bufferData = proc<BufferData>("glBufferData");
     auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     if (!clientWaitSync || !deleteSync || !bindBuffer || !bufferData) return false;
+    ArrayBufferBindingGuard bindingGuard(bindBuffer);
 
     m_current = (m_current + 1u) % BufferCount;
     auto& fence = m_fences[m_current];
@@ -166,6 +178,7 @@ bool CpuLowOverheadInstanceBuffer::upload(void const* data, std::size_t bytes) {
     auto const bufferSubData = proc<BufferSubData>("glBufferSubData");
     auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     if (!bindBuffer || !bufferSubData) return false;
+    ArrayBufferBindingGuard bindingGuard(bindBuffer);
     bindBuffer(ArrayBuffer, m_buffers[m_current]);
     bufferSubData(ArrayBuffer, 0, static_cast<std::intptr_t>(bytes), data);
     return true;
