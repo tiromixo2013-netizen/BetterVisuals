@@ -1,0 +1,54 @@
+#include "ArmAsrGlesJobExecutor.hpp"
+
+#ifndef GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+#define GL_SHADER_IMAGE_ACCESS_BARRIER_BIT 0x00000020
+#endif
+#ifndef GL_TEXTURE_FETCH_BARRIER_BIT
+#define GL_TEXTURE_FETCH_BARRIER_BIT 0x00000008
+#endif
+#ifndef GL_SHADER_STORAGE_BARRIER_BIT
+#define GL_SHADER_STORAGE_BARRIER_BIT 0x00002000
+#endif
+
+namespace bv::render {
+
+bool ArmAsrGlesJobExecutor::execute(
+    const arm::FfxmGpuJobDescription& job, void* userData
+) const {
+    if (job.jobType != arm::FFXM_GPU_JOB_COMPUTE || !m_api.ready()) return false;
+
+    auto const& compute = job.computeJobDescriptor;
+    auto const program = m_api.resolveProgram(compute.pipeline, userData);
+    if (!program || !m_api.bindResources(compute, program, userData)) return false;
+
+    GLint previousProgram = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+    glUseProgram(program);
+
+    // Zero-sized dispatches are invalid work descriptions, not successful jobs.
+    if (!compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2]) {
+        glUseProgram(static_cast<GLuint>(previousProgram));
+        return false;
+    }
+
+    m_api.dispatchCompute(
+        compute.dimensions[0], compute.dimensions[1], compute.dimensions[2]
+    );
+    m_api.memoryBarrier(
+        GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |
+        GL_TEXTURE_FETCH_BARRIER_BIT |
+        GL_SHADER_STORAGE_BARRIER_BIT
+    );
+    auto const dispatchError = glGetError();
+    glUseProgram(static_cast<GLuint>(previousProgram));
+    return dispatchError == GL_NO_ERROR && glGetError() == GL_NO_ERROR;
+}
+
+bool ArmAsrGlesJobExecutor::schedulerCallback(
+    const arm::FfxmGpuJobDescription& job, void* userData
+) {
+    auto* executor = static_cast<ArmAsrGlesJobExecutor*>(userData);
+    return executor && executor->execute(job, nullptr);
+}
+
+} // namespace bv::render
