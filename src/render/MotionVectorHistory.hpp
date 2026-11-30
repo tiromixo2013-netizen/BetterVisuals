@@ -5,12 +5,23 @@
 #include <array>
 #include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 class MotionVectorHistory {
 public:
     struct Point {
         float x = 0.f;
         float y = 0.f;
+    };
+
+    // GPU upload layout: clip-space position, current-minus-previous NDC motion,
+    // and validity confidence. Deliberately contains no fabricated scene depth.
+    struct GpuVertex {
+        float positionX = 0.f;
+        float positionY = 0.f;
+        float motionX = 0.f;
+        float motionY = 0.f;
+        float confidence = 0.f;
     };
 
     struct Sample {
@@ -33,7 +44,7 @@ public:
     void endFrame();
     void erase(cocos2d::CCNode* node);
 
-    bool getSample(cocos2d::CCNode const* node, Sample& out) const;
+    bool getSample(cocos2d::CCNode const* node, Sample& out) const;\n    void appendGpuVertices(std::vector<GpuVertex>& out) const;
     std::uint64_t frame() const { return m_frame; }
 
 private:
