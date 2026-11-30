@@ -55,7 +55,9 @@ CpuLowOverheadCapabilities probeCpuLowOverheadCapabilities() {
     }
 
     glGetIntegerv(0x8869 /* GL_MAX_VERTEX_ATTRIBS */, &result.maxVertexAttributes);
-    if (major > 3 || (major == 3 && minor >= 1)) {\n        glGetIntegerv(0x82DA /* GL_MAX_VERTEX_ATTRIB_BINDINGS */, &result.maxVertexBufferBindings);\n    }
+    if (major > 3 || (major == 3 && minor >= 1)) {
+        glGetIntegerv(0x82DA /* GL_MAX_VERTEX_ATTRIB_BINDINGS */, &result.maxVertexBufferBindings);
+    }
 
     auto const getStringi = resolve<GetStringi>("glGetStringi");
     result.instancedDraw = resolve<DrawElementsInstanced>("glDrawElementsInstanced") != nullptr;
