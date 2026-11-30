@@ -161,6 +161,7 @@ bool DepthProxyRenderer::render(
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glViewport(0, 0, width, height);
     glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_TEST);
