@@ -175,8 +175,11 @@ compute executor now rejects out-of-range descriptor counts, unsupported
 buffer SRV/UAV counts, and zero-sized dispatch dimensions before dispatch.
 Its `BindResources` callback contract explicitly requires ordinal array
 access, `slotIndex`/ `bindSet`-based GLES location selection, and preservation
-of each `uavTextureMips[i]` value. This is preflight validation and a binding
-contract; it is not yet a concrete texture/image/UBO binder.
+of each `uavTextureMips[i]` value. The compute executor now receives the
+backend resource registry and validates every packed SRV/UAV handle, texture
+kind, and UAV mip range before resolving or dispatching the program. The
+fragment path performs the corresponding checks. This is preflight validation
+and a binding contract; it is not yet a concrete texture/image/UBO binder.
 
 For UAVs whose resource IDs are scene-luminance mip IDs 29 through 41,
 upstream binds the shared scene-luminance texture (resource 29) and supplies
