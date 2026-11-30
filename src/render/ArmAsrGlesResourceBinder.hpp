@@ -13,8 +13,10 @@ class ArmAsrGlesResourceBinder final {
 public:
     struct CallbackContext {
         ArmAsrGlesResourceBinder* binder = nullptr;
+        ArmAsrGlesTextureBinder::ResolveTextureUnit resolveTextureUnit = nullptr;
         ArmAsrGlesTextureBinder::ResolveCombinedUniform resolveUniform = nullptr;
         ArmAsrGlesTextureBinder::ResolveSamplerObject resolveSampler = nullptr;
+        ArmAsrGlesImageBinder::ResolveImageUnit resolveImageUnit = nullptr;
         ArmAsrGlesImageBinder::ResolveImageFormat resolveImageFormat = nullptr;
         ArmAsrGlesImageBinder::ResolveImageAccess resolveImageAccess = nullptr;
         void* reflectionUserData = nullptr;
@@ -32,18 +34,18 @@ public:
               CallbackContext& context) {
         restore();
         if ((pipeline.srvTextureCount &&
-                (!context.resolveUniform || !context.resolveSampler)) ||
+                (!context.resolveTextureUnit || !context.resolveUniform || !context.resolveSampler)) ||
             (pipeline.uavTextureCount &&
-                (!context.resolveImageFormat || !context.resolveImageAccess)))
+                (!context.resolveImageUnit || !context.resolveImageFormat || !context.resolveImageAccess)))
             return false;
 
         if (!m_textures.bindSrvs(pipeline, srvs, m_registry, program,
-                context.resolveUniform, context.resolveSampler,
+                context.resolveTextureUnit, context.resolveUniform, context.resolveSampler,
                 context.reflectionUserData))
             return false;
 
         if (!m_images.bindUavs(pipeline, uavs, uavMips, m_registry,
-                context.resolveImageFormat, context.resolveImageAccess,
+                context.resolveImageUnit, context.resolveImageFormat, context.resolveImageAccess,
                 context.reflectionUserData)) {
             restore();
             return false;
