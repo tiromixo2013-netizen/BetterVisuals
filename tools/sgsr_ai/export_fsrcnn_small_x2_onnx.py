@@ -87,11 +87,19 @@ def main() -> None:
                 name="SGSR_AI_RemoveIteratorSingletonAxis",
             )
         )
+        normalized_dims = [
+            (output_dims[index].dim_value, output_dims[index].dim_param)
+            for index in (0, 2, 3, 4)
+        ]
         output_info.name = squeezed_output_name
         output_info.type.tensor_type.shape.Clear()
         output_shape = output_info.type.tensor_type.shape
-        for dim in [output_dims[0], output_dims[2], output_dims[3], output_dims[4]]:
-            output_shape.dim.add().CopyFrom(dim)
+        for dim_value, dim_param in normalized_dims:
+            dim = output_shape.dim.add()
+            if dim_value:
+                dim.dim_value = dim_value
+            elif dim_param:
+                dim.dim_param = dim_param
     elif len(output_dims) != 4:
         raise RuntimeError(
             "Unexpected converted output rank/shape; expected NHWC rank 4 or "
