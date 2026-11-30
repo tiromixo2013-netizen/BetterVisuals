@@ -163,7 +163,8 @@ bool MotionVectorSidecar::render(
         stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, confidence)));
 
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
-    restoreAttribute(kConfidenceAttribute, previousAttribute);
+    restoreAttribute(motionAttribute, previousMotionAttribute);
+    restoreAttribute(confidenceAttribute, previousConfidenceAttribute);
     m_valid = glGetError() == GL_NO_ERROR;
     return m_valid;
 }
