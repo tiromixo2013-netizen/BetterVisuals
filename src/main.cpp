@@ -917,7 +917,61 @@ namespace {
     AndroidRenderGpuProfiler g_renderGpuProfiler;
 #endif
 
+#ifdef GEODE_IS_ANDROID
+    // Runtime-only capability probe. The extension is not called until its
+    // texture contract and device behavior are validated on the target GPU.
+    class QcomMotionEstimationProbe final {
+    public:
+        void probeOnce() {
+            if (m_checked) return;
+            m_checked = true;
+            auto const* extRaw = reinterpret_cast<char const*>(glGetString(GL_EXTENSIONS));
+            auto const hasExtension = [extRaw](std::string_view name) {
+                if (!extRaw) return false;
+                std::string_view list(extRaw);
+                std::size_t pos = 0;
+                while ((pos = list.find(name, pos)) != std::string_view::npos) {
+                    auto const left = pos == 0 || list[pos - 1] == ' ';
+                    auto const end = pos + name.size();
+                    auto const right = end == list.size() || list[end] == ' ';
+                    if (left && right) return true;
+                    pos = end;
+                }
+                return false;
+            };
+            auto const* rendererRaw = reinterpret_cast<char const*>(glGetString(GL_RENDERER));
+            auto const* versionRaw = reinterpret_cast<char const*>(glGetString(GL_VERSION));
+            log::info("[QCOM MotionEst] GL renderer='{}' version='{}'",
+                rendererRaw ? rendererRaw : "unknown", versionRaw ? versionRaw : "unknown");
+
+            m_extension = hasExtension("GL_QCOM_motion_estimation");
+            if (!m_extension) {
+                log::info("[QCOM MotionEst] GL_QCOM_motion_estimation not exposed by this driver");
+                return;
+            }
+            m_estimate = reinterpret_cast<EstimateFn>(eglGetProcAddress("glTexEstimateMotionQCOM"));
+            m_estimateRegions = reinterpret_cast<EstimateRegionsFn>(
+                eglGetProcAddress("glTexEstimateMotionRegionsQCOM"));
+            m_callable = m_estimate && m_estimateRegions;
+            log::info("[QCOM MotionEst] extension present; estimate={} regions={} callable={}",
+                m_estimate != nullptr, m_estimateRegions != nullptr, m_callable);
+        }
+    private:
+        using EstimateFn = void (GL_APIENTRY*)(GLuint, GLuint, GLuint);
+        using EstimateRegionsFn = void (GL_APIENTRY*)(GLuint, GLuint, GLuint, GLuint);
+        bool m_checked = false;
+        bool m_extension = false;
+        bool m_callable = false;
+        EstimateFn m_estimate = nullptr;
+        EstimateRegionsFn m_estimateRegions = nullptr;
+    };
+    QcomMotionEstimationProbe g_qcomMotionEstimationProbe;
+#endif
+
     void renderSceneWithPostProcessing(auto&& visitNext) {
+#ifdef GEODE_IS_ANDROID
+        g_qcomMotionEstimationProbe.probeOnce();
+#endif
         auto const config = selectedPostProcessConfig();
         GLint callerFramebuffer = 0;
         std::array<GLint, 4> callerViewport = {};
