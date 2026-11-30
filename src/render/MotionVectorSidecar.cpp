@@ -71,7 +71,7 @@ void restoreAttribute(GLuint index, AttributeState const& state) {
 namespace bv::render {
 
 bool MotionVectorSidecar::initialize() {
-    if (m_program && m_vbo && m_texture && m_framebuffer) return true;
+    if (m_program && m_stream.ready() && m_texture && m_framebuffer) return true;
     std::array<std::string_view, 1> vertex{kVertex};
     std::array<std::string_view, 1> fragment{kFragment};
     m_program = compileShaderProgram("motion vector sidecar", vertex, fragment);
@@ -84,14 +84,14 @@ bool MotionVectorSidecar::initialize() {
         destroy();
         return false;
     }
-    glGenBuffers(1, &m_vbo);
     glGenTextures(1, &m_texture);
     glGenFramebuffers(1, &m_framebuffer);
-    if (!m_vbo || !m_texture || !m_framebuffer) {
+    if (!m_texture || !m_framebuffer || !m_stream.initialize(65536)) {
         destroy();
         return false;
     }
     gl::configureTexture(m_texture);
+    m_vertices.reserve(4096);
     return true;
 }
 
@@ -123,8 +123,9 @@ bool MotionVectorSidecar::render(
     gl::clearErrors();
     if (!initialize()) return false;
 
-    std::vector<MotionVectorHistory::GpuVertex> vertices;
-    history.appendGpuVertices(vertices);
+    m_vertices.clear();
+    history.appendGpuVertices(m_vertices);
+    auto const& vertices = m_vertices;
 
     auto const motionAttribute = static_cast<GLuint>(m_motionLocation);
     auto const confidenceAttribute = static_cast<GLuint>(m_confidenceLocation);
@@ -149,11 +150,10 @@ bool MotionVectorSidecar::render(
         m_valid = glGetError() == GL_NO_ERROR;
         return m_valid;
     }
+    auto const uploadBytes = vertices.size() * sizeof(vertices[0]);
+    if (!m_stream.beginFrame() || !m_stream.upload(vertices.data(), uploadBytes)) return false;
 
-    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-    glBufferData(GL_ARRAY_BUFFER,
-        static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])),
-        vertices.data(), GL_STREAM_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, m_stream.currentBuffer());
     glUseProgram(m_program);
 
     constexpr GLsizei stride = sizeof(MotionVectorHistory::GpuVertex);
@@ -168,6 +168,7 @@ bool MotionVectorSidecar::render(
         stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, confidence)));
 
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    m_stream.endFrame();
     restoreAttribute(motionAttribute, previousMotionAttribute);
     restoreAttribute(confidenceAttribute, previousConfidenceAttribute);
     m_valid = glGetError() == GL_NO_ERROR;
@@ -178,10 +179,11 @@ void MotionVectorSidecar::reset() { destroy(); }
 
 void MotionVectorSidecar::destroy() {
     if (m_program) glDeleteProgram(m_program);
-    if (m_vbo) glDeleteBuffers(1, &m_vbo);
+    m_stream.reset();
+    m_vertices.clear();
     if (m_texture) glDeleteTextures(1, &m_texture);
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
-    m_program = m_vbo = m_texture = m_framebuffer = 0;
+    m_program = m_texture = m_framebuffer = 0;
     m_positionLocation = m_motionLocation = m_confidenceLocation = -1;
     m_width = m_height = 0;
     m_valid = false;
