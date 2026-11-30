@@ -1,0 +1,108 @@
+#include "ArmAsrGlesResourceRegistry.hpp"
+
+#include <limits>
+
+namespace bv::render {
+
+ArmAsrGlesResourceRegistry::~ArmAsrGlesResourceRegistry() {
+    clear();
+}
+
+ArmAsrResourceHandle ArmAsrGlesResourceRegistry::nextHandle() {
+    // Skip zero (the invalid handle) and any still-live handle after wraparound.
+    for (std::uint64_t attempts = 0;
+         attempts < std::numeric_limits<ArmAsrResourceHandle>::max(); ++attempts) {
+        auto handle = m_nextHandle++;
+        if (m_nextHandle == 0) m_nextHandle = 1;
+        if (handle != 0 && !m_resources.contains(handle)) return handle;
+    }
+    return 0;
+}
+
+ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
+    const ArmAsrGlesResourceDesc& desc
+) {
+    if (desc.kind == ArmAsrResourceKind::Texture2D) {
+        if (desc.width <= 0 || desc.height <= 0) return 0;
+    } else if (desc.bufferSize <= 0) {
+        return 0;
+    }
+
+    GLuint object = 0;
+    if (desc.kind == ArmAsrResourceKind::Texture2D) {
+        glGenTextures(1, &object);
+        if (!object) return 0;
+        glBindTexture(GL_TEXTURE_2D, object);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(desc.internalFormat),
+            desc.width, desc.height, 0, desc.format, desc.type, nullptr);
+    } else {
+        glGenBuffers(1, &object);
+        if (!object) return 0;
+        glBindBuffer(desc.bufferTarget, object);
+        glBufferData(desc.bufferTarget, desc.bufferSize, nullptr, desc.usage);
+    }
+
+    if (glGetError() != GL_NO_ERROR) {
+        if (desc.kind == ArmAsrResourceKind::Texture2D) glDeleteTextures(1, &object);
+        else glDeleteBuffers(1, &object);
+        return 0;
+    }
+
+    auto handle = nextHandle();
+    if (!handle) {
+        if (desc.kind == ArmAsrResourceKind::Texture2D) glDeleteTextures(1, &object);
+        else glDeleteBuffers(1, &object);
+        return 0;
+    }
+    m_resources.emplace(handle, ArmAsrGlesResource{desc, object, true});
+    return handle;
+}
+
+ArmAsrResourceHandle ArmAsrGlesResourceRegistry::registerExternal(
+    const ArmAsrGlesResourceDesc& desc, GLuint object
+) {
+    if (!object) return 0;
+    auto handle = nextHandle();
+    if (!handle) return 0;
+    m_resources.emplace(handle, ArmAsrGlesResource{desc, object, false});
+    return handle;
+}
+
+const ArmAsrGlesResource* ArmAsrGlesResourceRegistry::find(
+    ArmAsrResourceHandle handle
+) const {
+    auto const it = m_resources.find(handle);
+    return it == m_resources.end() ? nullptr : &it->second;
+}
+
+bool ArmAsrGlesResourceRegistry::destroy(ArmAsrResourceHandle handle) {
+    auto const it = m_resources.find(handle);
+    if (it == m_resources.end()) return false;
+    auto const resource = it->second;
+    if (resource.owned) {
+        if (resource.desc.kind == ArmAsrResourceKind::Texture2D)
+            glDeleteTextures(1, &resource.object);
+        else
+            glDeleteBuffers(1, &resource.object);
+    }
+    m_resources.erase(it);
+    return true;
+}
+
+void ArmAsrGlesResourceRegistry::clear() {
+    for (auto const& [handle, resource] : m_resources) {
+        (void)handle;
+        if (!resource.owned) continue;
+        if (resource.desc.kind == ArmAsrResourceKind::Texture2D)
+            glDeleteTextures(1, &resource.object);
+        else
+            glDeleteBuffers(1, &resource.object);
+    }
+    m_resources.clear();
+}
+
+} // namespace bv::render
