@@ -197,7 +197,7 @@ void main() {
 
     // Pass 2: alpha-aware reconstruction; fast motion uses a conservative 0.25 step.
     constexpr char kFragment[] = R"glsl(
-precision mediump float;
+precision highp float;
 varying vec2 v_uv;
 uniform sampler2D u_previous;
 uniform sampler2D u_current;
