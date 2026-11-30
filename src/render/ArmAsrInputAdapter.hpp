@@ -12,9 +12,10 @@ class ArmAsrInputAdapter final {
 public:
     bool prepare();
     bool render(GLuint depthStencilTexture, GLuint motionNdcTexture,
-                GLsizei width, GLsizei height);
+                GLuint reactiveMaskTexture, GLsizei width, GLsizei height);
     GLuint depthTexture() const { return m_depthTexture; }
     GLuint motionTexture() const { return m_motionTexture; }
+    GLuint reactiveTexture() const { return m_reactiveTexture; }
     bool valid() const { return m_valid; }
     void reset();
 
@@ -24,11 +25,14 @@ private:
 
     GLuint m_depthProgram = 0;
     GLuint m_motionProgram = 0;
+    GLuint m_reactiveProgram = 0;
     GLint m_depthUniform = -1;
     GLint m_motionUniform = -1;
+    GLint m_reactiveUniform = -1;
     GLint m_sizeUniform = -1;
     GLuint m_depthTexture = 0;
     GLuint m_motionTexture = 0;
+    GLuint m_reactiveTexture = 0;
     GLuint m_framebuffer = 0;
     GLsizei m_width = 0;
     GLsizei m_height = 0;
