@@ -408,7 +408,8 @@ void main()
 
     Upsampledcw.xyz = mix(HistoryColor, Upsampledcw.xyz, alpha);
 
-    Output = vec4(Upsampledcw.xyz, 0.0);
+    float sourceAlpha = textureLod(InputColor, Jitteruv, 0.0).a;
+    Output = vec4(Upsampledcw.xyz, sourceAlpha);
 }
 )SGSR2";
 
@@ -425,14 +426,14 @@ inline constexpr std::string_view kVertex = R"SGSR2(
 
 precision highp float;
 precision highp int;
-layout (location = 0) in vec3 vPosition;
-layout (location = 1) in vec2 vTexCord;
+layout (location = 0) in vec2 a_position;
+layout (location = 1) in vec2 a_texCoord;
 
 out vec2 texCoord;
 void main()
 {
-    gl_Position = vec4(vPosition,1.0);
-    texCoord  = vTexCord;
+    gl_Position = vec4(a_position, 0.0, 1.0);
+    texCoord = a_texCoord;
 }
 )SGSR2";
 
