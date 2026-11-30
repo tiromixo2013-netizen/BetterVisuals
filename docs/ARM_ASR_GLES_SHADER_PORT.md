@@ -73,3 +73,34 @@ not by itself supply a ready-to-use GLES shader set.
 The GLES execution backend and resource plumbing exist. The GLES shader
 permutation catalog, shader dialect conversion, real pipeline creation,
 renderer dispatch integration, and device validation remain outstanding.
+
+
+## Upstream integration correction (verified against Arm's README and source)
+
+Arm explicitly documents GLES 3.2 support through its **tight integration** route:
+- Set `FFXM_FSR2_OPENGL_ES_3_2` in the ASR context flags.
+- Include `FSR2_SHADER_PERMUTATION_PLATFORM_GLES_3_2` in pipeline permutation options.
+- Compile/select shader variants with `FFXM_SHADER_PLATFORM_GLES_3_2=1`.
+
+This means we should not build an independent replacement for ASR's platform handling. We should adapt the existing BetterVisuals FFXM bridge to the documented tight-integration contract and supply the correct GLES shader variants.
+
+The upstream runtime creates these eight pipelines:
+1. Compute luminance pyramid (compute)
+2. RCAS (graphics)
+3. Generate reactive (graphics)
+4. Depth clip (graphics)
+5. Reconstruct previous depth (graphics)
+6. Lock (compute)
+7. Accumulate (graphics)
+8. Accumulate + sharpen (graphics)
+
+The runtime derives permutation flags from context flags and quality mode. Important variants include HDR, low-resolution motion vectors, jittered motion vectors, inverted depth, sharpening, FP16, Balanced, Performance, Ultra Performance, and GLES 3.2. Performance includes Balanced optimizations; Ultra Performance is a separate optimization flag.
+
+The upstream helper `tools/generate_prebuilt_shaders.py` only walks the HLSL shader directory and emits Vulkan SPIR-V blobs. It is not a GLES shader build pipeline. The Vulkan CMake helper can select GLSL sources, but its compiler arguments still target Vulkan GLSL. Therefore, BetterVisuals needs a dedicated GLES 3.20 shader build/validation path (or a tightly integrated engine shader compiler path), not the upstream prebuilt Vulkan blobs.
+
+## Revised implementation decision
+
+- Follow Arm's documented tight-integration route; preserve the official ASR pass logic and permutation flag semantics.
+- Do not assume the existing upstream GLSL callback header is GLES-ready: it contains 47 Vulkan descriptor-set declarations (`layout(set=...)`) and separate texture/sampler declarations.
+- Port/adapt the shader resource interface and reflection/binding metadata for GLES 3.2, then validate each of the eight pipeline stages.
+- Keep pipeline creation fail-closed until the complete pass set and required permutations are present.
