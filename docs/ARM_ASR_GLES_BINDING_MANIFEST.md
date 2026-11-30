@@ -260,11 +260,11 @@ current.
 
 The GLES shader translator must flatten descriptor set 0 while preserving the
 reflected constant-buffer binding number as the ES uniform-block
-`layout(binding = N)`. The helper does not translate shader declarations and
-is not yet wired as the default backend callback; the application-provided
-`BindResources` callback must call it and call `restore()` after the draw or
-dispatch. SRV combined-sampler assignment and image/UAV binding remain
-unimplemented, so pipeline creation stays fail-closed.
+`layout(binding = N)`. The helper does not translate shader declarations and is not yet wired
+as the default backend callback. SRV combined-sampler assignment and image/UAV
+binding are now covered by the additional helpers below, but they still depend
+on a real per-permutation shader-reflection resolver. Pipeline creation stays
+fail-closed until that resolver and the GLES shader catalog are implemented.
 
 
 ## GLES SRV/UAV and unified resource binder
