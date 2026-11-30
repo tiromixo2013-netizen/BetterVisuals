@@ -39,8 +39,21 @@ bool ArmAsrGlesFragmentExecutor::execute(
         job.pipeline->srvTextureCount > FFXM_MAX_NUM_SRVS ||
         job.pipeline->uavTextureCount > FFXM_MAX_NUM_UAVS ||
         job.pipeline->constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
-        job.pipeline->srvBufferCount != 0 || job.pipeline->uavBufferCount != 0)
+        job.pipeline->srvBufferCount != 0 || job.pipeline->uavBufferCount != 0 ||
+        job.pipeline->descriptorSetCount != 2)
         return false;
+
+    // Pinned FSR2 shader declarations use set 1 for texture SRV/UAV and set 0
+    // for CBs. Array bindings are not supported by this FSR2 GLES path.
+    for (GLuint i = 0; i < job.pipeline->srvTextureCount; ++i)
+        if (job.pipeline->srvTextureBindings[i].bindSet != 1 ||
+            job.pipeline->srvTextureBindings[i].bindCount != 1) return false;
+    for (GLuint i = 0; i < job.pipeline->uavTextureCount; ++i)
+        if (job.pipeline->uavTextureBindings[i].bindSet != 1 ||
+            job.pipeline->uavTextureBindings[i].bindCount != 1) return false;
+    for (GLuint i = 0; i < job.pipeline->constCount; ++i)
+        if (job.pipeline->constantBufferBindings[i].bindSet != 0 ||
+            job.pipeline->constantBufferBindings[i].bindCount != 1) return false;
 
     // FFXM packs job resources by binding-array ordinal. Validate those
     // handles before invoking the GL binder; slotIndex is not an array index.
