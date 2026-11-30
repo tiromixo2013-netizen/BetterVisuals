@@ -59,4 +59,4 @@ References:
 7. Measure end-to-end latency, memory traffic, power and thermals before enabling the setting by default.
 
 ## Status
-Kernel source prototype and host-side reference test source exist. The host test has not been run in this workflow. UDO wrapper, registration package, SDK build, DSP numerical test, GLES buffer import, and device measurements remain unimplemented.
+Kernel source prototype, host-side reference test, and `tools/sgsr_ai/build_v66_pw4.sh` build harness now exist. The host reference arithmetic was independently exercised in this workflow with boundary and deterministic-random cases; the shell script syntax was checked. The Qualcomm V66 compiler was not available here, so no HVX object was built. UDO wrapper, registration package, DSP numerical test, GLES buffer import, and device measurements remain unimplemented. The script targets the QAIRT-documented V66 DSP toolchain (Hexagon SDK 4.1.0 + Hexagon Tools 8.4.06); it intentionally stops rather than silently compiling for ARM when those tools are absent.
