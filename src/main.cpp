@@ -168,7 +168,6 @@ namespace {
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
     // Keep CPU motion capture dormant until a temporal upscaler actually consumes it.
     // This avoids per-sprite map/projection work in the current non-temporal renderers.
-    std::atomic<bool> g_motionVectorCaptureEnabled = false;
     bool g_motionHistoryFrameActive = false;
     std::atomic<bool> g_temporarilyDisabled = false;
     std::atomic<bool> g_disablePopupShown = false;
