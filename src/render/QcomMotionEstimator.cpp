@@ -206,6 +206,16 @@ bool QcomMotionEstimator::estimate(GLuint previousFrame, GLuint currentFrame) {
 
     gl::clearErrors();
     estimate(m_lumaTextures[0], m_lumaTextures[1], m_motionTexture);
+
+    // Luma is only an input to this hardware estimation call. Once queued,
+    // discard its temporary FBO color attachments so tile GPUs can avoid
+    // storing them back to external memory.
+    constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
+    for (auto const framebuffer : m_lumaFramebuffers) {
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
+    }
+
     auto const error = glGetError();
     if (error != GL_NO_ERROR) {
         if (!m_failureLogged) {
