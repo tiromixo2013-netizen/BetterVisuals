@@ -82,3 +82,20 @@ python tools/sgsr_ai/inspect_fsrcnn_small_x2.py --download --inspect
 ```
 
 It records the exact downloaded SHA-256 and inspects op counts and DepthToSpace configuration. TensorFlow is required only for graph inspection. The helper does not export ONNX/TFLite, quantize, build a UDO, or claim DSP execution.
+
+
+## Reproducible ONNX export and INT8 calibration tools
+
+- `tools/sgsr_ai/export_fsrcnn_small_x2_onnx.py` converts the frozen GraphDef to FP32 ONNX using the upstream NHWC luminance endpoints and can require TensorFlow-vs-ONNX numerical parity on a fixed non-square input.
+- `tools/sgsr_ai/quantize_fsrcnn_small_x2_int8.py` creates a static QDQ INT8 candidate from representative RGB game-frame images. It extracts BT.601 YCbCr luma, calibrates activations with MinMax, uses per-channel signed INT8 weights and unsigned INT8 activations, then compares the quantized ONNX output against FP32.
+- The INT8 script rejects fewer than eight usable calibration frames and fails its quality gate when either mean or maximum absolute error exceeds the configured thresholds. Those default thresholds are initial engineering gates, not a claim of perceptual equivalence; inspect visual output and tune them using representative game captures.
+- Example after FP32 ONNX parity succeeds:
+
+```sh
+python tools/sgsr_ai/quantize_fsrcnn_small_x2_int8.py \
+  --model build/sgsr-ai/FSRCNN-small-x2.onnx \
+  --images /path/to/game-frame-calibration-set \
+  --output build/sgsr-ai/FSRCNN-small-x2-int8.onnx
+```
+
+The QDQ model is only a portable quantized ONNX artifact. It is not a QNN context binary, Hexagon UDO, or proof that the model runs on V66. Promotion to a device backend still requires the Qualcomm SDK/runtime compiler, successful V66 execution without CPU fallback, and end-to-end output validation through GLES.
