@@ -127,8 +127,10 @@ bool MotionVectorSidecar::render(
     history.appendGpuVertices(m_vertices);
     auto const& vertices = m_vertices;
 
+    auto const positionAttribute = static_cast<GLuint>(m_positionLocation);
     auto const motionAttribute = static_cast<GLuint>(m_motionLocation);
     auto const confidenceAttribute = static_cast<GLuint>(m_confidenceLocation);
+    auto const previousPositionAttribute = captureAttribute(positionAttribute);
     auto const previousMotionAttribute = captureAttribute(motionAttribute);
     auto const previousConfidenceAttribute = captureAttribute(confidenceAttribute);
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
@@ -169,6 +171,7 @@ bool MotionVectorSidecar::render(
 
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
     m_stream.endFrame();
+    restoreAttribute(positionAttribute, previousPositionAttribute);
     restoreAttribute(motionAttribute, previousMotionAttribute);
     restoreAttribute(confidenceAttribute, previousConfidenceAttribute);
     m_valid = glGetError() == GL_NO_ERROR;
