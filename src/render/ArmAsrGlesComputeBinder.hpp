@@ -2,6 +2,7 @@
 
 #include "ArmAsrGlesResourceRegistry.hpp"
 #include <host/ffxm_types.h>
+#include <array>
 
 namespace bv::render {
 
@@ -27,10 +28,20 @@ public:
 
     void setApi(ArmAsrGlesBindingApi api) { m_api = api; }
     bool bind(const arm::FfxmComputeJobDescription& job, GLuint program);
+    void restore();
 
 private:
     const ArmAsrGlesResourceRegistry& m_resources;
     ArmAsrGlesBindingApi m_api;
+    struct ImageState { GLint name=0, level=0, layered=0, layer=0, access=GL_READ_ONLY, format=GL_RGBA8; };
+    std::array<GLint, FFXM_MAX_NUM_SRVS> m_oldTextures = {};
+    std::array<GLint, FFXM_MAX_NUM_SRVS> m_oldSsbo = {};
+    std::array<GLint, FFXM_MAX_NUM_UAVS> m_oldImagesName = {};
+    std::array<ImageState, FFXM_MAX_NUM_UAVS> m_oldImages = {};
+    std::array<GLint, FFXM_MAX_NUM_CONST_BUFFERS> m_oldUbo = {};
+    GLint m_oldActiveTexture = GL_TEXTURE0;
+    GLint m_oldUniformBuffer = 0;
+    bool m_bound = false;
     GLuint m_constantBuffers[FFXM_MAX_NUM_CONST_BUFFERS] = {};
 };
 
