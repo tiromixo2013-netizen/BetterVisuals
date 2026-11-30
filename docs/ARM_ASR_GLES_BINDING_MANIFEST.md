@@ -159,8 +159,9 @@ output location and must never be used to index the packed job array.
 The same ordinal rule is visible in upstream `scheduleCompute()`: SRV,
 UAV, and constant-buffer job arrays are populated using their respective
 pipeline-binding loop indices. The GLES binders must therefore read job
-resources by ordinal and use `slotIndex` only when assigning the GLES
-texture/image/UBO location. The GLES fragment executor now validates packed
+resources by ordinal. `slotIndex` is passed to a per-permutation resolver;
+it is not treated as a GLES texture or image unit. The resolver returns the
+flattened GLES unit chosen by the shader translator. The GLES fragment executor now validates packed
 SRV/UAV handles, texture kinds, mip ranges, and unsupported buffer-binding
 counts before calling the resource binder.
 
@@ -286,11 +287,12 @@ validation against the compiled per-pass shader variants.
 Three helper headers now cover the GLES resource-binding operations:
 
 - `ArmAsrGlesTextureBinder.hpp` binds packed SRV texture handles to texture
-  units selected by reflected `slotIndex`, assigns the translated combined
-  sampler uniform, and binds a sampler object supplied by the shader-reflection
+  units selected by a per-permutation resolver from the reflected name and
+  `slotIndex`, assigns the translated combined sampler uniform, and binds a sampler object supplied by the shader-reflection
   resolver. It saves/restores texture, sampler, active-unit, and uniform state.
 - `ArmAsrGlesImageBinder.hpp` binds packed UAV texture handles and their exact
-  `uavTextureMips[i]` through `glBindImageTexture`. It requires the translated
+  `uavTextureMips[i]` through `glBindImageTexture`, using a separate resolver
+  to map reflected `slotIndex` values to GLES image units. It requires the translated
   shader reflection to provide the image format and access qualifier, and
   rejects a format that differs from the registered texture's internal format.
   It saves/restores the indexed image-unit state.
@@ -299,12 +301,14 @@ Three helper headers now cover the GLES resource-binding operations:
   `RestoreResources` callback.
 
 The callbacks use a caller-owned `CallbackContext`; its reflection resolvers
-must map each FFXM wide resource name and binding slot to the actual combined
-sampler uniform, sampler object, image format, and image access for the exact
+must map each FFXM wide resource name and binding slot to the GLES texture
+unit, combined sampler uniform, sampler object, GLES image unit, image format,
+and image access for the exact
 compiled permutation. This is necessary because the upstream GLSL declares
 separate `texture2D` and `sampler` objects, and one texture may be sampled with
 more than one sampler state. The generic helper deliberately does not guess
-that mapping.
+that mapping. Reusing Vulkan `slotIndex` values directly as GLES units is
+explicitly unsupported.
 
 These helpers are now usable by the backend callback interface, but the
 application must still construct the reflection resolver/context and supply it
