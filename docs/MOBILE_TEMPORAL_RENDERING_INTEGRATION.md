@@ -220,5 +220,14 @@ The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a dep
 ### Qualcomm SGSR2 parameter parity
 
 - The 2-pass fragment path follows Qualcomm's GLES sample for the scale parameters: `scaleRatio.x = outputWidth / renderWidth`; `scaleRatio.y = min(20, pow((outputWidth/renderWidth) * (outputHeight/renderHeight), 3))`.
-- The vertical ratio is kept separate in the scale-factor calculation so non-square render/output dimensions are handled correctly.
+- The combined X/Y scale product is cubed and clamped to 20 for `scaleRatio.y`, matching Qualcomm's reference implementation for non-square render/output dimensions.
 - The SGSR2 renderer uses a provisional horizontal-FOV tangent value of 1.0 for the 2D game path until a trustworthy camera/projection value is available. Depth clipping therefore remains approximate with the painter-order depth proxy.
+
+
+### Arm ASR GLES backend investigation (2026-11-30)
+
+- The official Generic Library confirms that GLES 3.2 is supported only through tight integration: set `FFXM_FSR2_OPENGL_ES_3_2` and provide the `FSR2_SHADER_PERMUTATION_PLATFORM_GLES_3_2` shader permutation.
+- The shipped standalone backend is Vulkan; no ready-made OpenGL ES backend was found in the official repository or the inspected public integrations.
+- The custom backend must implement all 15 `FfxmInterface` callbacks: backend context/capabilities, resource create/register/get/unregister/describe/destroy, compute/graphics pipeline create/destroy, and GPU job schedule/execute.
+- The stock shader blobs are generated for the standalone backend. Tight GLES integration must build the GLES 3.2 shader variants and bind the reflected SRV/UAV/constant-buffer resources correctly; merely linking the Generic Library or feeding the current adapter textures is insufficient.
+- The ASR path should therefore remain disabled until the GLES shader variant build, full callback backend, resource binding, dispatch sequencing and on-device validation are complete. Do not substitute SGSR2 shaders or a hand-written temporal approximation and label it Arm ASR.
