@@ -64,7 +64,9 @@ void MotionVectorHistory::record(cocos2d::CCSprite* sprite) {
 
 
 void MotionVectorHistory::recordScreen(cocos2d::CCSprite* sprite, float const* mvp) {
-    if (!sprite || !mvp || m_frame == 0) return;
+    // Batch nodes expose descendants that may be present in the atlas list but
+    // explicitly hidden. Do not create temporal history for non-rendered sprites.
+    if (!sprite || !sprite->isVisible() || !mvp || m_frame == 0) return;
     auto const quad = sprite->getQuad();
     std::array<cocos2d::ccVertex3F, 4> const vertices{{
         quad.bl.vertices, quad.br.vertices, quad.tl.vertices, quad.tr.vertices
