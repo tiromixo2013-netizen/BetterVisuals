@@ -21,7 +21,6 @@ using BindBuffer = void (GL_APIENTRYP)(GLenum, GLuint);
 using BufferData = void (GL_APIENTRYP)(GLenum, std::intptr_t, void const*, GLenum);
 using BufferSubData = void (GL_APIENTRYP)(GLenum, std::intptr_t, std::intptr_t, void const*);
 using MapBufferRange = void* (GL_APIENTRYP)(GLenum, std::intptr_t, std::intptr_t, GLbitfield);
-using UnmapBuffer = GLboolean (GL_APIENTRYP)(GLenum);
 using BufferStorage = void (GL_APIENTRYP)(GLenum, std::intptr_t, void const*, GLbitfield);
 using FenceSync = void* (GL_APIENTRYP)(GLenum, GLbitfield);
 using ClientWaitSync = GLenum (GL_APIENTRYP)(void*, GLbitfield, std::uint64_t);
@@ -65,7 +64,6 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
 
     auto const genBuffers = proc<GenBuffers>("glGenBuffers");
     auto const deleteBuffers = proc<DeleteBuffers>("glDeleteBuffers");
-    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     auto const bufferData = proc<BufferData>("glBufferData");
     auto const bufferSubData = proc<BufferSubData>("glBufferSubData");
     auto const mapBufferRange = proc<MapBufferRange>("glMapBufferRange");
@@ -83,7 +81,6 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
         return false;
     }
 
-    GlStateGuard state;
     genBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
     if (std::any_of(m_buffers.begin(), m_buffers.end(), [](GLuint id) { return id == 0; })) {
         if (std::any_of(m_buffers.begin(), m_buffers.end(), [](GLuint id) { return id != 0; })) {
@@ -125,7 +122,6 @@ bool CpuLowOverheadInstanceBuffer::beginFrame() {
     if (!m_ready || eglGetCurrentContext() == EGL_NO_CONTEXT) return false;
     auto const clientWaitSync = proc<ClientWaitSync>("glClientWaitSync");
     auto const deleteSync = proc<DeleteSync>("glDeleteSync");
-    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     auto const bufferData = proc<BufferData>("glBufferData");
     if (!clientWaitSync || !deleteSync || !bindBuffer || !bufferData) return false;
 
@@ -140,7 +136,6 @@ bool CpuLowOverheadInstanceBuffer::beginFrame() {
     }
 
     if (!m_persistent) {
-        GlStateGuard state;
         bindBuffer(ArrayBuffer, m_buffers[m_current]);
         bufferData(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, StreamDraw);
     }
@@ -159,10 +154,8 @@ bool CpuLowOverheadInstanceBuffer::upload(void const* data, std::size_t bytes) {
         std::memcpy(m_mapped[m_current], data, bytes);
         return true;
     }
-    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     auto const bufferSubData = proc<BufferSubData>("glBufferSubData");
     if (!bindBuffer || !bufferSubData) return false;
-    GlStateGuard state;
     bindBuffer(ArrayBuffer, m_buffers[m_current]);
     bufferSubData(ArrayBuffer, 0, static_cast<std::intptr_t>(bytes), data);
     return true;
@@ -191,18 +184,11 @@ void CpuLowOverheadInstanceBuffer::reset() {
     if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
         auto const deleteSync = proc<DeleteSync>("glDeleteSync");
         auto const deleteBuffers = proc<DeleteBuffers>("glDeleteBuffers");
-        auto const unmapBuffer = proc<UnmapBuffer>("glUnmapBuffer");
-        auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
-        GlStateGuard state;
         for (auto& fence : m_fences) {
             if (fence && deleteSync) deleteSync(fence);
             fence = nullptr;
         }
         for (std::size_t i = 0; i < BufferCount; ++i) {
-            if (m_mapped[i] && unmapBuffer && bindBuffer && m_buffers[i]) {
-                bindBuffer(ArrayBuffer, m_buffers[i]);
-                unmapBuffer(ArrayBuffer);
-            }
             m_mapped[i] = nullptr;
         }
         if (deleteBuffers &&
