@@ -27,12 +27,14 @@ bool ArmAsrGlesJobExecutor::execute(
     glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
     glUseProgram(program);
     if (glGetError() != GL_NO_ERROR || !m_api.bindResources(compute, program, userData)) {
+        m_api.restoreResources(userData);
         glUseProgram(static_cast<GLuint>(previousProgram));
         return false;
     }
 
     // Zero-sized dispatches are invalid work descriptions, not successful jobs.
     if (!compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2]) {
+        m_api.restoreResources(userData);
         glUseProgram(static_cast<GLuint>(previousProgram));
         return false;
     }
@@ -46,6 +48,7 @@ bool ArmAsrGlesJobExecutor::execute(
         GL_SHADER_STORAGE_BARRIER_BIT
     );
     auto const dispatchError = glGetError();
+    m_api.restoreResources(userData);
     glUseProgram(static_cast<GLuint>(previousProgram));
     return dispatchError == GL_NO_ERROR && glGetError() == GL_NO_ERROR;
 }
