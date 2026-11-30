@@ -65,7 +65,10 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
         maxInstances > std::numeric_limits<std::size_t>::max() / 32u) return false;
 
     auto const caps = probeCpuLowOverheadCapabilities();
-    if (!caps.instancingReady()) return false;
+    // This is a generic CPU-to-GPU upload stream used by the motion sidecar;
+    // it does not require instanced drawing. Keep buffer streaming available
+    // on GLES 3 devices even when an instancing entry point is unavailable.
+    if (!caps.gles3 || !caps.syncObjects) return false;
 
     m_capacityBytes = maxInstances * 32u;
     if (m_capacityBytes > static_cast<std::size_t>(std::numeric_limits<std::intptr_t>::max())) {
@@ -170,6 +173,8 @@ bool CpuLowOverheadInstanceBuffer::upload(void const* data, std::size_t bytes) {
         eglGetCurrentContext() == EGL_NO_CONTEXT) return false;
     if (m_persistent) {
         if (!m_mapped[m_current]) return false;
+        // Coherent persistent mapping exposes CPU writes to subsequent GPU
+        // commands without an explicit flush or glBufferSubData staging call.
         std::memcpy(m_mapped[m_current], data, bytes);
         return true;
     }
