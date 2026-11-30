@@ -178,6 +178,15 @@ bool MotionVectorSidecar::render(
     return m_valid;
 }
 
+void MotionVectorSidecar::discardTransientOutput() {
+    if (!m_valid || !m_framebuffer) return;
+    GlStateGuard state;
+    glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+    constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
+    glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
+    m_valid = false;
+}
+
 void MotionVectorSidecar::reset() { destroy(); }
 
 void MotionVectorSidecar::abandonContext() {
