@@ -1,6 +1,6 @@
 #include "CpuLowOverheadCapabilities.hpp"
 
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #endif
@@ -11,7 +11,7 @@
 namespace bv::render {
 namespace {
 
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
 using GetStringi = GLubyte const* (GL_APIENTRYP)(GLenum, GLuint);
 using DrawElementsInstanced = void (GL_APIENTRYP)(GLenum, GLsizei, GLenum, void const*, GLsizei);
 using VertexAttribDivisor = void (GL_APIENTRYP)(GLuint, GLuint);
@@ -41,7 +41,7 @@ bool hasExtension(GetStringi getStringi, char const* wanted) {
 
 CpuLowOverheadCapabilities probeCpuLowOverheadCapabilities() {
     CpuLowOverheadCapabilities result{};
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
     if (eglGetCurrentContext() == EGL_NO_CONTEXT) return result;
 
     GLint major = 0;
@@ -67,7 +67,7 @@ CpuLowOverheadCapabilities probeCpuLowOverheadCapabilities() {
 
     result.extBufferStorage = hasExtension(getStringi, "GL_EXT_buffer_storage");
     result.persistentMapping = result.extBufferStorage &&
-        resolve<BufferStorageExt>("glBufferStorageEXT") != nullptr;
+        resolve<BufferStorageExt>("glBufferStorage" "EXT") != nullptr;
     result.checked = true;
 #endif
     return result;
