@@ -206,7 +206,7 @@ void main() {
         0.5 * u_invResolution, vec2(1.0) - 0.5 * u_invResolution);
 
     vec4 motion = texture2D(u_motion, coarseBlockUv);
-    vec2 searchStep = 4.0 * u_invResolution;
+    vec2 searchStep = 8.0 * u_invResolution;
     vec2 offset = (motion.rg * 2.0 - 1.0) * searchStep;
     vec2 motionLeft = (texture2D(u_motion, coarseBlockUv - vec2(u_motionTexel.x, 0.0)).rg * 2.0 - 1.0) * searchStep;
     vec2 motionRight = (texture2D(u_motion, coarseBlockUv + vec2(u_motionTexel.x, 0.0)).rg * 2.0 - 1.0) * searchStep;
@@ -744,8 +744,6 @@ namespace bv::render {
         m_motionHasReuseUniform = -1;
         m_motionGameUniform = -1;
         m_motionHasGameUniform = -1;
-        m_motionGameUniform = -1;
-        m_motionHasGameUniform = -1;
         m_previousUniform = -1;
         m_currentUniform = -1;
         m_motionUniform = -1;
@@ -790,6 +788,8 @@ namespace bv::render {
         m_motionInvResolutionUniform = -1;
         m_motionGridSizeUniform = -1;
         m_motionHasReuseUniform = -1;
+        m_motionGameUniform = -1;
+        m_motionHasGameUniform = -1;
         m_previousUniform = -1;
         m_currentUniform = -1;
         m_motionUniform = -1;
