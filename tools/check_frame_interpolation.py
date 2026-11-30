@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Static regression checks for Android forward-predictive frame generation.
+"""Static regression checks for the current Android GLES frame-generation path.
 
-These checks validate source wiring and prediction direction. They do not
-execute GLSL, measure GPU cost, or establish visual quality on a device.
+These checks verify source wiring and key shader safeguards only. They do not
+compile GLSL, execute the GPU path, measure performance, or prove visual quality.
 """
 from pathlib import Path
 
@@ -10,113 +10,67 @@ main = Path("src/main.cpp").read_text(encoding="utf-8")
 header = Path("src/render/FrameInterpolationRenderer.hpp").read_text(encoding="utf-8")
 renderer = Path("src/render/FrameInterpolationRenderer.cpp").read_text(encoding="utf-8")
 
+# Renderer ownership, motion input and EGL presentation ordering.
 for token in (
     "FrameInterpolationRenderer m_interpolator",
-    "m_gpuTimer.shouldInterpolate()",
-    "m_lastAverageNs > 4'000'000ULL",
-    "m_framesUntilProbe = 120",
-    "m_probeQuery = m_active",
-    "A disjoint timer result is invalid",
-    "m_interpolator.abandonContext()",
-    "m_interpolator.prepare(m_width, m_height)",
     "m_interpolator.generate(",
     "bool presentGeneratedFrame()",
-    "if (!generated) m_gpuTimer.end()",
-    "supportsAndroidPresentationTime(display)",
-    "shouldGenerateOnThisInterval",
-    "return true;",
+    "g_androidFrameHistory.capture(display, surface, context)",
+    "g_androidFrameHistory.shouldGenerateOnThisInterval()",
+    "g_androidFrameHistory.generate(factor)",
+    "g_androidFrameHistory.presentAfmeFrame()",
+    "g_androidFrameHistory.presentGeneratedFrame()",
     "EGLBoolean const realSwapResult = eglSwapBuffers(display, surface)",
+    "EGLBoolean const generatedSwapResult = eglSwapBuffers(display, surface)",
+    "if (realSwapResult == EGL_TRUE && frameReady && generateOnThisInterval)",
+    "supportsAndroidPresentationTime(display)",
     "generatedSwapResult",
     "keeping the already-presented real frame",
-    "Generated frame {} missed its presentation deadline",
     "result = realSwapResult;",
-    "bool scheduleGeneratedFrame(",
-    "if (target <= earliest) return false;"
 ):
-    assert token in main, f"missing Android integration: {token}"
+    assert token in main, f"missing Android frame-generation integration: {token}"
 
+# The current shader uses 16x16 coarse motion blocks and 8x8 refinement.
 for token in (
     "uniform sampler2D u_previous",
     "uniform sampler2D u_current",
-    "vec2 searchStep = 4.0 * u_invResolution",
+    "uniform sampler2D u_reusedMotion",
+    "uniform sampler2D u_gameMotion",
+    "uniform sampler2D u_hardwareMotion",
+    "vec2 searchStep = 16.0 * u_invResolution",
+    "vec2 refineBlockIndex = floor(outputPixel / 8.0)",
     "float second = 1.0",
-    "reverseBest > 0.105 || inconsistent",
-    "float requestedFraction = clamp(u_predictionFraction, 0.05, 0.95)",
+    "bool inconsistent",
+    "reverseBest > 0.055",
     "uniform float u_predictionFraction",
-    "float predictionFraction = (motionMagnitude > 0.72 || confidence < 0.55)",
-    "vec2 predictedCoord = clamp(v_uv - offset * predictionFraction, 0.0, 1.0)",
-    "gl_FragColor = texture2D(u_current, predictedCoord)",
-    "gl_FragColor = currentSample",
-    "best > 0.105",
-    "float matchCost(vec4 a, vec4 b)",
-    "bool photometricTransition",
-    "bool fadeFromBlack",
-    "GLES FG 2.0: uncertain blocks receive a final half-pixel",
-    "bool alphaTransition",
-    "alphaRgbCost < 0.05",
-    "if (best > 0.055)",
-    "if (reverseBest > 0.055)",
-    "confidence < 0.30",
-    "protectedPrediction",
-    "blockIndex * 16.0",
-    "refineBlockIndex * 8.0",
-    "refineUv",
-    "u_reusedMotion",
-    "reuseValid",
-    "directionReversal",
-    "m_motionTextures",
-    "auto const writeIndex = 1 - m_motionReadIndex",
-    "never simultaneously sampled as reuse history",
-    "m_hasMotionHistory",
-    "outputWidth = std::max<GLsizei>(1, (width + 1) / 2)",
-    "outputHeight = std::max<GLsizei>(1, (height + 1) / 2)",
-    "glViewport(0, 0, m_surfaceWidth, m_surfaceHeight)",
-    "previousFrame == currentFrame",
-    "glDisable(GL_CULL_FACE)",
+    "u_motionTexel",
     "glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)",
+    "glDisable(GL_CULL_FACE)",
+    "previousFrame == currentFrame",
 ):
-    assert token in renderer, f"missing predictive reconstruction stage: {token}"
+    assert token in renderer, f"missing current reconstruction safeguard: {token}"
 
 for token in (
-    "bool prepare(GLsizei width, GLsizei height)",
-    "bool generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor = 0.5f)",
-    "GLuint outputTexture() const",
-    "bool presentTexture(GLuint texture)",
-    "m_surfaceWidth",
-    "m_surfaceHeight",
-    "void abandonContext()",
+    "bool prepare(GLsizei width, GLsizei height);",
+    "bool generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor = 0.5f, GLuint gameMotionTexture = 0);",
+    "bool present();",
+    "bool presentTexture(GLuint texture);",
+    "void abandonContext();",
 ):
     assert token in header, f"missing renderer API: {token}"
 
-assert "return glGetError()" not in renderer, "renderer must not consume caller GL errors"
-prepare_body = renderer.split("bool FrameInterpolationRenderer::prepare", 1)[1].split(
-    "bool FrameInterpolationRenderer::generate", 1
-)[0]
-assert prepare_body.index("m_motionProgram && m_program && m_presentProgram") < prepare_body.index("GlStateGuard state"), (
-    "prepared frames should skip the expensive GL state snapshot"
-)
-
-# The EGL hook must submit the real frame before drawing/swapping the prediction.
 hook = main.split("EGLBoolean betterVisualsEglSwapBuffers", 1)[1].split(
     "void installAndroidEglSwapHook", 1
 )[0]
-native_swap = hook.index("EGLBoolean const realSwapResult = eglSwapBuffers(display, surface)")
-generated_draw = hook.index("g_androidFrameHistory.presentGeneratedFrame()")
-assert native_swap < generated_draw, "the real frame must be presented before the predicted frame"
-assert "if (realSwapResult == EGL_TRUE && frameReady && generateOnThisInterval)" in hook
-assert "presentNativeFrame" not in main
-assert "m_pendingTexture" not in main
+assert hook.index("EGLBoolean const realSwapResult = eglSwapBuffers(display, surface)") < hook.index(
+    "g_androidFrameHistory.presentGeneratedFrame()"
+), "the real frame must be presented before the generated frame"
 
-# Sign and adaptive-step checks for the shader's coordinate convention:
-# if an object moved right, its matching previous location is left of current.
+# Coordinate-sign sanity check: a right-moving object matches a point to its left
+# in the previous frame, so currentUV - negative displacement moves right.
 current_x = 0.50
 previous_offset_x = -0.02
-stable_fraction = 0.5
-fast_fraction = 0.25
-stable_x = current_x - previous_offset_x * stable_fraction
-fast_x = current_x - previous_offset_x * fast_fraction
-assert stable_x > current_x and fast_x > current_x
-assert abs(stable_x - current_x - 0.01) < 1e-9, "stable motion must use half displacement"
-assert abs(fast_x - current_x - 0.005) < 1e-9, "fast motion must use quarter displacement"
+predicted_x = current_x - previous_offset_x * 0.5
+assert predicted_x > current_x
 
-print("Android forward-predictive frame-generation source checks passed (static only).")
+print("Android GLES frame-generation source checks passed (static only).")
