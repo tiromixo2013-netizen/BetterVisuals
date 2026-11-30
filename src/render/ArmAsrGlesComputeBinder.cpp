@@ -35,13 +35,54 @@ ArmAsrGlesComputeBinder::ArmAsrGlesComputeBinder(
 ) : m_resources(resources), m_api(api) {}
 
 ArmAsrGlesComputeBinder::~ArmAsrGlesComputeBinder() {
+    restore();
     glDeleteBuffers(FFXM_MAX_NUM_CONST_BUFFERS, m_constantBuffers);
+}
+
+void ArmAsrGlesComputeBinder::restore() {
+    if (!m_bound) return;
+    for (GLuint slot = 0; slot < FFXM_MAX_NUM_SRVS; ++slot) {
+        glActiveTexture(GL_TEXTURE0 + slot);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(m_oldTextures[slot]));
+        m_api.bindBufferBase(GL_SHADER_STORAGE_BUFFER, slot, static_cast<GLuint>(m_oldSsbo[slot]));
+    }
+    for (GLuint slot = 0; slot < FFXM_MAX_NUM_UAVS; ++slot) {
+        auto const& image = m_oldImages[slot];
+        m_api.bindImageTexture(slot, static_cast<GLuint>(image.name), image.level,
+            image.layered ? GL_TRUE : GL_FALSE, image.layer, static_cast<GLenum>(image.access),
+            static_cast<GLenum>(image.format));
+    }
+    for (GLuint slot = 0; slot < FFXM_MAX_NUM_CONST_BUFFERS; ++slot)
+        m_api.bindBufferBase(GL_UNIFORM_BUFFER, slot, static_cast<GLuint>(m_oldUbo[slot]));
+    glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(m_oldUniformBuffer));
+    glActiveTexture(static_cast<GLenum>(m_oldActiveTexture));
+    m_bound = false;
 }
 
 bool ArmAsrGlesComputeBinder::bind(
     const arm::FfxmComputeJobDescription& job, GLuint program
 ) {
     if (!program || !m_api.ready()) return false;
+    restore();
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &m_oldActiveTexture);
+    glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &m_oldUniformBuffer);
+    for (GLuint slot = 0; slot < FFXM_MAX_NUM_SRVS; ++slot) {
+        glActiveTexture(GL_TEXTURE0 + slot);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_oldTextures[slot]);
+        m_api.getIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, slot, &m_oldSsbo[slot]);
+    }
+    for (GLuint slot = 0; slot < FFXM_MAX_NUM_UAVS; ++slot) {
+        auto& image = m_oldImages[slot];
+        m_api.getIntegeri(GL_IMAGE_BINDING_NAME, slot, &image.name);
+        m_api.getIntegeri(GL_IMAGE_BINDING_LEVEL, slot, &image.level);
+        m_api.getIntegeri(GL_IMAGE_BINDING_LAYERED, slot, &image.layered);
+        m_api.getIntegeri(GL_IMAGE_BINDING_LAYER, slot, &image.layer);
+        m_api.getIntegeri(GL_IMAGE_BINDING_ACCESS, slot, &image.access);
+        m_api.getIntegeri(GL_IMAGE_BINDING_FORMAT, slot, &image.format);
+    }
+    for (GLuint slot = 0; slot < FFXM_MAX_NUM_CONST_BUFFERS; ++slot)
+        m_api.getIntegeri(GL_UNIFORM_BUFFER_BINDING, slot, &m_oldUbo[slot]);
+    m_bound = true;
     auto const& pipeline = job.pipeline;
     if (pipeline.srvTextureCount > FFXM_MAX_NUM_SRVS ||
         pipeline.uavTextureCount > FFXM_MAX_NUM_UAVS ||
@@ -49,11 +90,7 @@ bool ArmAsrGlesComputeBinder::bind(
         pipeline.uavBufferCount > FFXM_MAX_NUM_UAVS ||
         pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS) return false;
 
-    GLint previousActive = GL_TEXTURE0;
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &previousActive);
-    struct TextureRestore { GLint unit; GLint object; };
-    TextureRestore textures[FFXM_MAX_NUM_SRVS] = {};
-    GLuint textureCount = 0;
+    GLint previousActive = m_oldActiveTexture;
 
     for (GLuint i = 0; i < pipeline.srvTextureCount; ++i) {
         auto const& binding = pipeline.srvTextureBindings[i];
@@ -74,9 +111,6 @@ bool ArmAsrGlesComputeBinder::bind(
         auto const location = glGetUniformLocation(program, name.c_str());
         if (location < 0) goto fail;
         glActiveTexture(GL_TEXTURE0 + slot);
-        GLint oldTexture = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldTexture);
-        textures[textureCount++] = {static_cast<GLint>(slot), oldTexture};
         glBindTexture(GL_TEXTURE_2D, resource->object);
         glUniform1i(location, static_cast<GLint>(slot));
     }
@@ -127,11 +161,7 @@ bool ArmAsrGlesComputeBinder::bind(
     return glGetError() == GL_NO_ERROR;
 
 fail:
-    for (GLuint i = 0; i < textureCount; ++i) {
-        glActiveTexture(GL_TEXTURE0 + textures[i].unit);
-        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(textures[i].object));
-    }
-    glActiveTexture(static_cast<GLenum>(previousActive));
+    restore();
     return false;
 }
 
