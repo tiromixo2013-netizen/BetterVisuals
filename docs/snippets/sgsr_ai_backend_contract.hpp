@@ -18,8 +18,7 @@ enum class BackendId : uint8_t {
     MediaTekNeuroPilotNpu,
     ArmEthosNpu,
     SamsungExynosEnn,
-    VulkanCompute,
-    GlesFragment,
+    GlesFragmentInference,
     CpuReference
 };
 
