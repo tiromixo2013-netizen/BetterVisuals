@@ -137,6 +137,7 @@ jobs:
         with:
           target: Android64
           sdk: given
+          ccache-variant: ""
           build-config: Release
       - uses: actions/upload-artifact@v4
         with:
