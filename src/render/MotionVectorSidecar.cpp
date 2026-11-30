@@ -212,7 +212,7 @@ void MotionVectorSidecar::discardTransientOutput() {
     GlStateGuard state;
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
-    glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
+    bv::render::gl::discardFramebufferAttachment(GL_FRAMEBUFFER, colorAttachment);
     m_valid = false;
 }
 
