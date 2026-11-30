@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FullscreenQuad.hpp"
+#include "QcomMotionEstimator.hpp"
 
 #include <Geode/cocos/platform/CCGL.h>
 #include <array>
@@ -42,6 +43,8 @@ namespace bv::render {
         GLint m_motionHasReuseUniform = -1;
         GLint m_motionGameUniform = -1;
         GLint m_motionHasGameUniform = -1;
+        GLint m_motionHardwareUniform = -1;
+        GLint m_motionHasHardwareUniform = -1;
         GLint m_previousUniform = -1;
         GLint m_currentUniform = -1;
         GLint m_motionUniform = -1;
@@ -59,6 +62,7 @@ namespace bv::render {
         std::size_t m_motionReadIndex = 0;
         bool m_hasMotionHistory = false;
         FullscreenQuad m_quad;
+        QcomMotionEstimator m_qcomMotionEstimator;
     };
 
 } // namespace bv::render
