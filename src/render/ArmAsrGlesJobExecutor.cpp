@@ -47,8 +47,9 @@ bool ArmAsrGlesJobExecutor::execute(
 bool ArmAsrGlesJobExecutor::schedulerCallback(
     const arm::FfxmGpuJobDescription& job, void* userData
 ) {
-    auto* executor = static_cast<ArmAsrGlesJobExecutor*>(userData);
-    return executor && executor->execute(job, nullptr);
+    auto* context = static_cast<SchedulerContext*>(userData);
+    return context && context->executor &&
+        context->executor->execute(job, context->backendUserData);
 }
 
 } // namespace bv::render
