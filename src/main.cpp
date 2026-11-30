@@ -1932,12 +1932,16 @@ namespace {
         }
 
         EGLBoolean result = EGL_FALSE;
-        bool const afmeRequested =
-            isGamePresentationContext &&
-            g_afmeEnabled.load(std::memory_order_relaxed) &&
-            hasQcomFrameExtrapolation();
         bool const glesRequested =
             isGamePresentationContext && g_glesFg3Enabled.load(std::memory_order_relaxed);
+        // The two paths must never insert frames in the same swap interval.
+        // Prefer GLES FG 3.0 when both toggles are enabled because it owns
+        // the selectable x2/x3/x4 multiplier; AFME is the independent x2 fallback.
+        bool const afmeRequested =
+            isGamePresentationContext &&
+            !glesRequested &&
+            g_afmeEnabled.load(std::memory_order_relaxed) &&
+            hasQcomFrameExtrapolation();
         bool const frameGenerationRequested =
             isGamePresentationContext &&
             (afmeRequested || glesRequested);
