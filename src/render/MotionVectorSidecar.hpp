@@ -18,6 +18,7 @@ public:
     bool render(MotionVectorHistory const& history, GLsizei width, GLsizei height);
     GLuint texture() const { return m_texture; }
     bool valid() const { return m_valid; }
+    void discardTransientOutput();
     void reset();
     void abandonContext();
 
