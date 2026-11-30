@@ -2,6 +2,7 @@
 #include "GlStateGuard.hpp"
 
 #include <limits>
+#include <algorithm>
 
 #ifndef GL_UNIFORM_BUFFER_BINDING
 #define GL_UNIFORM_BUFFER_BINDING 0x8A28
@@ -32,7 +33,7 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
     const ArmAsrGlesResourceDesc& desc
 ) {
     if (desc.kind == ArmAsrResourceKind::Texture2D) {
-        if (desc.width <= 0 || desc.height <= 0) return 0;
+        if (desc.width <= 0 || desc.height <= 0 || desc.mipLevels <= 0 || desc.mipLevels > 16) return 0;
     } else if (desc.bufferSize <= 0) {
         return 0;
     }
@@ -49,8 +50,13 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(desc.internalFormat),
-            desc.width, desc.height, 0, desc.format, desc.type, nullptr);
+        for (GLint level = 0; level < desc.mipLevels; ++level) {
+            auto const levelWidth = std::max<GLsizei>(1, desc.width >> level);
+            auto const levelHeight = std::max<GLsizei>(1, desc.height >> level);
+            glTexImage2D(GL_TEXTURE_2D, level, static_cast<GLint>(desc.internalFormat),
+                levelWidth, levelHeight, 0, desc.format, desc.type, nullptr);
+            if (glGetError() != GL_NO_ERROR) break;
+        }
     } else {
         GLenum bindingQuery = 0;
         if (desc.bufferTarget == GL_ARRAY_BUFFER) bindingQuery = GL_ARRAY_BUFFER_BINDING;
