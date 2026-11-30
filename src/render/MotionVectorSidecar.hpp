@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MotionVectorHistory.hpp"
+#include "CpuLowOverheadInstanceBuffer.hpp"
 
 #include <Geode/cocos/platform/CCGL.h>
 #include <vector>
@@ -25,7 +26,8 @@ private:
     void destroy();
 
     GLuint m_program = 0;
-    GLuint m_vbo = 0;
+    CpuLowOverheadInstanceBuffer m_stream;
+    std::vector<MotionVectorHistory::GpuVertex> m_vertices;
     GLuint m_texture = 0;
     GLuint m_framebuffer = 0;
     GLint m_positionLocation = -1;
