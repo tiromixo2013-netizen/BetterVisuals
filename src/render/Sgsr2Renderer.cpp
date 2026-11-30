@@ -72,7 +72,7 @@ constexpr GLenum kGlUniformBuffer = 0x8A11;
 constexpr GLenum kGlUniformBufferBinding = 0x8A28;
 constexpr GLuint kGlInvalidIndex = 0xFFFFFFFFu;
 
-Sgsr2GlesApi g_gles32;
+bv::render::Sgsr2GlesApi g_gles32;
 
 struct UniformBufferBindingGuard {
     GLint generic = 0;
