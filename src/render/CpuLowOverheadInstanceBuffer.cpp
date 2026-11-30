@@ -201,6 +201,16 @@ void CpuLowOverheadInstanceBuffer::endFrame() {
 #endif
 }
 
+void CpuLowOverheadInstanceBuffer::abandonContext() {
+    m_buffers = {};
+    m_fences = {};
+    m_mapped = {};
+    m_capacityBytes = 0;
+    m_current = 0;
+    m_persistent = false;
+    m_ready = false;
+}
+
 void CpuLowOverheadInstanceBuffer::reset() {
 #ifdef __ANDROID__
     if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
