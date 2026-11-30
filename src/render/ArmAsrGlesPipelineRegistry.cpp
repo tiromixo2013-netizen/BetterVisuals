@@ -1,0 +1,150 @@
+#include "ArmAsrGlesPipelineRegistry.hpp"
+
+#include <limits>
+#include <string>
+
+namespace {
+
+GLuint compileStage(GLenum type, std::string_view source) {
+    if (source.empty()) return 0;
+    GLuint shader = glCreateShader(type);
+    if (!shader) return 0;
+    auto const* data = source.data();
+    auto const length = static_cast<GLint>(source.size());
+    glShaderSource(shader, 1, &data, &length);
+    glCompileShader(shader);
+    GLint compiled = GL_FALSE;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+    if (compiled != GL_TRUE) {
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+} // namespace
+
+namespace bv::render {
+
+ArmAsrGlesPipelineRegistry::~ArmAsrGlesPipelineRegistry() {
+    clear();
+}
+
+ArmAsrPipelineHandle ArmAsrGlesPipelineRegistry::nextHandle() {
+    for (std::uint64_t attempts = 0;
+         attempts < std::numeric_limits<ArmAsrPipelineHandle>::max(); ++attempts) {
+        auto handle = m_nextHandle++;
+        if (m_nextHandle == 0) m_nextHandle = 1;
+        if (handle && !m_programs.contains(handle)) return handle;
+    }
+    return 0;
+}
+
+ArmAsrPipelineHandle ArmAsrGlesPipelineRegistry::create(
+    const ArmAsrGlesPipelineDesc& desc
+) {
+    while (glGetError() != GL_NO_ERROR) {}
+    GLuint vertex = 0;
+    GLuint fragment = 0;
+    GLuint compute = 0;
+
+    if (desc.stage == ArmAsrShaderStage::Graphics) {
+        vertex = compileStage(GL_VERTEX_SHADER, desc.vertexSource);
+        fragment = compileStage(GL_FRAGMENT_SHADER, desc.fragmentSource);
+        if (!vertex || !fragment) {
+            if (vertex) glDeleteShader(vertex);
+            if (fragment) glDeleteShader(fragment);
+            return 0;
+        }
+    } else {
+        compute = compileStage(GL_COMPUTE_SHADER, desc.computeSource);
+        if (!compute) return 0;
+    }
+
+    GLuint programObject = glCreateProgram();
+    if (!programObject) {
+        if (vertex) glDeleteShader(vertex);
+        if (fragment) glDeleteShader(fragment);
+        if (compute) glDeleteShader(compute);
+        return 0;
+    }
+    if (vertex) glAttachShader(programObject, vertex);
+    if (fragment) glAttachShader(programObject, fragment);
+    if (compute) glAttachShader(programObject, compute);
+    glLinkProgram(programObject);
+
+    GLint linked = GL_FALSE;
+    glGetProgramiv(programObject, GL_LINK_STATUS, &linked);
+    if (vertex) glDeleteShader(vertex);
+    if (fragment) glDeleteShader(fragment);
+    if (compute) glDeleteShader(compute);
+    if (linked != GL_TRUE || glGetError() != GL_NO_ERROR) {
+        glDeleteProgram(programObject);
+        return 0;
+    }
+
+    for (auto const& sampler : desc.samplers) {
+        if (sampler.name.empty() || sampler.textureUnit < 0) {
+            glDeleteProgram(programObject);
+            return 0;
+        }
+        auto const location = glGetUniformLocation(programObject, sampler.name.data());
+        if (location < 0) {
+            glDeleteProgram(programObject);
+            return 0;
+        }
+        glUseProgram(programObject);
+        glUniform1i(location, sampler.textureUnit);
+    }
+
+    for (auto const& block : desc.uniformBlocks) {
+        if (block.name.empty()) {
+            glDeleteProgram(programObject);
+            return 0;
+        }
+        auto const index = glGetUniformBlockIndex(programObject, block.name.data());
+        if (index == GL_INVALID_INDEX) {
+            glDeleteProgram(programObject);
+            return 0;
+        }
+        glUniformBlockBinding(programObject, index, block.bindingPoint);
+    }
+
+    auto handle = nextHandle();
+    if (!handle) {
+        glDeleteProgram(programObject);
+        return 0;
+    }
+    m_programs.emplace(handle, programObject);
+    return handle;
+}
+
+GLuint ArmAsrGlesPipelineRegistry::program(ArmAsrPipelineHandle handle) const {
+    auto const it = m_programs.find(handle);
+    return it == m_programs.end() ? 0 : it->second;
+}
+
+bool ArmAsrGlesPipelineRegistry::bind(ArmAsrPipelineHandle handle) const {
+    auto const object = program(handle);
+    if (!object) return false;
+    glUseProgram(object);
+    return glGetError() == GL_NO_ERROR;
+}
+
+bool ArmAsrGlesPipelineRegistry::destroy(ArmAsrPipelineHandle handle) {
+    auto const it = m_programs.find(handle);
+    if (it == m_programs.end()) return false;
+    glDeleteProgram(it->second);
+    m_programs.erase(it);
+    return true;
+}
+
+void ArmAsrGlesPipelineRegistry::clear() {
+    for (auto const& [handle, object] : m_programs) {
+        (void)handle;
+        if (object) glDeleteProgram(object);
+    }
+    m_programs.clear();
+}
+
+} // namespace bv::render
