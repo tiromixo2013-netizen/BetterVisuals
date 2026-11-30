@@ -78,7 +78,9 @@ void main() {
     // QCOM returns reference-to-target vectors in input-frame pixels.
     // Convert to current-to-previous UV and validate against the actual pair.
     vec2 hardwarePixels = texture2D(u_hardwareMotion, blockUv).rg;
-    vec2 hardwareOffset = -hardwarePixels * 0.5 * u_invResolution;
+    // QCOM returns the full previous-to-current displacement in input pixels.
+    // Use the complete inverse displacement when sampling the previous frame.
+    vec2 hardwareOffset = -hardwarePixels * u_invResolution;
     bool hardwareInRange = abs(hardwareOffset.x) <= searchStep.x &&
         abs(hardwareOffset.y) <= searchStep.y;
     float hardwareCost = matchCost(current, texture2D(
