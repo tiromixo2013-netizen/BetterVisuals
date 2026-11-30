@@ -58,12 +58,16 @@ bool ArmAsrGlesFragmentExecutor::execute(
     std::array<GLenum, FFXM_MAX_NUM_RTS> drawBuffers{};
     std::array<bool, FFXM_MAX_NUM_RTS> occupiedSlots{};
     GLint maxDrawBuffers = 0;
+    GLint maxColorAttachments = 0;
     glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
-    bool valid = maxDrawBuffers > 0;
+    glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxColorAttachments);
+    bool valid = maxDrawBuffers > 0 && maxColorAttachments > 0;
     GLuint drawBufferCount = 0;
 
     // Detach stale attachments from a previous pass before validating this one.
-    for (GLuint slot = 0; slot < FFXM_MAX_NUM_RTS; ++slot) {
+    const auto attachmentLimit = static_cast<GLuint>(
+        std::min<GLint>(FFXM_MAX_NUM_RTS, maxColorAttachments));
+    for (GLuint slot = 0; slot < attachmentLimit; ++slot) {
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + slot,
             GL_TEXTURE_2D, 0, 0);
     }
@@ -72,7 +76,7 @@ bool ArmAsrGlesFragmentExecutor::execute(
         const GLuint outputSlot = job.pipeline->rtBindings[i].slotIndex;
         if (outputSlot >= FFXM_MAX_NUM_RTS ||
             outputSlot >= static_cast<GLuint>(maxDrawBuffers) ||
-            occupiedSlots[outputSlot]) {
+            outputSlot >= attachmentLimit || occupiedSlots[outputSlot]) {
             valid = false;
             break;
         }
