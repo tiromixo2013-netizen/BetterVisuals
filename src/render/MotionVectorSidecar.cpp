@@ -125,11 +125,14 @@ bool MotionVectorSidecar::render(
     history.appendGpuVertices(vertices);
     if (vertices.empty()) return false;
 
+    auto const motionAttribute = static_cast<GLuint>(m_motionLocation);
     auto const confidenceAttribute = static_cast<GLuint>(m_confidenceLocation);
-    auto const previousAttribute = captureAttribute(confidenceAttribute);
+    auto const previousMotionAttribute = captureAttribute(motionAttribute);
+    auto const previousConfidenceAttribute = captureAttribute(confidenceAttribute);
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     if (!resize(width, height)) {
-        restoreAttribute(confidenceAttribute, previousAttribute);
+        restoreAttribute(motionAttribute, previousMotionAttribute);
+        restoreAttribute(confidenceAttribute, previousConfidenceAttribute);
         return false;
     }
 
