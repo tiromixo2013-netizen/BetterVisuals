@@ -40,9 +40,9 @@ private:
 int main() {
     BackendRegistry registry;
     registry.add(std::unique_ptr<IBackend>(
-        new FakeBackend(BackendId::GlesFragment, 10, true)));
+        new FakeBackend(BackendId::GlesFragmentInference, 10, true)));
     registry.add(std::unique_ptr<IBackend>(
-        new FakeBackend(BackendId::VulkanCompute, 30, true)));
+        new FakeBackend(BackendId::QualcommQnnAdreno, 30, true)));
     registry.add(std::unique_ptr<IBackend>(
         new FakeBackend(BackendId::QualcommQnnHexagon, 100, false)));
 
@@ -55,8 +55,8 @@ int main() {
     BackendProbe selected{};
     IBackend* backend = registry.select(req, &selected);
     assert(backend != nullptr);
-    assert(backend->id() == BackendId::VulkanCompute);
-    assert(selected.id == BackendId::VulkanCompute);
+    assert(backend->id() == BackendId::QualcommQnnAdreno);
+    assert(selected.id == BackendId::QualcommQnnAdreno);
 
     BackendRegistry empty;
     assert(empty.select(req) == nullptr);
