@@ -110,6 +110,8 @@ namespace bv::render {
             // Reserved optional locations for temporal sidecar shaders.
             glBindAttribLocation(program, 2, "a_motion");
             glBindAttribLocation(program, 3, "a_confidence");
+            glBindAttribLocation(program, 4, "a_depth");
+            glBindAttribLocation(program, 5, "a_alpha");
             glLinkProgram(program);
         }
         glDeleteShader(vertexShader);
