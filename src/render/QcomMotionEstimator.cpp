@@ -158,6 +158,8 @@ bool QcomMotionEstimator::prepare(GLsizei width, GLsizei height) {
 
     m_available = true;
     m_failureLogged = false;
+    log::info("[QCOM Motion Estimation] Hardware block matcher enabled ({}x{} pixels per vector)",
+        m_blockWidth, m_blockHeight);
     return true;
 #else
     (void)width;
@@ -196,7 +198,10 @@ bool QcomMotionEstimator::estimate(GLuint previousFrame, GLuint currentFrame) {
         glBindTexture(GL_TEXTURE_2D, sources[i]);
         m_quad.bind();
         FullscreenQuad::draw();
-        if (glGetError() != GL_NO_ERROR) return false;
+        if (glGetError() != GL_NO_ERROR) {
+            m_available = false;
+            return false;
+        }
     }
 
     gl::clearErrors();
@@ -208,6 +213,7 @@ bool QcomMotionEstimator::estimate(GLuint previousFrame, GLuint currentFrame) {
             log::warn("[QCOM Motion Estimation] Hardware call failed with GL error 0x{:04x}; using shader fallback",
                 static_cast<unsigned>(error));
         }
+        m_available = false;
         return false;
     }
     return true;
@@ -221,7 +227,7 @@ bool QcomMotionEstimator::estimate(GLuint previousFrame, GLuint currentFrame) {
 void QcomMotionEstimator::reset() { destroyResources(); }
 
 void QcomMotionEstimator::abandonContext() {
-    m_program = m_framebuffer = m_motionTexture = 0;
+    m_program = m_motionTexture = 0;
     m_lumaTextures = {};
     m_lumaFramebuffers = {};
     m_sourceUniform = m_sourceSizeUniform = -1;
