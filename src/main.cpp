@@ -2072,29 +2072,44 @@ class $modify(BetterVisualsPlayLayerCameraHook, PlayLayer) {
 // This is CPU-side bookkeeping only; it does not touch atlas data or GL state.
 class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
     void draw() {
-        CCSprite::draw();
-        if (!g_motionHistoryFrameActive) return;
+        if (!g_motionHistoryFrameActive) {
+            CCSprite::draw();
+            return;
+        }
+
+        // Capture the active scene matrices before the engine draw call. Some
+        // Cocos draw paths push/pop their own matrix stack before returning.
         kmMat4 modelView{};
         kmMat4 projection{};
         kmMat4 modelViewProjection{};
         kmGLGetMatrix(KM_GL_MODELVIEW, &modelView);
         kmGLGetMatrix(KM_GL_PROJECTION, &projection);
         kmMat4Multiply(&modelViewProjection, &projection, &modelView);
+
+        CCSprite::draw();
         g_motionVectorHistory.recordScreen(this, modelViewProjection.mat);
     }
 };
 
 class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
     void draw() {
-        // Base draw refreshes atlas quads while the batch ModelView is active.
-        CCSpriteBatchNode::draw();
-        if (!g_motionHistoryFrameActive) return;
+        if (!g_motionHistoryFrameActive) {
+            CCSpriteBatchNode::draw();
+            return;
+        }
+
+        // Preserve the parent scene MVP before the batch draw changes/restores
+        // matrix state. Atlas vertices are already expressed in batch space.
         kmMat4 modelView{};
         kmMat4 projection{};
         kmMat4 modelViewProjection{};
         kmGLGetMatrix(KM_GL_MODELVIEW, &modelView);
         kmGLGetMatrix(KM_GL_PROJECTION, &projection);
         kmMat4Multiply(&modelViewProjection, &projection, &modelView);
+
+        // Let Cocos refresh dirty atlas quads first, then sample their current
+        // vertex positions using the saved parent MVP.
+        CCSpriteBatchNode::draw();
         auto* descendants = getDescendants();
         if (!descendants) return;
         for (unsigned int i = 0; i < descendants->count(); ++i) {
