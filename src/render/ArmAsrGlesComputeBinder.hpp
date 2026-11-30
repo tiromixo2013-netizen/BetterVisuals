@@ -34,7 +34,7 @@ public:
 private:
     const ArmAsrGlesResourceRegistry& m_resources;
     ArmAsrGlesBindingApi m_api;
-    struct ImageState { GLint name=0, level=0, layered=0, layer=0, access=GL_READ_ONLY, format=GL_RGBA8; };
+    struct ImageState { GLint name=0, level=0, layered=0, layer=0, access=GL_READ_ONLY, format=0x8058; };
     std::array<GLint, FFXM_MAX_NUM_SRVS> m_oldTextures = {};
     std::array<GLint, FFXM_MAX_NUM_SRVS> m_oldSsbo = {};
     std::array<GLint, FFXM_MAX_NUM_UAVS> m_oldImagesName = {};
