@@ -89,6 +89,7 @@ void main() {
     bool hardwareValid = u_hasHardwareMotion > 0.5 && hardwareInRange &&
         hardwareCost < 0.12;
 
+    float c = 0.0;
     if (gameValid) {
         best = gameCost;
         bestOffset = gameOffset;
@@ -106,7 +107,8 @@ void main() {
     } else {
         best = matchCost(current, texture2D(u_previous, blockUv));
         second = 1.0;
-        float c = matchCost(current, texture2D(u_previous,
+        c = matchCost(current,
+            texture2D(u_previous,
             clamp(blockUv + vec2(-baseStep.x, 0.0), 0.0, 1.0)));
         if (c < best) { second = best; best = c; bestOffset = vec2(-baseStep.x, 0.0); }
         else { second = min(second, c); }
@@ -168,7 +170,8 @@ void main() {
     vec4 previous = texture2D(u_previous, previousUv);
     float reverseBest = matchCost(previous, texture2D(u_current, previousUv));
     vec2 reverseOffset = vec2(0.0);
-    float c = matchCost(previous, texture2D(u_current,
+    c = matchCost(previous,
+        texture2D(u_current,
         clamp(previousUv - vec2(baseStep.x, 0.0), 0.0, 1.0)));
     if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, 0.0); }
     c = matchCost(previous, texture2D(u_current,
