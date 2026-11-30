@@ -15,9 +15,9 @@
 enum { SGSR_HVX_BYTES = 128, SGSR_PIXELS_PER_VECTOR = 32, SGSR_INPUTS_PER_DOT = 4 };
 
 /*
- * Packed input layout: [pixel][input_group][4], uint8 NHWC-like blocked layout.
- * Each group contains four consecutive input channels. This packing is required
- * so one 128-byte vector contains 32 pixels for the same group of four channels.
+ * Packed input layout: [input_group][tile_pixel][4]. Each channel group stores all
+ * 32 pixels contiguously. This packing is required so one 128-byte vector contains
+ * 32 pixels for the same group of four input channels.
  *
  * packed_weights[g] contains four signed int8 weights, little-endian:
  *   byte0 | byte1<<8 | byte2<<16 | byte3<<24.
@@ -41,7 +41,7 @@ void sgsr_ai_pw4_v66(
     for (uint32_t p = 0; p < pixel_count; p += SGSR_PIXELS_PER_VECTOR) {
         HVX_Vector vacc = vbias;
         for (uint32_t g = 0; g < input_groups; ++g) {
-            const uint32_t input_offset = (p * input_groups + g) * SGSR_INPUTS_PER_DOT;
+            const uint32_t input_offset = (g * pixel_count + p) * SGSR_INPUTS_PER_DOT;
             const HVX_Vector vin = *(const HVX_Vector*)(input + input_offset);
             const int32_t w = packed_weights[g];
             const HVX_Vector vdot = Q6_Vw_vrmpy_VubRb(vin, w);
