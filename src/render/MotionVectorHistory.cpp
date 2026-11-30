@@ -6,6 +6,7 @@
 
 void MotionVectorHistory::beginFrame() {
     ++m_frame;
+    m_drawSequence = 0;
 }
 
 MotionVectorHistory::Transform MotionVectorHistory::capture(cocos2d::CCSprite* sprite) {
@@ -60,6 +61,7 @@ void MotionVectorHistory::record(cocos2d::CCSprite* sprite) {
     entry.current = current;
     entry.valid = consecutive && current.visible && entry.previous.visible;
     entry.lastSeenFrame = m_frame;
+    entry.drawOrder = ++m_drawSequence;
 }
 
 
@@ -109,6 +111,7 @@ void MotionVectorHistory::recordScreen(cocos2d::CCSprite* sprite, float const* m
     entry.current = current;
     entry.valid = consecutive && current.visible && entry.previous.visible && entry.previous.projected;
     entry.lastSeenFrame = m_frame;
+    entry.drawOrder = ++m_drawSequence;
 }
 
 void MotionVectorHistory::endFrame() {
@@ -160,14 +163,16 @@ void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
     // Positions and vectors are NDC; invalid/newly-visible sprites are omitted.
     // Quad corner order is BL, BR, TL, TR.
     constexpr std::array<std::size_t, 6> indices{{0, 1, 2, 1, 3, 2}};
+    std::vector<Entry const*> ordered;
+    ordered.reserve(m_entries.size());
     for (auto const& [node, entry] : m_entries) {
         (void)node;
-        if (!entry.valid || !entry.current.visible || !entry.current.projected ||
-            !entry.previous.projected) {
-            continue;
-        }
-
-        auto const current = corners(entry.current);
+        if (entry.valid && entry.current.visible && entry.current.projected && entry.previous.projected) ordered.push_back(&entry);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](Entry const* a, Entry const* b) { return a->drawOrder < b->drawOrder; });
+    for (auto const* entryPointer : ordered) {
+        auto const& entry = *entryPointer;
+        auto const current = corners(entry);
         auto const previous = corners(entry.previous);
         for (auto index : indices) {
             auto const& position = current[index];
