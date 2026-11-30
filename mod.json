@@ -1,386 +1,386 @@
 {
-    "geode": "5.9.0",
-    "gd": {
-        "win": "2.2081",
-        "android": "2.2081",
-        "mac": "2.2081",
-        "ios": "2.2081"
+  "geode": "5.9.0",
+  "gd": {
+    "win": "2.2081",
+    "android": "2.2081",
+    "mac": "2.2081",
+    "ios": "2.2081"
+  },
+  "id": "tiromixo2013.bettervisuals-gsr",
+  "name": "Better Visuals and FPS",
+  "version": "2.4.5",
+  "developer": "tiromixo2013",
+  "description": "Neat upscaling and post-processing mod.",
+  "tags": [
+    "universal",
+    "enhancement",
+    "performance",
+    "customization"
+  ],
+  "links": {
+    "community": "https://discord.gg/E8f6D6XqbW",
+    "source": "https://github.com/tiromixo2013-netizen/BetterVisuals"
+  },
+  "dependencies": {
+    "geode.node-ids": ">=1.23.3"
+  },
+  "resources": {
+    "sprites": [
+      "resources/*.png"
+    ]
+  },
+  "settings": {
+    "master-title": {
+      "type": "title",
+      "name": "Master Settings"
     },
-    "id": "tiromixo2013.bettervisuals-gsr",
-    "name": "Better Visuals and FPS",
-    "version": "2.4.5",
-    "developer": "tiromixo2013",
-    "description": "Neat upscaling and post-processing mod.",
-    "tags": [
-        "universal",
-        "enhancement",
-        "performance",
-        "customization"
-    ],
-    "links": {
-        "community": "https://discord.gg/E8f6D6XqbW",
-        "source": "https://github.com/tiromixo2013-netizen/BetterVisuals"
+    "enabled": {
+      "type": "bool",
+      "name": "Enable Mod",
+      "description": "Master toggle for all effects.",
+      "default": true
     },
-    "dependencies": {
-        "geode.node-ids": ">=1.23.3"
+    "enable-fun": {
+      "type": "bool",
+      "name": "Enable Fun Shaders",
+      "description": "Master toggle for fun/gimmick effects.",
+      "default": true,
+      "enable-if": "enabled"
     },
-    "resources": {
-        "sprites": [
-            "resources/*.png"
-        ]
+    "full-scene-effects": {
+      "type": "bool",
+      "name": "Full-Scene Effects",
+      "description": "Apply all enabled effects to everything, not just levels and the editor.",
+      "default": false,
+      "enable-if": "enabled"
     },
-    "settings": {
-        "master-title": {
-            "type": "title",
-            "name": "Master Settings"
-        },
-        "enabled": {
-            "type": "bool",
-            "name": "Enable Mod",
-            "description": "Master toggle for all effects.",
-            "default": true
-        },
-        "enable-fun": {
-            "type": "bool",
-            "name": "Enable Fun Shaders",
-            "description": "Master toggle for fun/gimmick effects.",
-            "default": true,
-            "enable-if": "enabled"
-        },
-        "full-scene-effects": {
-            "type": "bool",
-            "name": "Full-Scene Effects",
-            "description": "Apply all enabled effects to everything, not just levels and the editor.",
-            "default": false,
-            "enable-if": "enabled"
-        },
-        "menu-title": {
-            "type": "title",
-            "name": "Pause Menu Buttons"
-        },
-        "pause-menu-button": {
-            "type": "bool",
-            "name": "Show in Level Pause Menu",
-            "description": "Show the mod settings button in the level pause menu.",
-            "default": true
-        },
-        "editor-pause-button": {
-            "type": "bool",
-            "name": "Show in Editor Pause Menu",
-            "description": "Show the mod settings button in the editor pause menu.",
-            "default": true
-        },
-        "rendering-title": {
-            "type": "title",
-            "name": "Rendering"
-        },
-        "cpu-low-overhead-diagnostics": {
-            "type": "bool",
-            "name": "CPU Atlas Diagnostics (Android)",
-            "description": "Opt-in CPU timing and quad counts for Cocos sprite-batch draws. Logs 128-sample averages; does not replace the original renderer or enable instancing.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "render-gpu-diagnostics": {
-            "type": "bool",
-            "name": "Render GPU Diagnostics (Android)",
-            "description": "Opt-in asynchronous GPU timing for scene capture and final upscaling. Requires GL_EXT_disjoint_timer_query; logs 60-frame averages. Adds query overhead while enabled.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "fps-smooth-motion": {
-            "type": "bool",
-            "name": "FPS Smooth Motion (Android)",
-            "description": "Independently requests EGL swap interval 1 for display-synchronized real-frame presentation. Does not generate frames, does not enable GLES/AFME frame generation, and does not change game simulation FPS. Low Latency and timestamped frame generation can override the requested swap interval.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "camera-smooth-motion": {
-            "type": "bool",
-            "name": "Camera Smooth Motion (Android)",
-            "description": "Smooths the gameplay camera's position during the camera update without changing the stored trigger target. Independent of FPS Smooth Motion and frame generation.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "afme-1-enabled": {
-            "type": "bool",
-            "name": "AFME 1.0 (Qualcomm)",
-            "description": "Uses GL_QCOM_frame_extrapolation only when the active GLES driver exposes the extension and entry point. Inserts one vendor-generated frame (x2). Unsupported devices safely skip AFME.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "gles-fg-2-enabled": {
-            "type": "bool",
-            "name": "GLES FG 2.0",
-            "description": "Enables GLES FG 2.0 motion-reconstruction frame generation with adaptive block motion estimation and confidence-checked reconstruction. Requires EGL presentation timestamps; late generated frames are dropped.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "gles-multi-fg": {
-            "type": "string",
-            "name": "GLES FG 2.0 Multiplier",
-            "description": "Total frame multiplier for GLES FG 2.0. x2 adds one generated frame, x3 adds two, x4 adds three. Higher modes increase GPU load.",
-            "default": "x2",
-            "one-of": [
-                "x2",
-                "x3",
-                "x4"
-            ],
-            "platforms": [
-                "android"
-            ],
-            "enable-if": "gles-fg-2-enabled"
-        },
-        "smart-frame-pacing-enabled": {
-            "type": "bool",
-            "name": "Smart Frame Pacing (Android)",
-            "description": "Uses EGL presentation timestamps and a rolling estimate of real-frame cadence to schedule frames smoothly without CPU sleeps or glFinish. Low Latency takes precedence. Requires EGL_ANDROID_presentation_time; falls back safely when unavailable.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "low-latency-enabled": {
-            "type": "bool",
-            "name": "Low Latency (Android)",
-            "description": "Requests EGL swap interval 0 to avoid the app-side vsync wait where supported. May cause uneven pacing or tearing; it does not change GPU queue depth. Takes precedence over Frame Pacing if both are enabled.",
-            "default": false,
-            "platforms": [
-                "android"
-            ]
-        },
-        "render-scale": {
-            "type": "float",
-            "name": "Render Scale",
-            "description": "Custom uses this slider as the input-resolution scale. Named shared quality presets override the slider and apply the same exact resolution ratio to every upscaling method.",
-            "default": 1,
-            "min": 0.25,
-            "max": 1.2,
-            "control": {
-                "arrows": true,
-                "arrow-step": 0.05,
-                "slider": true,
-                "slider-step": 0.01
-            }
-        },
-        "upscale-method": {
-            "type": "string",
-            "name": "Upscale Method",
-            "description": "Selects the reconstruction method used to present the internally rendered scene. SGSR 2 is an experimental temporal GLES 3.2 path using motion vectors, an alpha-aware 2D painter-order depth proxy and temporal history; it falls back to spatial scaling if any input is unavailable. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
-            "default": "Bilinear",
-            "one-of": [
-                "SGSR 1",
-                "SGSR 2",
-                "MWSR",
-                "FSR Lite (6-Tap)",
-                "NVIDIA NIS",
-                "FSR 1",
-                "Nearest",
-                "Bilinear",
-                "UltraScale UER"
-            ]
-        },
-        "upscale-sharpness": {
-            "type": "float",
-            "name": "Upscale Sharpness",
-            "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Each method applies it in its own reconstruction path.",
-            "default": 1,
-            "min": 0,
-            "max": 1,
-            "control": {
-                "arrows": true,
-                "arrow-step": 0.1,
-                "slider": true,
-                "slider-step": 0.05
-            }
-        },
-        "upscale-quality-preset": {
-            "type": "string",
-            "name": "Upscaling Quality Preset",
-            "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Custom uses the Render Scale slider.",
-            "default": "Custom",
-            "one-of": [
-                "Custom",
-                "Native",
-                "Ultra Quality",
-                "Quality",
-                "Balanced",
-                "Performance",
-                "Ultra Performance"
-            ]
-        },
-        "aa-title": {
-            "type": "title",
-            "name": "Anti-aliasing"
-        },
-        "aa-method": {
-            "type": "string",
-            "name": "AA Method",
-            "description": "Fullscreen (whole game window) anti-aliasing method.",
-            "default": "SMAA High",
-            "one-of": [
-                "Off",
-                "FXAA",
-                "SMAA High",
-                "SMAA Ultra",
-                "SSAA 1.5x",
-                "SSAA 2x",
-                "SSAA 3x"
-            ]
-        },
-        "sharpening-title": {
-            "type": "title",
-            "name": "Sharpening"
-        },
-        "cas-enabled": {
-            "type": "bool",
-            "name": "AMD FidelityFX CAS",
-            "description": "Apply contrast-adaptive sharpening.",
-            "default": false
-        },
-        "cas-sharpness": {
-            "type": "float",
-            "name": "CAS Sharpness",
-            "description": "Sharpening strength. 0 has less ringing, 1 is strongest.",
-            "default": 0,
-            "min": 0,
-            "max": 1,
-            "control": {
-                "arrows": true,
-                "arrow-step": 0.1,
-                "slider": true,
-                "slider-step": 0.05
-            }
-        },
-        "fun-title": {
-            "type": "title",
-            "name": "Fun"
-        },
-        "bloom-enabled": {
-            "type": "bool",
-            "name": "Bloom",
-            "description": "Apply a mild bloom glow.",
-            "default": false
-        },
-        "bloom-threshold": {
-            "type": "float",
-            "name": "Bloom Threshold",
-            "description": "Brightness cutoff. Higher means only brighter pixels glow.",
-            "default": 0.7,
-            "min": 0,
-            "max": 1,
-            "enable-if": "bloom-enabled",
-            "control": {
-                "arrows": true,
-                "arrow-step": 0.05,
-                "slider": true,
-                "slider-step": 0.01
-            }
-        },
-        "bloom-intensity": {
-            "type": "float",
-            "name": "Bloom Intensity",
-            "description": "Strength of the glow over the original image.",
-            "default": 0.3,
-            "min": 0,
-            "max": 1.5,
-            "enable-if": "bloom-enabled",
-            "control": {
-                "arrows": true,
-                "arrow-step": 0.05,
-                "slider": true,
-                "slider-step": 0.01
-            }
-        },
-        "bloom-radius": {
-            "type": "float",
-            "name": "Bloom Radius",
-            "description": "Spread of the glow in pixels at 1080p (scales with resolution).",
-            "default": 8,
-            "min": 0,
-            "max": 16,
-            "enable-if": "bloom-enabled",
-            "control": {
-                "arrows": true,
-                "arrow-step": 1,
-                "slider": true,
-                "slider-step": 0.5
-            }
-        },
-        "grayscale-enabled": {
-            "type": "bool",
-            "name": "Grayscale",
-            "description": "Apply a grayscale filter.",
-            "default": false
-        },
-        "pixelate-enabled": {
-            "type": "bool",
-            "name": "Pixelate",
-            "description": "Apply a pixelated effect.",
-            "default": false
-        },
-        "invert-enabled": {
-            "type": "bool",
-            "name": "Invert",
-            "description": "Invert the colors.",
-            "default": false
-        },
-        "flip-enabled": {
-            "type": "bool",
-            "name": "Flip",
-            "description": "Flip the image upside down.",
-            "default": false
-        },
-        "dithering-enabled": {
-            "type": "bool",
-            "name": "Dithering Filter",
-            "description": "Apply an 8-bit color palette dithering.",
-            "default": false
-        },
-        "vhs-enabled": {
-            "type": "bool",
-            "name": "VHS Filter",
-            "description": "Apply an animated VHS-style filter.",
-            "default": false
-        },
-        "crt-enabled": {
-            "type": "bool",
-            "name": "CRT Filter",
-            "description": "Apply a CRT-style filter.",
-            "default": false
-        },
-        "sgsr-operation-mode": {
-            "type": "string",
-            "name": "SGSR 1 Operation Mode",
-            "description": "RGBA uses green-channel luma, RGBY uses a temporary luma-in-alpha conversion while preserving original transparency, and LERP uses linear sampling without edge sharpening.",
-            "default": "RGBA",
-            "one-of": [
-                "RGBA",
-                "RGBY",
-                "LERP"
-            ]
-        },
-        "mwsr-title": {
-            "type": "title",
-            "name": "MWSR Upscaler"
-        },
-        "mwsr-chroma444": {
-            "type": "bool",
-            "name": "MWSR 4:4:4 Edge Detection",
-            "description": "Uses the steepest RGB channel instead of luma to detect coloured edges. Off matches the upstream MWSR default; enable to compare RGB edge detection in Geometry Dash.",
-            "default": false
-        }
+    "menu-title": {
+      "type": "title",
+      "name": "Pause Menu Buttons"
+    },
+    "pause-menu-button": {
+      "type": "bool",
+      "name": "Show in Level Pause Menu",
+      "description": "Show the mod settings button in the level pause menu.",
+      "default": true
+    },
+    "editor-pause-button": {
+      "type": "bool",
+      "name": "Show in Editor Pause Menu",
+      "description": "Show the mod settings button in the editor pause menu.",
+      "default": true
+    },
+    "rendering-title": {
+      "type": "title",
+      "name": "Rendering"
+    },
+    "cpu-low-overhead-diagnostics": {
+      "type": "bool",
+      "name": "CPU Atlas Diagnostics (Android)",
+      "description": "Opt-in CPU timing and quad counts for Cocos sprite-batch draws. Logs 128-sample averages; does not replace the original renderer or enable instancing.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "render-gpu-diagnostics": {
+      "type": "bool",
+      "name": "Render GPU Diagnostics (Android)",
+      "description": "Opt-in asynchronous GPU timing for scene capture and final upscaling. Requires GL_EXT_disjoint_timer_query; logs 60-frame averages. Adds query overhead while enabled.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "fps-smooth-motion": {
+      "type": "bool",
+      "name": "FPS Smooth Motion (Android)",
+      "description": "Independently requests EGL swap interval 1 for display-synchronized real-frame presentation. Does not generate frames, does not enable GLES/AFME frame generation, and does not change game simulation FPS. Low Latency and timestamped frame generation can override the requested swap interval.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "camera-smooth-motion": {
+      "type": "bool",
+      "name": "Camera Smooth Motion (Android)",
+      "description": "Smooths the gameplay camera's position during the camera update without changing the stored trigger target. Independent of FPS Smooth Motion and frame generation.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "afme-1-enabled": {
+      "type": "bool",
+      "name": "AFME 1.0 (Qualcomm)",
+      "description": "Uses GL_QCOM_frame_extrapolation only when the active GLES driver exposes the extension and entry point. Inserts one vendor-generated frame (x2). Separate from the optional GL_QCOM_motion_estimation hardware-vector path used by GLES FG.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "gles-fg-2-enabled": {
+      "type": "bool",
+      "name": "GLES FG 3.0 (Motion Vectors)",
+      "description": "Experimental x2-x4 frame generation. Prefers validated Cocos sprite motion vectors, then optional Adreno GL_QCOM_motion_estimation hardware block matching, then the built-in GLES block-search fallback. Requires EGL presentation timestamps; late generated frames are dropped.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "gles-multi-fg": {
+      "type": "string",
+      "name": "GLES FG 3.0 Multiplier",
+      "description": "Total frame multiplier for GLES FG 3.0. x2 adds one generated frame, x3 adds two, x4 adds three. Higher modes increase GPU load.",
+      "default": "x2",
+      "one-of": [
+        "x2",
+        "x3",
+        "x4"
+      ],
+      "platforms": [
+        "android"
+      ],
+      "enable-if": "gles-fg-2-enabled"
+    },
+    "smart-frame-pacing-enabled": {
+      "type": "bool",
+      "name": "Smart Frame Pacing (Android)",
+      "description": "Uses EGL presentation timestamps and a rolling estimate of real-frame cadence to schedule frames smoothly without CPU sleeps or glFinish. Low Latency takes precedence. Requires EGL_ANDROID_presentation_time; falls back safely when unavailable.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "low-latency-enabled": {
+      "type": "bool",
+      "name": "Low Latency (Android)",
+      "description": "Requests EGL swap interval 0 to avoid the app-side vsync wait where supported. May cause uneven pacing or tearing; it does not change GPU queue depth. Takes precedence over Frame Pacing if both are enabled.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "render-scale": {
+      "type": "float",
+      "name": "Render Scale",
+      "description": "Custom uses this slider as the input-resolution scale. Named shared quality presets override the slider and apply the same exact resolution ratio to every upscaling method.",
+      "default": 1,
+      "min": 0.25,
+      "max": 1.2,
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.05,
+        "slider": true,
+        "slider-step": 0.01
+      }
+    },
+    "upscale-method": {
+      "type": "string",
+      "name": "Upscale Method",
+      "description": "Selects the reconstruction method used to present the internally rendered scene. SGSR 2 is an experimental temporal GLES 3.2 path using motion vectors, an alpha-aware 2D painter-order depth proxy and temporal history; it falls back to spatial scaling if any input is unavailable. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
+      "default": "Bilinear",
+      "one-of": [
+        "SGSR 1",
+        "SGSR 2",
+        "MWSR",
+        "FSR Lite (6-Tap)",
+        "NVIDIA NIS",
+        "FSR 1",
+        "Nearest",
+        "Bilinear",
+        "UltraScale UER"
+      ]
+    },
+    "upscale-sharpness": {
+      "type": "float",
+      "name": "Upscale Sharpness",
+      "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Each method applies it in its own reconstruction path.",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.1,
+        "slider": true,
+        "slider-step": 0.05
+      }
+    },
+    "upscale-quality-preset": {
+      "type": "string",
+      "name": "Upscaling Quality Preset",
+      "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Custom uses the Render Scale slider.",
+      "default": "Custom",
+      "one-of": [
+        "Custom",
+        "Native",
+        "Ultra Quality",
+        "Quality",
+        "Balanced",
+        "Performance",
+        "Ultra Performance"
+      ]
+    },
+    "aa-title": {
+      "type": "title",
+      "name": "Anti-aliasing"
+    },
+    "aa-method": {
+      "type": "string",
+      "name": "AA Method",
+      "description": "Fullscreen (whole game window) anti-aliasing method.",
+      "default": "SMAA High",
+      "one-of": [
+        "Off",
+        "FXAA",
+        "SMAA High",
+        "SMAA Ultra",
+        "SSAA 1.5x",
+        "SSAA 2x",
+        "SSAA 3x"
+      ]
+    },
+    "sharpening-title": {
+      "type": "title",
+      "name": "Sharpening"
+    },
+    "cas-enabled": {
+      "type": "bool",
+      "name": "AMD FidelityFX CAS",
+      "description": "Apply contrast-adaptive sharpening.",
+      "default": false
+    },
+    "cas-sharpness": {
+      "type": "float",
+      "name": "CAS Sharpness",
+      "description": "Sharpening strength. 0 has less ringing, 1 is strongest.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.1,
+        "slider": true,
+        "slider-step": 0.05
+      }
+    },
+    "fun-title": {
+      "type": "title",
+      "name": "Fun"
+    },
+    "bloom-enabled": {
+      "type": "bool",
+      "name": "Bloom",
+      "description": "Apply a mild bloom glow.",
+      "default": false
+    },
+    "bloom-threshold": {
+      "type": "float",
+      "name": "Bloom Threshold",
+      "description": "Brightness cutoff. Higher means only brighter pixels glow.",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "enable-if": "bloom-enabled",
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.05,
+        "slider": true,
+        "slider-step": 0.01
+      }
+    },
+    "bloom-intensity": {
+      "type": "float",
+      "name": "Bloom Intensity",
+      "description": "Strength of the glow over the original image.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1.5,
+      "enable-if": "bloom-enabled",
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.05,
+        "slider": true,
+        "slider-step": 0.01
+      }
+    },
+    "bloom-radius": {
+      "type": "float",
+      "name": "Bloom Radius",
+      "description": "Spread of the glow in pixels at 1080p (scales with resolution).",
+      "default": 8,
+      "min": 0,
+      "max": 16,
+      "enable-if": "bloom-enabled",
+      "control": {
+        "arrows": true,
+        "arrow-step": 1,
+        "slider": true,
+        "slider-step": 0.5
+      }
+    },
+    "grayscale-enabled": {
+      "type": "bool",
+      "name": "Grayscale",
+      "description": "Apply a grayscale filter.",
+      "default": false
+    },
+    "pixelate-enabled": {
+      "type": "bool",
+      "name": "Pixelate",
+      "description": "Apply a pixelated effect.",
+      "default": false
+    },
+    "invert-enabled": {
+      "type": "bool",
+      "name": "Invert",
+      "description": "Invert the colors.",
+      "default": false
+    },
+    "flip-enabled": {
+      "type": "bool",
+      "name": "Flip",
+      "description": "Flip the image upside down.",
+      "default": false
+    },
+    "dithering-enabled": {
+      "type": "bool",
+      "name": "Dithering Filter",
+      "description": "Apply an 8-bit color palette dithering.",
+      "default": false
+    },
+    "vhs-enabled": {
+      "type": "bool",
+      "name": "VHS Filter",
+      "description": "Apply an animated VHS-style filter.",
+      "default": false
+    },
+    "crt-enabled": {
+      "type": "bool",
+      "name": "CRT Filter",
+      "description": "Apply a CRT-style filter.",
+      "default": false
+    },
+    "sgsr-operation-mode": {
+      "type": "string",
+      "name": "SGSR 1 Operation Mode",
+      "description": "RGBA uses green-channel luma, RGBY uses a temporary luma-in-alpha conversion while preserving original transparency, and LERP uses linear sampling without edge sharpening.",
+      "default": "RGBA",
+      "one-of": [
+        "RGBA",
+        "RGBY",
+        "LERP"
+      ]
+    },
+    "mwsr-title": {
+      "type": "title",
+      "name": "MWSR Upscaler"
+    },
+    "mwsr-chroma444": {
+      "type": "bool",
+      "name": "MWSR 4:4:4 Edge Detection",
+      "description": "Uses the steepest RGB channel instead of luma to detect coloured edges. Off matches the upstream MWSR default; enable to compare RGB edge detection in Geometry Dash.",
+      "default": false
     }
+  }
 }
