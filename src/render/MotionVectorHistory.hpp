@@ -9,6 +9,12 @@
 
 class MotionVectorHistory {
 public:
+    MotionVectorHistory() {
+        // Reserve the common visible-sprite range once, not during gameplay.
+        m_entries.reserve(32768);
+        m_orderedNodes.reserve(32768);
+    }
+
     struct Point {
         float x = 0.f;
         float y = 0.f;
