@@ -1173,7 +1173,7 @@ namespace {
     std::atomic<bool> g_eglPresentationTimeUnavailableLogged = false;
     std::atomic<bool> g_generatedSwapAcceptedLogged = false;
     std::atomic<bool> g_afmeEnabled = false;
-    std::atomic<bool> g_glesFg2Enabled = false;
+    std::atomic<bool> g_glesFg3Enabled = false;
     std::atomic<int> g_glesMultiFgMultiplier = 2;
     using QcomFrameExtrapolate = void (*)(GLuint, GLuint, GLuint, GLfloat);
     QcomFrameExtrapolate g_qcomFrameExtrapolate = nullptr;
@@ -1263,7 +1263,7 @@ namespace {
             supportsAndroidPresentationTime(display);
         bool const frameGeneration =
             (g_afmeEnabled.load(std::memory_order_relaxed) ||
-             g_glesFg2Enabled.load(std::memory_order_relaxed)) &&
+             g_glesFg3Enabled.load(std::memory_order_relaxed)) &&
             supportsAndroidPresentationTime(display);
         // Frame generation submits a second buffer between real frames. It must
         // not wait for another full swap interval; EGL presentation timestamps
@@ -1614,7 +1614,7 @@ namespace {
     }
 
     // Opt-in frame history keeps this experimental GPU path disabled by default.
-    // Every real frame is submitted first; GLES FG 2.0 then inserts 1, 2, or 3
+    // Every real frame is submitted first; GLES FG 3.0 then inserts 1, 2, or 3
     // predictions for x2, x3, or x4 respectively. AFME remains a separate x2 path.
     class AndroidFrameHistory final {
     public:
@@ -1934,7 +1934,7 @@ namespace {
             g_afmeEnabled.load(std::memory_order_relaxed) &&
             hasQcomFrameExtrapolation();
         bool const glesRequested =
-            isGamePresentationContext && g_glesFg2Enabled.load(std::memory_order_relaxed);
+            isGamePresentationContext && g_glesFg3Enabled.load(std::memory_order_relaxed);
         bool const frameGenerationRequested =
             isGamePresentationContext &&
             (afmeRequested || glesRequested);
@@ -2061,7 +2061,7 @@ $on_mod(Loaded) {
     bindBoolSetting("cpu-low-overhead-diagnostics", g_cpuAtlasDiagnosticsEnabled);
 #ifdef GEODE_IS_ANDROID
     bindBoolSetting("afme-1-enabled", g_afmeEnabled);
-    bindBoolSetting("gles-fg-2-enabled", g_glesFg2Enabled);
+    bindBoolSetting("gles-fg-3-enabled", g_glesFg3Enabled);
     bindStringSetting("gles-multi-fg", [](std::string_view value) {
         int const multiplier = value == "x4" ? 4 : (value == "x3" ? 3 : 2);
         g_glesMultiFgMultiplier.store(multiplier, std::memory_order_relaxed);
@@ -2308,7 +2308,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             static_cast<CCNode*>(this) == director->getRunningScene();
         bool captureForFrameGeneration = false;
 #ifdef GEODE_IS_ANDROID
-        captureForFrameGeneration = g_glesFg2Enabled.load(std::memory_order_relaxed);
+        captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed);
 #endif
         bool const captureMotionFrame = isRunningScene &&
             (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
