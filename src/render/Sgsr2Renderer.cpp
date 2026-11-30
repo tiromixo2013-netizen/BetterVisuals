@@ -103,6 +103,7 @@ bool Sgsr2Renderer::prepare() {
         return false;
     }
     GlStateGuard state;
+    UniformBufferBindingGuard uniformState;
     std::array<std::string_view, 1> vertex{kVelocityVertex};
     std::array<std::string_view, 1> velocityFragment{kVelocityFragment};
     std::array<std::string_view, 1> sgsrVertex{sgsr2::kVertex};
@@ -246,6 +247,15 @@ GLuint Sgsr2Renderer::apply(
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, depthTexture);
     glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, m_velocityTexture);
     FullscreenQuad::draw();
+
+    // On a reset frame, clear both history surfaces so no undefined or
+    // partially rendered history can leak through the temporal blend.
+    if (!m_historyValid) {
+        for (auto texture : m_historyTextures) {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+    }
 
     // Pass 2: temporal upscale with ping-pong history.
     unsigned int const next = 1u - m_historyIndex;
