@@ -99,3 +99,28 @@ their actual GL formats remain authoritative. Integer formats such as
 Until all gates pass, `createComputePipeline` and
 `createGraphicsPipeline` must remain fail-closed. No renderer integration or
 claim of working ASR is permitted yet.
+
+## Implemented preparation tooling
+
+The first offline preparation stage now exists:
+
+- `tools/arm_asr_gles/expand_includes.py` recursively expands literal quoted
+  includes in deterministic source order and removes the Vulkan
+  `GL_GOOGLE_include_directive` enable line.
+- It fails closed on missing includes, include cycles, non-literal include
+  forms, and unreadable/non-UTF-8 sources.
+- It intentionally leaves `#version 450`, Vulkan descriptor declarations,
+  sampler/image declarations, and all shader semantics unchanged. It is an
+  include expander, not a GLES translator.
+- Host tests are in `tools/arm_asr_gles/test_expand_includes.py`.
+
+Run the host tests with:
+
+```sh
+python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
+```
+
+No test execution, shader compilation, Android build, or device validation is
+claimed by the repository commits that add this tooling. The next stage is a
+separate parser/translation layer with explicit supported-construct checks
+and generated reflection; do not feed expanded Vulkan GLSL directly to GLES.
