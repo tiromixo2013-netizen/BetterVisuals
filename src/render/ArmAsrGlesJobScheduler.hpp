@@ -12,7 +12,7 @@ class ArmAsrGlesJobScheduler final {
 public:
     using Executor = bool (*)(const arm::FfxmGpuJobDescription&, void*);
 
-    static constexpr std::size_t MaxQueuedJobs = arm::FFXM_MAX_GPU_JOBS;
+    static constexpr std::size_t MaxQueuedJobs = FFXM_MAX_GPU_JOBS;
 
     bool schedule(const arm::FfxmGpuJobDescription& job);
     bool execute(Executor executor, void* userData);
