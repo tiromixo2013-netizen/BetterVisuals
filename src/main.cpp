@@ -947,6 +947,11 @@ namespace {
         g_captureFullHeight = height;
         visitNext();
         g_isSceneCaptureActive = false;
+        // Generate a separate alpha-aware 2D depth proxy only when temporal
+        // input capture is active. Motion-vector history is not modified.
+        if (g_motionHistoryFrameActive) {
+            g_depthProxyRenderer.render(g_depthProxyHistory, internalWidth, internalHeight);
+        }
 #ifdef GEODE_IS_ANDROID
         g_renderGpuProfiler.endCapture();
         if (!needsPresentation) g_renderGpuProfiler.finishWithoutUpscale();
