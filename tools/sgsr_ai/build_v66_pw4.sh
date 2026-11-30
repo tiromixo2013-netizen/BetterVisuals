@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KERNEL="$ROOT/docs/snippets/sgsr_ai_hvx_pw4_v66.c"
+KERNEL_4X4="$ROOT/docs/snippets/sgsr_ai_hvx_pw4x4_v66.c"
 REFERENCE="$ROOT/docs/snippets/sgsr_ai_pw4_reference_test.c"
 OUT="${SGSR_AI_V66_OUTPUT_DIR:-$ROOT/build/sgsr-ai-v66}"
 mkdir -p "$OUT"
@@ -38,6 +39,12 @@ echo "[SGSR-AI] Compiling the V66 HVX pointwise INT8 kernel (object only)..."
     -fno-strict-aliasing \
     "$KERNEL" -o "$OUT/sgsr_ai_hvx_pw4_v66.o"
 
-echo "[SGSR-AI] PASS: host reference passed and V66 kernel object compiled."
+echo "[SGSR-AI] Compiling the 4-output input-reuse V66 kernel..."
+"$HEXAGON_CLANG" \\
+    -c -O3 -mv66 -mhvx -mhvx-length=128B \\
+    -fno-strict-aliasing \\
+    "$KERNEL_4X4" -o "$OUT/sgsr_ai_hvx_pw4x4_v66.o"
+
+echo "[SGSR-AI] PASS: host reference passed and both V66 kernel objects compiled."
 echo "[SGSR-AI] NOTE: this is not a UDO package and does not prove on-device DSP execution."
 echo "[SGSR-AI] Output: $OUT/sgsr_ai_hvx_pw4_v66.o"
