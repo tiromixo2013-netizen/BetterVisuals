@@ -129,7 +129,11 @@ bool CpuLowOverheadInstanceBuffer::beginFrame() {
     auto& fence = m_fences[m_current];
     if (fence) {
         auto const status = clientWaitSync(fence, 0, 0);
-        if (status == TimeoutExpired || status == WaitFailed) return false;
+        if (status == TimeoutExpired) return false;
+        if (status == WaitFailed) {
+            m_ready = false;
+            return false;
+        }
         if (status != AlreadySignaled && status != ConditionSatisfied) return false;
         deleteSync(fence);
         fence = nullptr;
@@ -176,6 +180,7 @@ void CpuLowOverheadInstanceBuffer::endFrame() {
         if (deleteSync) deleteSync(m_fences[m_current]);
     }
     m_fences[m_current] = fenceSync(SyncGpuCommandsComplete, 0);
+    if (!m_fences[m_current]) m_ready = false;
 #endif
 }
 
