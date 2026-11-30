@@ -169,3 +169,12 @@ The batch path is materially different. `CCSpriteBatchNode::draw()` updates all 
 The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a depth-stencil renderbuffer. It does not configure a second color attachment or `glDrawBuffers`. Therefore even a shader with a velocity output would not produce a usable velocity texture in the current pipeline.
 
 **Decision:** do not wire a half-solution into the live renderer. A standalone-only prototype could be isolated behind a developer flag, but it would not make SGSR2/ASR ready because batched gameplay sprites would have missing motion. The complete no-extra-pass implementation needs all three pieces together: (1) previous-position data in both standalone and atlas paths, (2) a shader output for motion, and (3) an MRT-capable capture target with explicit GLES capability checks. Until then, the current history remains diagnostic only and temporal upscalers stay unavailable.
+
+
+## SGSR2 depth sidecar milestone
+
+- Added a separate GLES depth-texture allocation/clear path named Sgsr2DepthSidecar.
+- It allocates a sampleable GL_DEPTH_COMPONENT24 texture at the requested render resolution and clears it to the far plane for resource/plumbing validation.
+- The clear-only plane is deliberately NOT reported as valid scene depth and must not be bound to temporal SGSR2 dispatch as if it described geometry.
+- The next depth milestone is a coverage- and occlusion-aware 2D depth proxy. It remains independent of MotionVectorHistory and MotionVectorSidecar; the motion-vector extraction method is unchanged.
+- Arm ASR does not consume this depth sidecar. Its input path remains independent.
