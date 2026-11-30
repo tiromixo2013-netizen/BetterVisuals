@@ -22,7 +22,6 @@ private:
     void destroyResources();
 
     GLuint m_program = 0;
-    GLuint m_framebuffer = 0;
     std::array<GLuint, 2> m_lumaTextures = {};
     std::array<GLuint, 2> m_lumaFramebuffers = {};
     GLuint m_motionTexture = 0;
