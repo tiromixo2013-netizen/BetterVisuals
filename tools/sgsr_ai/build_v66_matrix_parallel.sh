@@ -56,6 +56,7 @@ run_host "host_pw4x4" bash -c '"$1" -std=c11 -O2 -Wall -Wextra -Werror "$2" -o "
 run_host "host_depthwise" bash -c '"$1" -std=c11 -O2 -Wall -Wextra -Werror "$2" "$3" -o "$4" && "$4"' _ "$HOST_CC" "$ROOT/docs/snippets/sgsr_ai_depthwise3x3_reference.c" "$ROOT/docs/snippets/sgsr_ai_depthwise3x3_reference_test.c" "$HOST_OUT/depthwise_test"
 run_host "host_depthwise_hvx_layout" bash -c '"$1" -std=c11 -O2 -Wall -Wextra -Werror "$2" "$3" -o "$4" && "$4"' _ "$HOST_CC" "$ROOT/docs/snippets/sgsr_ai_depthwise3x3_reference.c" "$ROOT/docs/snippets/sgsr_ai_depthwise3x3_hvx_reference_test.c" "$HOST_OUT/depthwise_hvx_layout_test"
 run_host "host_valign" bash -c '"$1" -std=c11 -O2 -Wall -Wextra -Werror "$2" -o "$3" && "$3"' _ "$HOST_CC" "$ROOT/docs/snippets/sgsr_ai_hvx_valign_reference_test.c" "$HOST_OUT/valign_test"
+run_host "host_backend_contract" bash -c '"$1" -std=c++14 -O2 -Wall -Wextra -Werror "$2" -o "$3" && "$3"' _ "${CXX:-c++}" "$ROOT/docs/snippets/sgsr_ai_backend_contract_test.cpp" "$HOST_OUT/backend_contract_test"
 
 if [[ -z "${HEXAGON_SDK_ROOT:-}" || -z "${HEXAGON_TOOLS_ROOT:-}" ]]; then
   wait_lane HOST_PIDS
