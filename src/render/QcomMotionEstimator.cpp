@@ -258,7 +258,7 @@ void QcomMotionEstimator::destroyResources() {
     }
     if (m_motionTexture) glDeleteTextures(1, &m_motionTexture);
     if (m_program) glDeleteProgram(m_program);
-    m_program = m_framebuffer = m_motionTexture = 0;
+    m_program = m_motionTexture = 0;
     m_lumaTextures = {};
     m_lumaFramebuffers = {};
     m_sourceUniform = m_sourceSizeUniform = -1;
