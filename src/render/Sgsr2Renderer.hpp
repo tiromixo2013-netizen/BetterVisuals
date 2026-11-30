@@ -7,8 +7,21 @@
 
 namespace bv::render {
 
+struct Sgsr2GlesApi {
+    using GetIntegeri = void (*)(GLenum, GLuint, GLint*);
+    using GetUniformBlockIndex = GLuint (*)(GLuint, GLchar const*);
+    using UniformBlockBinding = void (*)(GLuint, GLuint, GLuint);
+    using BindBufferBase = void (*)(GLenum, GLuint, GLuint);
+    GetIntegeri getIntegeri = nullptr;
+    GetUniformBlockIndex getUniformBlockIndex = nullptr;
+    UniformBlockBinding uniformBlockBinding = nullptr;
+    BindBufferBase bindBufferBase = nullptr;
+    bool ready() const { return getIntegeri && getUniformBlockIndex && uniformBlockBinding && bindBufferBase; }
+};
+
 class Sgsr2Renderer final {
 public:
+    void setGlesApi(Sgsr2GlesApi api);
     bool prepare();
     GLuint apply(
         GLuint colorTexture, GLuint depthStencilTexture, GLuint motionTexture,
