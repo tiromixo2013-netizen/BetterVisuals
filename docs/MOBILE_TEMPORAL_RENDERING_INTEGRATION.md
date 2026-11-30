@@ -157,3 +157,15 @@ Do not add a fake velocity texture, CPU rectangle rasterizer, or `glReadPixels` 
 The no-extra-pass route is to instrument the existing sprite and atlas shaders/draw submission so they emit previous clip-space position alongside the normal color output. This requires a controlled shader/program replacement and a renderer-owned motion attachment; it is not a safe change to the current generic Geode hooks alone. First prototype it behind a disabled developer flag and validate standalone sprites and batched atlas sprites separately. If the stock game shader cannot be replaced without breaking compatibility, keep the current CPU history as diagnostic metadata only and do not expose SGSR2/Arm ASR as available methods.
 
 The upstream audit is a source-level feasibility finding, not a device benchmark. It does not establish the ≤5% CPU target or visual correctness on Adreno 610.
+
+### Per-sprite versus batched shader feasibility
+
+A further header/API audit of Cocos2d-x 2.2.6 confirms that `CCNode` exposes `getShaderProgram()` and `setShaderProgram()`, and `CCGLProgram` supports runtime shader creation, attribute binding, linking, and uniforms.
+
+This makes a standalone-sprite prototype plausible: keep the normal vertex inputs, provide the previous transform/clip mapping as per-sprite uniforms, and interpolate previous clip position in the vertex shader. It still requires careful preservation/restoration of the sprite's original program and all engine uniforms.
+
+The batch path is materially different. `CCSpriteBatchNode::draw()` updates all child transforms and calls the atlas once. A per-child uniform cannot represent distinct previous transforms for every quad in that single draw. Correct batched motion requires extending the atlas vertex payload/VBO with previous-position data (or another per-vertex encoding), updating its attribute layout and upload path, and providing a compatible fragment output. This is an engine-level data-layout change, not a safe isolated Geode hook.
+
+The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a depth-stencil renderbuffer. It does not configure a second color attachment or `glDrawBuffers`. Therefore even a shader with a velocity output would not produce a usable velocity texture in the current pipeline.
+
+**Decision:** do not wire a half-solution into the live renderer. A standalone-only prototype could be isolated behind a developer flag, but it would not make SGSR2/ASR ready because batched gameplay sprites would have missing motion. The complete no-extra-pass implementation needs all three pieces together: (1) previous-position data in both standalone and atlas paths, (2) a shader output for motion, and (3) an MRT-capable capture target with explicit GLES capability checks. Until then, the current history remains diagnostic only and temporal upscalers stay unavailable.
