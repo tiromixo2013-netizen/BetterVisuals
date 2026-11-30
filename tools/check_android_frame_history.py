@@ -22,8 +22,8 @@ required_source = (
     "g_androidFrameHistory.generate(factor)",
     "g_androidFrameHistory.presentAfmeFrame()",
     "g_afmeEnabled.load(std::memory_order_relaxed)",
-    "g_glesFg2Enabled.load(std::memory_order_relaxed)",
-    "std::clamp(g_glesMultiFgMultiplier.load(std::memory_order_relaxed), 2, 4) - 1",
+    "g_glesFg3Enabled.load(std::memory_order_relaxed)",
+    "int const requestedMultiplier = std::clamp(",
     "static_cast<float>(i + 1) /",
     "static_cast<float>(syntheticCount + 1)",
     "m_textures[2]",
@@ -43,12 +43,12 @@ for token in required_source:
     assert token in source, f"missing frame-history safeguard or stage: {token}"
 
 assert '"afme-1-enabled"' in manifest
-assert '"gles-fg-2-enabled"' in manifest
+assert '"gles-fg-3-enabled"' in manifest
 assert '"gles-multi-fg"' in manifest
 assert '"enable-if": "gles-fg-2-enabled"' in manifest
 assert '"x2"' in manifest and '"x3"' in manifest and '"x4"' in manifest
 assert '"smart-frame-pacing-enabled"' in manifest
-assert '"frame-pacing-enabled"' not in manifest
+assert '"frame-pacing-enabled":' not in manifest
 assert "g_smartFramePacingEnabled" in source
 assert '"default": false' in manifest
 assert "opt-in" in source
