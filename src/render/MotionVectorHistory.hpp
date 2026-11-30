@@ -44,7 +44,8 @@ public:
     void endFrame();
     void erase(cocos2d::CCNode* node);
 
-    bool getSample(cocos2d::CCNode const* node, Sample& out) const;\n    void appendGpuVertices(std::vector<GpuVertex>& out) const;
+    bool getSample(cocos2d::CCNode const* node, Sample& out) const;
+    void appendGpuVertices(std::vector<GpuVertex>& out) const;
     std::uint64_t frame() const { return m_frame; }
 
 private:
