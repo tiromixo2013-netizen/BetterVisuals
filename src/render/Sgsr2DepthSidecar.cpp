@@ -52,12 +52,16 @@ bool Sgsr2DepthSidecar::prepare(GLsizei width, GLsizei height) {
     m_allocated = false;
     if (width <= 0 || height <= 0) return false;
     GlStateGuard state;
+    gl::clearErrors();
     if (!initialize() || !resize(width, height)) return false;
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glViewport(0, 0, width, height);
+    GLfloat previousDepthClear = 1.f;
+    glGetFloatv(GL_DEPTH_CLEAR_VALUE, &previousDepthClear);
     glDepthMask(GL_TRUE);
     glClearDepthf(1.f);
     glClear(GL_DEPTH_BUFFER_BIT);
+    glClearDepthf(previousDepthClear);
     if (glGetError() != GL_NO_ERROR) return false;
     m_allocated = true;
     return true;
