@@ -215,3 +215,10 @@ The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a dep
 - The depth remains the same 2D painter-order estimate, not true geometry depth. The current motion sidecar still rasterizes sprite quads rather than alpha-tested visible silhouettes, so its vectors can cover transparent texels.
 - A GLES FfxmInterface backend is still required to implement resource registration/creation, fragment and compute pipeline creation, GPU-job scheduling/execution, shader binding and history resources. ASR must remain unavailable in the settings until that backend and its shader permutations are integrated and tested.
 - ASR also needs frame-time delta, reset/jump-cut handling and a deliberate jitter policy. Geometry Dash's camera/projection path is not jittered by this patch.
+
+
+### Qualcomm SGSR2 parameter parity
+
+- The 2-pass fragment path follows Qualcomm's GLES sample for the scale parameters: `scaleRatio.x = outputWidth / renderWidth`; `scaleRatio.y = min(20, pow((outputWidth/renderWidth) * (outputHeight/renderHeight), 3))`.
+- The vertical ratio is kept separate in the scale-factor calculation so non-square render/output dimensions are handled correctly.
+- The SGSR2 renderer uses a provisional horizontal-FOV tangent value of 1.0 for the 2D game path until a trustworthy camera/projection value is available. Depth clipping therefore remains approximate with the painter-order depth proxy.
