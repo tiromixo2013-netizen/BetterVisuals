@@ -30,8 +30,17 @@ enum class PixelLayout : uint8_t {
     Unknown
 };
 
-struct TensorView {
+struct ConstTensorView {
     const void* data = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t channels = 0;
+    uint32_t rowStrideBytes = 0;
+    PixelLayout layout = PixelLayout::Unknown;
+};
+
+struct MutableTensorView {
+    void* data = nullptr;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t channels = 0;
@@ -82,7 +91,7 @@ public:
     virtual BackendId id() const noexcept = 0;
     virtual BackendProbe probe() const = 0;
     virtual bool initialize(const BackendRequirements& requirements) = 0;
-    virtual bool run(const TensorView& input, TensorView& output,
+    virtual bool run(const ConstTensorView& input, MutableTensorView& output,
                      BackendRunInfo& info) = 0;
     virtual void shutdown() noexcept = 0;
 };
