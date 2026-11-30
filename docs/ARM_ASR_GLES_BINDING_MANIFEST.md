@@ -151,9 +151,22 @@ upstream-spelled identifier `FFXM_FSR2_RESOURCE_IDENTITIER_UPSAMPLE_MAXIMUM_BIAS
 The pinned upstream `scheduleFragment()` copies all pipeline SRV names and
 resource handles, all UAV names and handles, all render-target names and
 handles, the viewport, the pipeline pointer, and constant-buffer names/data
-into `FfxmFragmentJobDescription`. The GLES fragment executor therefore must
-honor all four resource classes; treating fragment passes as SRV-only draws
-would silently omit writable images and render targets.
+into `FfxmFragmentJobDescription`. Each resource array is packed by its
+binding-array ordinal: element `i` corresponds to pipeline binding
+`*_Bindings[i]`. The binding's `slotIndex` is a separate shader binding or
+output location and must never be used to index the packed job array.
+
+The same ordinal rule is visible in upstream `scheduleCompute()`: SRV,
+UAV, and constant-buffer job arrays are populated using their respective
+pipeline-binding loop indices. The GLES binders must therefore read job
+resources by ordinal and use `slotIndex` only when assigning the GLES
+texture/image/UBO location. The GLES fragment executor now validates packed
+SRV/UAV handles, texture kinds, mip ranges, and unsupported buffer-binding
+counts before calling the resource binder.
+
+The GLES fragment executor must honor all four resource classes; treating
+fragment passes as SRV-only draws would silently omit writable images and
+render targets.
 
 For UAVs whose resource IDs are scene-luminance mip IDs 29 through 41,
 upstream binds the shared scene-luminance texture (resource 29) and supplies
