@@ -50,8 +50,7 @@ public:
 
         for (GLuint i = 0; i < pipeline.srvTextureCount; ++i) {
             const auto& binding = pipeline.srvTextureBindings[i];
-            if (binding.bindSet != 1 || binding.bindCount != 1 ||
-                binding.slotIndex >= static_cast<GLuint>(maxUnits)) {
+            if (binding.bindSet != 1 || binding.bindCount != 1) {
                 restore();
                 return false;
             }
