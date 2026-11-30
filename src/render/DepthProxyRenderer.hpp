@@ -17,6 +17,7 @@ public:
 
     bool render(DepthProxyHistory const& history, GLsizei width, GLsizei height);
     GLuint depthStencilTexture() const { return m_depthStencilTexture; }
+    GLuint reactiveTexture() const { return m_colorTexture; }
     bool valid() const { return m_valid; }
     bool isGeometricDepth() const { return false; }
     void reset();
