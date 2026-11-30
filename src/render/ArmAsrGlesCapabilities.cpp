@@ -6,6 +6,21 @@
 #include <array>
 #include <string_view>
 
+#ifndef GL_MAX_DRAW_BUFFERS
+#define GL_MAX_DRAW_BUFFERS 0x8824
+#endif
+#ifndef GL_MAX_COLOR_ATTACHMENTS
+#define GL_MAX_COLOR_ATTACHMENTS 0x8CDF
+#endif
+#ifndef GL_COLOR_ATTACHMENT1
+#define GL_COLOR_ATTACHMENT1 0x8CE1
+#endif
+#ifndef GL_COLOR_ATTACHMENT2
+#define GL_COLOR_ATTACHMENT2 0x8CE2
+#endif
+#ifndef GL_COLOR_ATTACHMENT3
+#define GL_COLOR_ATTACHMENT3 0x8CE3
+#endif
 #ifndef GL_RG32F
 #define GL_RG32F 0x8230
 #endif
@@ -103,7 +118,6 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
             glFramebufferTexture2D(GL_FRAMEBUFFER, attachments[i],
                 GL_TEXTURE_2D, textures[i], 0);
         }
-        glDrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
         result.fourTargetFramebuffer =
             glGetError() == GL_NO_ERROR &&
             glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
