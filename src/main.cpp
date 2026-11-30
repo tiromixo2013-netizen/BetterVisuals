@@ -1,6 +1,7 @@
 #include "render/BloomRenderer.hpp"
 #include "render/FrameInterpolationRenderer.hpp"
 #include "render/GlStateGuard.hpp"
+#include "render/CpuLowOverheadCapabilities.hpp"
 #include "render/PostProcessPipeline.hpp"
 #include "render/PostProcessRenderer.hpp"
 #include "render/UerSpdRenderer.hpp"
@@ -1849,6 +1850,21 @@ namespace {
 
         AndroidFrameHistory g_androidFrameHistory;
     EGLBoolean betterVisualsEglSwapBuffers(EGLDisplay display, EGLSurface surface) {
+        // One-time, read-only capability probe for the experimental instancing path.
+        // No renderer is enabled here; unsupported drivers remain on the stock Cocos path.
+        static bool cpuLowOverheadProbeLogged = false;
+        if (!cpuLowOverheadProbeLogged && eglGetCurrentContext() != EGL_NO_CONTEXT) {
+            auto const caps = bv::render::probeCpuLowOverheadCapabilities();
+            if (caps.checked) {
+                cpuLowOverheadProbeLogged = true;
+                log::info("[CPU Low Overhead] GLES3={}, instancedDraw={}, divisor={}, sync={}, EXT_buffer_storage={}, persistentMap={}, maxAttribs={}",
+                    caps.gles3, caps.instancedDraw, caps.attributeDivisor, caps.syncObjects,
+                    caps.extBufferStorage, caps.persistentMapping, caps.maxVertexAttributes);
+                if (!caps.instancingReady()) {
+                    log::warn("[CPU Low Overhead] Required instancing/sync entry points are unavailable; keeping Cocos rendering unchanged");
+                }
+            }
+        }
         auto const context = eglGetCurrentContext();
         auto const currentDisplay = eglGetCurrentDisplay();
         auto const currentDrawSurface = eglGetCurrentSurface(EGL_DRAW);
