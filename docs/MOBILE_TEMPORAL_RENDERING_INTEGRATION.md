@@ -122,3 +122,20 @@ The next code milestone is not adding dropdown entries. It is a shared, non-bloc
 - SGSR2: https://github.com/SnapdragonGameStudios/snapdragon-gsr/tree/main/sgsr/v2
 - Arm ASR generic library: https://github.com/arm/accuracy-super-resolution-generic-library
 - Mob-SS: https://github.com/Mob-FGSR/mob-ss
+
+## Geometry Dash temporal-input adapter status
+
+The current `MotionVectorHistory` is CPU-side per-sprite history in screen/NDC coordinates. It is not a per-pixel velocity texture and must not be passed directly to SGSR2 or Arm ASR.
+
+The current `PostProcessPipeline` captures color into an RGBA texture and attaches a `DEPTH24_STENCIL8` renderbuffer. That depth attachment is not shader-readable, and the renderer has not yet established that Geometry Dash writes meaningful per-fragment depth during its 2D scene pass. Do not treat the renderbuffer allocation alone as valid temporal depth.
+
+### Required adapter stages
+
+1. Keep per-sprite screen-space history as metadata; validate camera-only, object-only, and combined motion on Android.
+2. Add a shader-readable depth resource only after verifying actual depth writes and the game's depth convention. For 2D-only scenes, any layer-derived depth must be explicitly labeled estimated depth, not engine depth.
+3. Generate a render-resolution velocity texture from the current and previous screen-space sprite geometry. Preserve texture alpha/cutout behavior and draw ordering; do not fill transparent sprite rectangles with motion.
+4. Track camera/projection changes and scene resets; invalidate history on cuts, resize, pause/resume, and missing consecutive samples.
+5. Validate resource formats, framebuffer completeness, orientation, velocity units, and GPU cost on Adreno 610 before enabling a temporal method.
+6. Only then integrate SGSR2's GLES fragment 2-pass path. Keep its history buffers and jitter disabled until the engine can safely apply projection jitter. Treat Arm ASR as a separate later port: its upstream standalone backend is Vulkan-oriented, so GLES requires the documented custom-backend/shader integration rather than calling the Vulkan API.
+
+No temporal upscaler may be exposed as working until its complete input adapter and output pass are compiled and exercised on the target Android device. Existing NIS, SGSR1, MWSR, FSR1, FSR Lite, UER, Nearest, and Bilinear paths remain unchanged.
