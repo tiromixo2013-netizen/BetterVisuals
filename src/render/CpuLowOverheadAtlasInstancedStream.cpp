@@ -106,8 +106,8 @@ bool CpuLowOverheadAtlasInstancedStream::draw(GLsizei quadCount) {
         getVertexAttribPointerv(index, VertexAttribArrayPointer, &state.pointer);
     }
 
-    using Quad = ccV3F_C4B_T2F_Quad;
-    using Vertex = ccV3F_C4B_T2F;
+    using Quad = cocos2d::ccV3F_C4B_T2F_Quad;
+    using Vertex = cocos2d::ccV3F_C4B_T2F;
     static_assert(sizeof(Vertex) == 24, "Unexpected Cocos atlas vertex layout");
     static_assert(sizeof(Quad) == 96, "Unexpected Cocos atlas quad layout");
     constexpr std::array<std::size_t, 4> cornerOffsets = {
