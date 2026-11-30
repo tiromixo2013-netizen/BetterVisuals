@@ -671,11 +671,11 @@ namespace bv::render {
         GLint previousGameMotionBinding = 0;
         glActiveTexture(GL_TEXTURE3);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousGameMotionBinding);
-        glBindTexture(GL_TEXTURE_2D, gameMotionTexture);
+        glBindTexture(GL_TEXTURE_2D, gameMotionTexture ? gameMotionTexture : m_motionTextures[m_motionReadIndex]);
         GLint previousHardwareMotionBinding = 0;
         glActiveTexture(GL_TEXTURE4);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousHardwareMotionBinding);
-        glBindTexture(GL_TEXTURE_2D, hardwareMotionTexture);
+        glBindTexture(GL_TEXTURE_2D, hardwareMotionTexture ? hardwareMotionTexture : m_motionTextures[m_motionReadIndex]);
         glUseProgram(m_motionProgram);
         glUniform1f(m_motionHasGameUniform, gameMotionTexture ? 1.f : 0.f);
         glUniform1f(m_motionHasHardwareUniform, hardwareMotionTexture ? 1.f : 0.f);
