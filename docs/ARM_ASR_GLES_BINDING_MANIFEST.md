@@ -1,0 +1,177 @@
+# Arm ASR GLES binding manifest
+
+Reference upstream: `arm/accuracy-super-resolution-generic-library`
+Pinned revision: `0501f490bd9946a2e1806b5363d7ab8a9a6a5e0a`
+
+This manifest records the source-level binding contracts extracted from the
+pinned upstream revision. It is not a GLES shader port, a GL binding
+implementation, or evidence of a successful shader compile.
+
+## Binding model
+
+The upstream GLSL callback header declares:
+
+- Descriptor set 0: constant buffers at
+  `FSR2_BIND_CB_* + SET_0_CB_START`, where `SET_0_CB_START = 2`.
+- Descriptor set 0 bindings 0 and 1: point-clamp and linear-clamp samplers.
+- Descriptor set 1: per-pass SRV texture and UAV image bindings.
+- GLES must flatten these namespaces into its own texture-unit, image-unit,
+  and UBO-binding plan. The numeric Vulkan binding values below are source
+  metadata, not final GLES unit assignments.
+- Separate Vulkan texture/sampler objects must become GLES combined sampler
+  uniforms. A sampled texture may need both point and linear sampler variants.
+- Image format qualifiers must be translated with the upstream GLES format
+  workarounds preserved.
+
+## Verified per-pass shader slots
+
+Slot numbers below are the exact `FSR2_BIND_*` values in the corresponding
+upstream shader source. Resource IDs are resolved using the upstream FSR2
+resource identifiers and the runtime binding-name tables in
+`src/components/fsr2/ffxm_fsr2.cpp`.
+
+### LUM_PYRAMID — Compute
+
+Source: `ffxm_fsr2_compute_luminance_pyramid_pass.glsl`
+
+| Kind | Slot | Binding name | FSR2 resource ID |
+|---|---:|---|---:|
+| SRV | 0 | `r_input_color_jittered` | 2 |
+| UAV | 1 | `rw_spd_global_atomic` | 18 |
+| UAV | 2 | `rw_img_mip_shading_change` | 33 (mip 4) |
+| UAV | 3 | `rw_img_mip_5` | 34 |
+| UAV | 4 | `rw_auto_exposure` | 43 |
+| CB | 0 (+2 set-0 base) | `cbFSR2` | CB ID 0 |
+| CB | 1 (+2 set-0 base) | `cbSPD` | CB ID 1 |
+
+### RCAS — Graphics
+
+Source: `ffxm_fsr2_rcas_pass_fs.glsl`
+
+| Kind | Slot | Binding name | FSR2 resource ID |
+|---|---:|---|---:|
+| SRV | 0 | `r_input_exposure` | 5 |
+| SRV | 1 | `r_rcas_input` | 20 |
+| CB | 0 (+2 set-0 base) | `cbFSR2` | CB ID 0 |
+| CB | 1 (+2 set-0 base) | `cbRCAS` | CB ID 2 |
+
+### GEN_REACTIVE — Graphics
+
+Source: `ffxm_fsr2_autogen_reactive_pass_fs.glsl`
+
+| Kind | Slot | Binding name | FSR2 resource ID |
+|---|---:|---|---:|
+| SRV | 0 | `r_input_opaque_only` | 1 |
+| SRV | 1 | `r_input_color_jittered` | 2 |
+| CB | 0 (+2 set-0 base) | `cbFSR2` | CB ID 0 |
+| CB | 1 (+2 set-0 base) | `cbGenerateReactive` | CB ID 3 |
+
+### DEPTH_CLIP — Graphics
+
+Source: `ffxm_fsr2_depth_clip_pass_fs.glsl`
+
+| Kind | Slot | Binding name | FSR2 resource ID |
+|---|---:|---|---:|
+| SRV | 0 | `r_reconstructed_previous_nearest_depth` | 8 |
+| SRV | 1 | `r_dilated_motion_vectors` | 9 |
+| SRV | 2 | `r_dilatedDepth` | 10 |
+| SRV | 3 | `r_reactive_mask` | 6 |
+| SRV | 4 | `r_transparency_and_composition_mask` | 7 |
+| SRV | 5 | `r_previous_dilated_motion_vectors` | 45 |
+| SRV | 6 | `r_input_motion_vectors` | 3 |
+| SRV | 7 | `r_input_color_jittered` | 2 |
+| SRV | 8 | `r_input_depth` | 4 |
+| SRV | 9 | `r_input_exposure` | 5 |
+| CB | 0 (+2 set-0 base) | `cbFSR2` | CB ID 0 |
+
+### RECON_PREV_DEPTH — Graphics
+
+Source: `ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl`
+
+| Kind | Slot | Binding name | FSR2 resource ID |
+|---|---:|---|---:|
+| SRV | 0 | `r_input_motion_vectors` | 3 |
+| SRV | 1 | `r_input_depth` | 4 |
+| SRV | 2 | `r_input_color_jittered` | 2 |
+| SRV | 3 | `r_input_exposure` | 5 |
+| UAV | 4 | `rw_reconstructed_previous_nearest_depth` | 8 |
+| CB | 0 (+2 set-0 base) | `cbFSR2` | CB ID 0 |
+
+### LOCK — Compute
+
+Source: `ffxm_fsr2_lock_pass.glsl`
+
+| Kind | Slot | Binding name | FSR2 resource ID |
+|---|---:|---|---:|
+| SRV | 0 | `r_lock_input_luma` | 50 |
+| UAV | 1 | `rw_new_locks` | 13 |
+| UAV | 2 | `rw_reconstructed_previous_nearest_depth` | 8 |
+| CB | 0 (+2 set-0 base) | `cbFSR2` | CB ID 0 |
+
+### ACCUMULATE and ACCUM_SHARP — Graphics
+
+Source: `ffxm_fsr2_accumulate_pass_fs.glsl`
+The sharp pass uses the same fragment source with the sharpening permutation.
+
+| Kind | Slot | Binding name | FSR2 resource ID |
+|---|---:|---|---:|
+| SRV | 0 | `r_input_exposure` | 5 |
+| SRV | 1 | `r_dilated_reactive_masks` | 28 |
+| SRV | 2 | `r_dilated_motion_vectors` OR `r_input_motion_vectors` | 9 OR 3 |
+| SRV | 3 | `r_internal_upscaled_color` | 11 |
+| SRV | 4 | `r_lock_status` | 12 |
+| SRV | 5 | `r_prepared_input_color` | 14 |
+| SRV | 6 | `r_lanczos_lut` | 17 |
+| SRV | 7 | `r_upsample_maximum_bias_lut` | not in the runtime SRV patch table; verify the exact identifier alias before binding |
+| SRV | 8 | `r_imgMips` | 29 (scene luminance base) |
+| SRV | 9 | `r_auto_exposure` | 43 |
+| SRV | 10 | `r_luma_history` | 15 |
+| SRV | 11 | `r_internal_temporal_reactive` | 51 |
+| UAV | 12 | `rw_new_locks` | 13 |
+| CB | 0 (+2 set-0 base) | `cbFSR2` | CB ID 0 |
+
+Important: slot 2 is intentionally shared by two conditional declarations in
+the upstream shader. The active permutation must select the matching resource;
+a GLES translator must not bind both declarations simultaneously.
+
+## Runtime resource-ID facts
+
+The pinned upstream `ffxm_fsr2_resources.h` defines 58 resource identifiers
+(numbered 0 through 57, with some reserved/alias entries). The runtime
+`patchResourceBindings()` tables map shader binding names to resource IDs.
+The constant-buffer IDs are FSR2=0, SPD=1, RCAS=2, GENREACTIVE=3.
+
+The runtime SRV patch table does not visibly include a distinct
+`r_upsample_maximum_bias_lut` entry, despite the accumulate shader declaring
+that name. Do not invent an ID for it: resolve the discrepancy against the
+pinned runtime resource allocation and pipeline metadata before enabling that
+binding. This is a real integration blocker to close, not a reason to guess.
+
+## GLES implementation constraints
+
+1. Treat each shader's slot as a per-pass descriptor index, not a global GL
+   texture unit.
+2. Build separate per-pass tables for sampled textures, storage images,
+   UBOs, and framebuffer/render-target outputs.
+3. Convert `texture2D` / `utexture2D` declarations to combined GLES sampler
+   types with explicit uniform-to-texture-unit assignments.
+4. Preserve image numeric class and format (float vs unsigned integer); do
+   not bind `r32ui` resources as float images.
+5. Preserve the upstream GLES 3.2 resource format workarounds:
+   R8 -> R32_FLOAT, R16F -> R32_FLOAT, RG16F -> RGBA16F where the upstream
+   runtime selects them.
+6. Graphics render-target attachment routing is a separate contract from
+   these shader SRV/UAV slots and still needs to be extracted from each
+   `FfxmPipelineState` / fragment job description.
+7. No GLES shader in this manifest has been compiled or run on Android.
+
+## Upstream source files used
+
+- `include/gpu/fsr2/ffxm_fsr2_callbacks_glsl.h`
+  blob: `573b793664d3daa3d1bfa7e6a3fe521cf0ac6898`
+- `include/gpu/fsr2/ffxm_fsr2_resources.h`
+  blob: `c5e62e051cbcd66a6ba1f7cc665108977b0160ad`
+- `src/components/fsr2/ffxm_fsr2.cpp`
+  blob: `bc65d970921ded1195cd27f8111fe1133117303f`
+- Shader blob IDs are recorded in the pinned upstream commit and the source
+  paths listed in the tables above.
