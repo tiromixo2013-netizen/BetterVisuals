@@ -1,5 +1,7 @@
 #include "CpuLowOverheadAtlasInstancedStream.hpp"
 
+#include <Geode/cocos/include/ccTypes.h>
+
 #ifdef __ANDROID__
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -70,12 +72,18 @@ bool CpuLowOverheadAtlasInstancedStream::initialize(GLuint atlasVertexBuffer, GL
 
     // Cocos quad layout: TL, BL, TR, BR. Each corner is position(3f),
     // color(4ub), UV(2f). Divisor 1 advances once per atlas quad.
-    constexpr std::size_t vertexStride = 24;
-    constexpr std::array<std::size_t, 4> cornerOffsets = {0, 24, 48, 72};
+    using Quad = ccV3F_C4B_T2F_Quad;
+    using Vertex = ccV3F_C4B_T2F;
+    static_assert(sizeof(Vertex) == 24, "Unexpected Cocos atlas vertex layout");
+    static_assert(sizeof(Quad) == 96, "Unexpected Cocos atlas quad layout");
+    constexpr std::size_t vertexStride = sizeof(Quad);
+    constexpr std::array<std::size_t, 4> cornerOffsets = {
+        offsetof(Quad, tl), offsetof(Quad, bl), offsetof(Quad, tr), offsetof(Quad, br)
+    };
     constexpr std::array<Attribute, 3> fields = {{
-        {3, GL_FLOAT, GL_FALSE, 0},
-        {4, GL_UNSIGNED_BYTE, GL_TRUE, 12},
-        {2, GL_FLOAT, GL_FALSE, 16}
+        {3, GL_FLOAT, GL_FALSE, offsetof(Vertex, vertices)},
+        {4, GL_UNSIGNED_BYTE, GL_TRUE, offsetof(Vertex, colors)},
+        {2, GL_FLOAT, GL_FALSE, offsetof(Vertex, texCoords)}
     }};
 
     for (GLuint corner = 0; corner < 4; ++corner) {
@@ -84,7 +92,7 @@ bool CpuLowOverheadAtlasInstancedStream::initialize(GLuint atlasVertexBuffer, GL
             auto const& attribute = fields[field];
             auto const offset = cornerOffsets[corner] + attribute.offset;
             vertexAttribPointer(location, attribute.size, attribute.type,
-                attribute.normalized, static_cast<GLsizei>(vertexStride * 4),
+                attribute.normalized, static_cast<GLsizei>(vertexStride),
                 reinterpret_cast<void const*>(offset));
             glEnableVertexAttribArray(location);
             vertexAttribDivisor(location, 1);
