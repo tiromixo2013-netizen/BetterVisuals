@@ -1,8 +1,27 @@
 #pragma once
 
-#include <Geode/cocos/platform/CCGL.h>\n#include <EGL/egl.h>
+#include <Geode/cocos/platform/CCGL.h>
+#include <EGL/egl.h>
 
-namespace bv::render::gl {\n\n    // GLES2 headers do not declare the GLES3 core invalidation entrypoint.\n    // Resolve it at runtime, with the GLES2 EXT discard equivalent as fallback.\n    inline void discardFramebufferAttachment(GLenum target, GLenum attachment) {\n        using DiscardProc = void (*)(GLenum, GLsizei, GLenum const*);\n        static auto invalidate = reinterpret_cast<DiscardProc>(\n            eglGetProcAddress("glInvalidateFramebuffer")\n        );\n        static auto discardExt = reinterpret_cast<DiscardProc>(\n            eglGetProcAddress("glDiscardFramebufferEXT")\n        );\n        GLenum const attachments[] = {attachment};\n        if (invalidate) {\n            invalidate(target, 1, attachments);\n        } else if (discardExt) {\n            discardExt(target, 1, attachments);\n        }\n    }\n
+namespace bv::render::gl {
+
+    // GLES2 headers do not declare the GLES3 core invalidation entrypoint.
+    // Resolve it at runtime, with the GLES2 EXT discard equivalent as fallback.
+    inline void discardFramebufferAttachment(GLenum target, GLenum attachment) {
+        using DiscardProc = void (*)(GLenum, GLsizei, GLenum const*);
+        static auto invalidate = reinterpret_cast<DiscardProc>(
+            eglGetProcAddress("glInvalidateFramebuffer")
+        );
+        static auto discardExt = reinterpret_cast<DiscardProc>(
+            eglGetProcAddress("glDiscardFramebufferEXT")
+        );
+        GLenum const attachments[] = {attachment};
+        if (invalidate) {
+            invalidate(target, 1, attachments);
+        } else if (discardExt) {
+            discardExt(target, 1, attachments);
+        }
+    }
 
     inline void clearErrors() {
         while (glGetError() != GL_NO_ERROR) {}
@@ -37,6 +56,7 @@ namespace bv::render::gl {\n\n    // GLES2 headers do not declare the GLES3 core
     }
 
 } // namespace bv::render::gl
+
 #ifndef GL_DEPTH_STENCIL
 #define GL_DEPTH_STENCIL 0x84F9
 #endif
