@@ -9,30 +9,21 @@
 namespace bv::render {
 
 // Maps Arm's public FfxmResource handles to owned or borrowed GLES objects.
-// External FfxmResource::resource values are interpreted as GLuint handles
-// encoded through uintptr_t, which is the contract for this GLES backend.
 class ArmAsrFfxmResourceBridge final {
 public:
-    bool createResource(
-        const arm::FfxmCreateResourceDescription& description,
-        arm::FfxmResourceInternal& outResource);
-    bool registerResource(
-        const arm::FfxmResource& resource,
-        arm::FfxmResourceInternal& outResource);
-    arm::FfxmResource getResource(arm::FfxmResourceInternal resource) const;
-    arm::FfxmResourceDescription getResourceDescription(
-        arm::FfxmResourceInternal resource) const;
-    bool destroyResource(arm::FfxmResourceInternal resource);
+    bool createResource(const arm::FfxmCreateResourceDescription&, arm::FfxmResourceInternal&);
+    bool registerResource(const arm::FfxmResource&, arm::FfxmResourceInternal&);
+    arm::FfxmResource getResource(arm::FfxmResourceInternal) const;
+    arm::FfxmResourceDescription getResourceDescription(arm::FfxmResourceInternal) const;
+    bool destroyResource(arm::FfxmResourceInternal);
     void unregisterExternalResources();
     void clear();
 
-private:
-    static bool convertDescription(
-        const arm::FfxmResourceDescription& source,
-        ArmAsrGlesResourceDesc& destination);
-    static bool convertFormat(
-        arm::FfxmSurfaceFormat format, ArmAsrGlesResourceDesc& destination);
+    const ArmAsrGlesResourceRegistry& registry() const { return m_registry; }
 
+private:
+    static bool convertDescription(const arm::FfxmResourceDescription&, ArmAsrGlesResourceDesc&);
+    static bool convertFormat(arm::FfxmSurfaceFormat, ArmAsrGlesResourceDesc&);
     ArmAsrGlesResourceRegistry m_registry;
     std::unordered_map<ArmAsrResourceHandle, arm::FfxmResourceDescription> m_descriptions;
     std::vector<ArmAsrResourceHandle> m_externalHandles;
