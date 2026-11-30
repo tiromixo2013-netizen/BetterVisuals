@@ -1,0 +1,26 @@
+#pragma once
+
+#include <Geode/cocos/platform/CCGL.h>
+
+#include <cstdint>
+
+namespace bv::render {
+
+// Experimental zero-copy view of a Cocos CCTextureAtlas vertex VBO.
+// One instance consumes one complete ccV3F_C4B_T2F_Quad (TL, BL, TR, BR).
+// It intentionally does not replace Cocos drawing until visual/state parity is verified.
+class CpuLowOverheadAtlasInstancedStream final {
+public:
+    bool initialize(GLuint atlasVertexBuffer, GLint maxVertexAttributes);
+    bool draw(GLsizei quadCount);
+    void reset();
+
+    bool ready() const { return m_vao != 0 && m_atlasVbo != 0; }
+    GLuint atlasBuffer() const { return m_atlasVbo; }
+
+private:
+    GLuint m_vao = 0;
+    GLuint m_atlasVbo = 0;
+};
+
+} // namespace bv::render
