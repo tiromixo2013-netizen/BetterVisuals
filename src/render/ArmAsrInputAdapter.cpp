@@ -49,6 +49,16 @@ void main() {
 }
 )glsl";
 
+constexpr char kReactiveFragment[] = R"glsl(#version 320 es
+precision highp float;
+uniform sampler2D u_reactive;
+layout(location = 0) out vec4 outReactive;
+void main() {
+    float mask = texelFetch(u_reactive, ivec2(gl_FragCoord.xy), 0).r;
+    outReactive = vec4(mask, mask, mask, 1.0);
+}
+)glsl";
+
 bool supportsGles32() {
     auto const raw = reinterpret_cast<char const*>(glGetString(GL_VERSION));
     if (!raw) return false;
@@ -65,31 +75,35 @@ bool supportsGles32() {
 namespace bv::render {
 
 bool ArmAsrInputAdapter::prepare() {
-    if (m_attempted) return m_depthProgram && m_motionProgram;
+    if (m_attempted) return m_depthProgram && m_motionProgram && m_reactiveProgram;
     m_attempted = true;
     if (!supportsGles32()) return false;
     GlStateGuard state;
     std::array<std::string_view, 1> vertex{kVertex};
     std::array<std::string_view, 1> depth{kDepthFragment};
     std::array<std::string_view, 1> motion{kMotionFragment};
+    std::array<std::string_view, 1> reactive{kReactiveFragment};
     m_depthProgram = compileShaderProgram("Arm ASR D24S8-to-R32F depth adapter", vertex, depth);
     m_motionProgram = compileShaderProgram("Arm ASR NDC-to-pixel motion adapter", vertex, motion);
-    if (!m_depthProgram || !m_motionProgram) {
+    m_reactiveProgram = compileShaderProgram("Arm ASR reactive-mask adapter", vertex, reactive);
+    if (!m_depthProgram || !m_motionProgram || !m_reactiveProgram) {
         destroy();
         return false;
     }
     m_depthUniform = glGetUniformLocation(m_depthProgram, "u_depth");
     m_motionUniform = glGetUniformLocation(m_motionProgram, "u_motion");
     m_sizeUniform = glGetUniformLocation(m_motionProgram, "u_renderSize");
+    m_reactiveUniform = glGetUniformLocation(m_reactiveProgram, "u_reactive");
     glGenTextures(1, &m_depthTexture);
     glGenTextures(1, &m_motionTexture);
+    glGenTextures(1, &m_reactiveTexture);
     glGenFramebuffers(1, &m_framebuffer);
-    if (m_depthUniform < 0 || m_motionUniform < 0 || m_sizeUniform < 0 ||
-        !m_depthTexture || !m_motionTexture || !m_framebuffer) {
+    if (m_depthUniform < 0 || m_motionUniform < 0 || m_sizeUniform < 0 || m_reactiveUniform < 0 ||
+        !m_depthTexture || !m_motionTexture || !m_reactiveTexture || !m_framebuffer) {
         destroy();
         return false;
     }
-    for (auto texture : {m_depthTexture, m_motionTexture}) {
+    for (auto texture : {m_depthTexture, m_motionTexture, m_reactiveTexture}) {
         glBindTexture(GL_TEXTURE_2D, texture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -109,6 +123,10 @@ bool ArmAsrInputAdapter::resize(GLsizei width, GLsizei height) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16F, width, height, 0,
         GL_RG, GL_HALF_FLOAT, nullptr);
     if (glGetError() != GL_NO_ERROR) return false;
+    glBindTexture(GL_TEXTURE_2D, m_reactiveTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+        GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    if (glGetError() != GL_NO_ERROR) return false;
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_TEXTURE_2D, m_depthTexture, 0);
@@ -116,16 +134,21 @@ bool ArmAsrInputAdapter::resize(GLsizei width, GLsizei height) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_TEXTURE_2D, m_motionTexture, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D, m_reactiveTexture, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
     m_width = width;
     m_height = height;
     return true;
 }
 
 bool ArmAsrInputAdapter::render(
-    GLuint depthStencilTexture, GLuint motionNdcTexture, GLsizei width, GLsizei height
+    GLuint depthStencilTexture, GLuint motionNdcTexture, GLuint reactiveMaskTexture,
+    GLsizei width, GLsizei height
 ) {
     m_valid = false;
-    if (!depthStencilTexture || !motionNdcTexture || width <= 0 || height <= 0 || !prepare()) return false;
+    if (!depthStencilTexture || !motionNdcTexture || !reactiveMaskTexture ||
+        width <= 0 || height <= 0 || !prepare()) return false;
     GlStateGuard state;
     gl::clearErrors();
     if (!resize(width, height)) return false;
@@ -160,6 +183,15 @@ bool ArmAsrInputAdapter::render(
     glBindTexture(GL_TEXTURE_2D, motionNdcTexture);
     FullscreenQuad::draw();
 
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D, m_reactiveTexture, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUseProgram(m_reactiveProgram);
+    glUniform1i(m_reactiveUniform, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, reactiveMaskTexture);
+    FullscreenQuad::draw();
+
     m_valid = glGetError() == GL_NO_ERROR;
     return m_valid;
 }
@@ -170,12 +202,14 @@ void ArmAsrInputAdapter::destroy() {
     m_quad.reset();
     if (m_depthProgram) glDeleteProgram(m_depthProgram);
     if (m_motionProgram) glDeleteProgram(m_motionProgram);
+    if (m_reactiveProgram) glDeleteProgram(m_reactiveProgram);
     if (m_depthTexture) glDeleteTextures(1, &m_depthTexture);
     if (m_motionTexture) glDeleteTextures(1, &m_motionTexture);
+    if (m_reactiveTexture) glDeleteTextures(1, &m_reactiveTexture);
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
-    m_depthProgram = m_motionProgram = 0;
-    m_depthTexture = m_motionTexture = m_framebuffer = 0;
-    m_depthUniform = m_motionUniform = m_sizeUniform = -1;
+    m_depthProgram = m_motionProgram = m_reactiveProgram = 0;
+    m_depthTexture = m_motionTexture = m_reactiveTexture = m_framebuffer = 0;
+    m_depthUniform = m_motionUniform = m_reactiveUniform = m_sizeUniform = -1;
     m_width = m_height = 0;
     m_attempted = m_valid = false;
 }
