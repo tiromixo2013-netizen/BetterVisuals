@@ -1,0 +1,67 @@
+# SGSR AI — FSRCNN-Small x2 pretrained model compatibility
+
+Status: candidate selected for conversion/profiling; **not integrated and not yet validated on SM6225**.
+
+## Selected source artifact
+
+- Repository: https://github.com/Saafke/FSRCNN_Tensorflow
+- Artifact: `models/FSRCNN-small_x2.pb`
+- Published file size: 9,595 bytes.
+- The repository README states that the x2/x3/x4 models were trained on T91 and fine-tuned on General100.
+- The source model is single-channel (luminance) and uses x2 sub-pixel reconstruction.
+- Small architecture parameters: d=32, s=5, m=1.
+- Source README says FSRCNN-small trades some quality for speed.
+
+Do not silently substitute the full FSRCNN x2 model or another repository's checkpoint: tensor names, layer shapes, padding, PReLU parameters and output conventions can differ.
+
+## Graph contract to preserve
+
+1. Input: one-channel normalized luminance, NHWC.
+2. Feature extraction: Conv2D 5x5, 1 -> 32, SAME; bias; channel-wise PReLU.
+3. Shrinking: Conv2D 1x1, 32 -> 5; bias; PReLU.
+4. Mapping: Conv2D 3x3, 5 -> 5, one mapping layer; bias; PReLU.
+5. Expanding: Conv2D 1x1, 5 -> 32; bias; PReLU.
+6. Reconstruction: Conv2D 1x1, 32 -> 4; bias.
+7. Pixel shuffle / DepthToSpace, block size 2.
+8. Output: one-channel luminance at exactly 2x width and height.
+
+The exact padding and tensor ordering must be taken from the frozen graph, not guessed from this summary. Verify borders and output range against the original TensorFlow/OpenCV reference before conversion is accepted.
+
+## HVX / Hexagon mapping assessment
+
+| Operation | Proposed implementation | Assessment |
+|---|---|---|
+| Conv2D 5x5 / 3x3 / 1x1 | INT8 HVX convolution kernels | Candidate; validate layouts, padding and accumulation |
+| Bias | folded into quantized convolution where legal | Candidate |
+| PReLU | rewrite as Relu(x) - alpha * Relu(-x), or a verified quantized equivalent | Do not assume a native Hexagon PReLU op |
+| DepthToSpace x2 | GLES shader or verified DSP op | Prefer GLES for final rearrangement if DSP delegate lacks it |
+| Quantize/dequantize | calibrated fixed-point boundaries | Must validate saturation and scale/zero-point |
+
+A public TensorFlow Lite Hexagon delegate operator list includes Conv2D, DepthToSpace, Mul, Add, Sub, Neg, Relu and Quantize, with constraints. That list is evidence of operator-family precedent only; it does **not** prove that the exact Qualcomm AI Direct SDK/runtime on the SM6225 accepts this graph or that this model will execute on V66 HVX.
+
+## Required conversion and acceptance gates
+
+1. Freeze the exact PB artifact and record SHA-256, graph input/output names, shapes, ops and tensor layouts.
+2. Run reference inference on fixed luminance test images and save outputs.
+3. Convert to TFLite/ONNX only through a reproducible exporter; compare FP32 output against the frozen PB.
+4. Rewrite PReLU only if needed and compare numerically against original.
+5. Perform representative calibration using game-like luminance frames; produce INT8 weights/activations with recorded scales and zero-points.
+6. Compare INT8 output against FP32 (PSNR/SSIM and max/mean absolute error); reject quantization if artifacts exceed the agreed threshold.
+7. Compile and execute using the actual V66-capable Qualcomm runtime/toolchain. Record backend identity and DSP execution counters; reject silent CPU fallback.
+8. Transfer the resulting luminance buffer into the GLES renderer, verify format/stride/synchronization and compare the presented image against the reference.
+9. Benchmark latency, CPU time, DSP time, memory traffic and end-to-end frame time on SM6225.
+
+## Explicit non-claims
+
+- This is a spatial single-frame SR model. It has no optical flow, motion vectors, temporal history or temporal confidence input.
+- It does not implement the temporal branch of SGSR AI.
+- The published PB file is not an INT8 Hexagon UDO.
+- No V66 binary, QNN/AI Direct package, DSP-to-EGL zero-copy path or device benchmark is included here.
+- BetterVisuals remains GLES-only for rendering and presentation. A DSP backend, if proven, is inference only; output returns to GLES.
+- No Vulkan renderer or Vulkan compute path is introduced.
+
+## References
+
+- FSRCNN-TensorFlow pretrained models and training notes: https://github.com/Saafke/FSRCNN_Tensorflow
+- FSRCNN source graph implementation: https://github.com/Saafke/FSRCNN_Tensorflow/blob/master/fsrcnn.py
+- TensorFlow Lite Hexagon delegate operator coverage (reference only): https://android.googlesource.com/platform/external/tensorflow/+/fefc192ea12/tensorflow/lite/delegates/hexagon
