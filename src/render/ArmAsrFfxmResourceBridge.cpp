@@ -31,7 +31,8 @@
 namespace bv::render {
 
 bool ArmAsrFfxmResourceBridge::convertFormat(
-    arm::FfxmSurfaceFormat format, ArmAsrGlesResourceDesc& out
+    arm::FfxmSurfaceFormat format, ArmAsrGlesResourceDesc& out,
+    bool applyGlesWorkarounds
 ) {
     switch (format) {
         case arm::FFXM_SURFACE_FORMAT_R32G32B32A32_FLOAT:
@@ -41,13 +42,28 @@ bool ArmAsrFfxmResourceBridge::convertFormat(
         case arm::FFXM_SURFACE_FORMAT_R32G32_FLOAT:
             out.internalFormat = GL_RG32F; out.format = GL_RG; out.type = GL_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R16G16_FLOAT:
-            out.internalFormat = GL_RG16F; out.format = GL_RG; out.type = GL_HALF_FLOAT; return true;
+            if (applyGlesWorkarounds) {
+                out.internalFormat = GL_RGBA16F; out.format = GL_RGBA; out.type = GL_HALF_FLOAT;
+            } else {
+                out.internalFormat = GL_RG16F; out.format = GL_RG; out.type = GL_HALF_FLOAT;
+            }
+            return true;
         case arm::FFXM_SURFACE_FORMAT_R16_FLOAT:
-            out.internalFormat = GL_R16F; out.format = GL_RED; out.type = GL_HALF_FLOAT; return true;
+            if (applyGlesWorkarounds) {
+                out.internalFormat = GL_R32F; out.format = GL_RED; out.type = GL_FLOAT;
+            } else {
+                out.internalFormat = GL_R16F; out.format = GL_RED; out.type = GL_HALF_FLOAT;
+            }
+            return true;
         case arm::FFXM_SURFACE_FORMAT_R32_FLOAT:
             out.internalFormat = GL_R32F; out.format = GL_RED; out.type = GL_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R8_UNORM:
-            out.internalFormat = 0x8229; out.format = GL_RED; out.type = GL_UNSIGNED_BYTE; return true;
+            if (applyGlesWorkarounds) {
+                out.internalFormat = GL_R32F; out.format = GL_RED; out.type = GL_FLOAT;
+            } else {
+                out.internalFormat = 0x8229; out.format = GL_RED; out.type = GL_UNSIGNED_BYTE;
+            }
+            return true;
         case arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM:
             out.internalFormat = 0x8058; out.format = GL_RGBA; out.type = GL_UNSIGNED_BYTE; return true;
         case arm::FFXM_SURFACE_FORMAT_R32_UINT:
@@ -61,7 +77,8 @@ bool ArmAsrFfxmResourceBridge::convertFormat(
 
 bool ArmAsrFfxmResourceBridge::convertDescription(
     const arm::FfxmResourceDescription& source,
-    ArmAsrGlesResourceDesc& destination
+    ArmAsrGlesResourceDesc& destination,
+    bool applyGlesWorkarounds
 ) {
     if (source.type == arm::FFXM_RESOURCE_TYPE_BUFFER) {
         if (!source.size || source.size > static_cast<uint32_t>(
@@ -88,7 +105,7 @@ bool ArmAsrFfxmResourceBridge::convertDescription(
     } else {
         destination.mipLevels = static_cast<GLsizei>(source.mipCount);
     }
-    return convertFormat(source.format, destination);
+    return convertFormat(source.format, destination, applyGlesWorkarounds);
 }
 
 bool ArmAsrFfxmResourceBridge::createResource(
@@ -96,7 +113,9 @@ bool ArmAsrFfxmResourceBridge::createResource(
     arm::FfxmResourceInternal& outResource
 ) {
     ArmAsrGlesResourceDesc desc;
-    if (!convertDescription(description.resourceDescription, desc)) return false;
+    // Apply Arm's GLES storage-format fallbacks only to textures allocated by
+    // this backend. Imported game textures must retain their actual GL format.
+    if (!convertDescription(description.resourceDescription, desc, true)) return false;
     auto const handle = m_registry.create(desc);
     if (!handle || handle > static_cast<ArmAsrResourceHandle>(
             std::numeric_limits<int32_t>::max())) return false;
@@ -110,7 +129,7 @@ bool ArmAsrFfxmResourceBridge::registerResource(
     arm::FfxmResourceInternal& outResource
 ) {
     ArmAsrGlesResourceDesc desc;
-    if (!convertDescription(resource.description, desc) || !resource.resource) return false;
+    if (!convertDescription(resource.description, desc, false) || !resource.resource) return false;
     auto const object = static_cast<GLuint>(
         reinterpret_cast<std::uintptr_t>(resource.resource));
     if (!object) return false;
