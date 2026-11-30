@@ -29,6 +29,7 @@ public:
     void setApi(ArmAsrGlesBindingApi api) { m_api = api; }
     bool bind(const arm::FfxmComputeJobDescription& job, GLuint program);
     void restore();
+    static void restoreCallback(void* userData);
 
 private:
     const ArmAsrGlesResourceRegistry& m_resources;
