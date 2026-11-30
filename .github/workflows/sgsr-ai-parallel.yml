@@ -76,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Python model dependencies
-        run: python -m pip install --disable-pip-version-check torch pillow numpy
+        run: python -m pip install --disable-pip-version-check torch pillow numpy opencv-python-headless==4.10.0.84
       - name: Run temporal model contract tests
         run: python -m unittest tests.test_sgsr_ai_temporal_luma tests.test_sgsr_ai_training tests.test_sgsr_ai_int8_calibration
       - name: Build and run portable backend contract test
