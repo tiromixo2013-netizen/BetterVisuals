@@ -74,6 +74,15 @@
             "type": "title",
             "name": "Rendering"
         },
+        "cpu-low-overhead-diagnostics": {
+            "type": "bool",
+            "name": "CPU Atlas Diagnostics (Android)",
+            "description": "Opt-in CPU timing and quad counts for Cocos sprite-batch draws. Logs 128-sample averages; does not replace the original renderer or enable instancing.",
+            "default": false,
+            "platforms": [
+                "android"
+            ]
+        },
         "render-gpu-diagnostics": {
             "type": "bool",
             "name": "Render GPU Diagnostics (Android)",
