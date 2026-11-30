@@ -25,7 +25,7 @@ void main() {
 
     // Pass 1: coarse block motion with conditional diagonal probes for fast movement.
     constexpr char kMotionFragment[] = R"glsl(
-precision mediump float;
+precision highp float;
 varying vec2 v_uv;
 uniform sampler2D u_previous;
 uniform sampler2D u_current;
