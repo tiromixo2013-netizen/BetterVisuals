@@ -69,8 +69,18 @@ def main() -> None:
     fp32 = ort.InferenceSession(str(args.model), providers=["CPUExecutionProvider"])
     if len(fp32.get_inputs()) != 1 or len(fp32.get_outputs()) != 1:
         raise RuntimeError("Expected one luminance input and one luminance output")
-    input_name = fp32.get_inputs()[0].name
-    output_name = fp32.get_outputs()[0].name
+    input_meta = fp32.get_inputs()[0]
+    output_meta = fp32.get_outputs()[0]
+    if len(input_meta.shape) != 4 or len(output_meta.shape) != 4:
+        raise RuntimeError(
+            f"Expected rank-4 NHWC tensors; input={input_meta.shape}, output={output_meta.shape}"
+        )
+    if input_meta.shape[-1] not in (1, "1", None):
+        raise RuntimeError(f"Expected single-channel luma input, got {input_meta.shape}")
+    if output_meta.shape[-1] not in (1, "1", None):
+        raise RuntimeError(f"Expected single-channel luma output, got {output_meta.shape}")
+    input_name = input_meta.name
+    output_name = output_meta.name
 
     reader = LumaCalibrationReader(paths, input_name)
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -98,6 +108,11 @@ def main() -> None:
         reference = fp32.run([output_name], {input_name: sample})[0]
         quantized = int8.run([int8.get_outputs()[0].name],
                              {int8.get_inputs()[0].name: sample})[0]
+        expected_shape = (sample.shape[0], sample.shape[1] * 2, sample.shape[2] * 2, 1)
+        if reference.shape != expected_shape:
+            raise RuntimeError(
+                f"FP32 model violated x2 NHWC contract: expected={expected_shape}, got={reference.shape}"
+            )
         if reference.shape != quantized.shape:
             raise RuntimeError(
                 f"INT8 output shape mismatch: FP32={reference.shape}, INT8={quantized.shape}"
@@ -109,8 +124,19 @@ def main() -> None:
         max_rel = max(max_rel, float((delta / np.maximum(np.abs(reference), 1e-4)).max()))
 
     mean_abs = sum_abs / max(count, 1)
+    def file_sha256(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
     report = {
         "fp32_model": str(args.model),
+        "fp32_model_sha256": file_sha256(args.model),
+        "calibration_image_manifest": [
+            {"path": str(path), "sha256": file_sha256(path)} for path in paths
+        ],
         "int8_qdq_model": str(args.output),
         "calibration_images_found": len(paths),
         "calibration_samples_used": len(reader.samples),
