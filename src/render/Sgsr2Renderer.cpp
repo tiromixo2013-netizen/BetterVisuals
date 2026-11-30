@@ -29,7 +29,7 @@ uniform sampler2D u_motion;
 in highp vec2 v_uv;
 layout(location = 0) out vec4 outVelocity;
 void main() {
-    vec4 rawMotion = texture(u_motion, v_uv);
+    vec4 rawMotion = texelFetch(u_motion, ivec2(gl_FragCoord.xy), 0);
     if (rawMotion.a <= 0.0) {
         outVelocity = vec4(0.0);
         return;
