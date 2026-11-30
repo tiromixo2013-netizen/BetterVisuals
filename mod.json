@@ -119,10 +119,10 @@
         "android"
       ]
     },
-    "gles-fg-2-enabled": {
+    "gles-fg-3-enabled": {
       "type": "bool",
       "name": "GLES FG 3.0 (Motion Vectors)",
-      "description": "Experimental x2-x4 frame generation. Prefers validated Cocos sprite motion vectors, then optional Adreno GL_QCOM_motion_estimation hardware block matching, then the built-in GLES block-search fallback. Requires EGL presentation timestamps; late generated frames are dropped.",
+      "description": "Native-resolution experimental x2-x4 frame generation. Prefers validated Cocos sprite motion vectors, then optional Adreno GL_QCOM_motion_estimation hardware block matching, then the built-in GLES block-search fallback. Requires EGL presentation timestamps; late generated frames are dropped.",
       "default": false,
       "platforms": [
         "android"
@@ -141,7 +141,7 @@
       "platforms": [
         "android"
       ],
-      "enable-if": "gles-fg-2-enabled"
+      "enable-if": "gles-fg-3-enabled"
     },
     "smart-frame-pacing-enabled": {
       "type": "bool",
