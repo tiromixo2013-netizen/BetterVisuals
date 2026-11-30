@@ -52,3 +52,12 @@ The expanded model and GLES consumer contract are documented in `docs/SGSR_AI_HY
 The intended model is a one-channel QuickSRNet-Small-derived INT8 luma network with an optional motion-gated temporal feature path. The stock spatial RGB QuickSRNet is not assumed to be directly reusable: the one-channel temporal graph requires training/fine-tuning and calibration. GLES consumes the DSP luma output, samples current UV, and may conservatively reproject prior luma only when a validated motion texture is available.
 
 Important implementation boundary: the repository currently has CPU-side per-sprite position history only. It does not yet have a GPU motion-vector texture/MRT path, trained model weights, complete V66 UDO graph, DSP-to-GLES bridge, or renderer wiring. The new shader is a reference artifact and is not active in gameplay. Temporal accumulation must remain disabled until the motion texture and history validity are proven.
+
+
+## Temporal luma model scaffold (2026-11-30)
+
+Added:
+- `tools/sgsr_ai_temporal_luma_model.py`: trainable 2x luma graph scaffold with current Y, motion-warped previous Y, and confidence inputs; ONNX export entry point.
+- `docs/SGSR_AI_TEMPORAL_LUMA_OPERATOR_MAP.md`: 11-convolution graph mapping, quantization requirements, tile/halo constraints, and validation gates.
+
+This is architecture source only. The graph has no trained weights or INT8 calibration. The current HVX source remains a single pointwise primitive and does not implement the graph's 3x3 convolutions. The model is not wired to the game renderer or GLES shader. No Android64 build or M14 device validation is claimed.
