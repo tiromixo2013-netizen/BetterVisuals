@@ -51,9 +51,13 @@ bool ArmAsrGlesFragmentExecutor::execute(
     for (GLuint i = 0; i < job.pipeline->uavTextureCount; ++i)
         if (job.pipeline->uavTextureBindings[i].bindSet != 1 ||
             job.pipeline->uavTextureBindings[i].bindCount != 1) return false;
-    for (GLuint i = 0; i < job.pipeline->constCount; ++i)
+    for (GLuint i = 0; i < job.pipeline->constCount; ++i) {
         if (job.pipeline->constantBufferBindings[i].bindSet != 0 ||
-            job.pipeline->constantBufferBindings[i].bindCount != 1) return false;
+            job.pipeline->constantBufferBindings[i].bindCount != 1 ||
+            job.cbs[i].num32BitEntries == 0 ||
+            job.cbs[i].num32BitEntries > FFXM_MAX_CONST_SIZE)
+            return false;
+    }
 
     // FFXM packs job resources by binding-array ordinal. Validate those
     // handles before invoking the GL binder; slotIndex is not an array index.
