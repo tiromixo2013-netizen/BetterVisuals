@@ -113,16 +113,47 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
         if (m_persistent) {
             auto const storageFlags = MapWrite | MapPersistent | MapCoherent | DynamicStorage;
             auto const mapFlags = MapWrite | MapPersistent | MapCoherent;
+            // Do not let an unsupported/failed immutable allocation disable the
+            // stream: recreate the ring as mutable buffers below.
+            while (glGetError() != GL_NO_ERROR) {}
             bufferStorage(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, storageFlags);
-            m_mapped[i] = mapBufferRange(ArrayBuffer, 0,
-                static_cast<std::intptr_t>(m_capacityBytes), mapFlags);
-            if (!m_mapped[i]) {
-                reset();
-                return false;
+            if (glGetError() == GL_NO_ERROR) {
+                m_mapped[i] = mapBufferRange(ArrayBuffer, 0,
+                    static_cast<std::intptr_t>(m_capacityBytes), mapFlags);
+            }
+            if (!m_mapped[i] || glGetError() != GL_NO_ERROR) {
+                m_persistent = false;
+                break;
             }
         }
         else {
             bufferData(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, StreamDraw);
+        }
+    }
+
+    if (!m_persistent && caps.persistentMapping && bufferStorage && mapBufferRange) {
+        // Immutable storage cannot be converted back to mutable storage. Delete
+        // any partially initialized persistent objects and rebuild the whole
+        // ring with the portable BufferData path.
+        deleteBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
+        m_buffers = {};
+        m_mapped = {};
+        genBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
+        if (std::any_of(m_buffers.begin(), m_buffers.end(), [](GLuint id) { return id == 0; })) {
+            deleteBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
+            m_buffers = {};
+            m_capacityBytes = 0;
+            return false;
+        }
+        for (auto id : m_buffers) {
+            bindBuffer(ArrayBuffer, id);
+            bufferData(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, StreamDraw);
+            if (glGetError() != GL_NO_ERROR) {
+                deleteBuffers(static_cast<GLsizei>(m_buffers.size()), m_buffers.data());
+                m_buffers = {};
+                m_capacityBytes = 0;
+                return false;
+            }
         }
     }
     m_ready = true;
@@ -146,7 +177,7 @@ bool CpuLowOverheadInstanceBuffer::beginFrame() {
     m_current = (m_current + 1u) % BufferCount;
     auto& fence = m_fences[m_current];
     if (fence) {
-        auto const status = clientWaitSync(fence, 0, 0);
+        auto const status = clientWaitSync(fence, SyncFlushCommands, 0);
         if (status == TimeoutExpired) return false;
         if (status == WaitFailed) {
             m_ready = false;
