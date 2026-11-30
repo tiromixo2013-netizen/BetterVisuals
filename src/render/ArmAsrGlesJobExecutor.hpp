@@ -13,14 +13,16 @@ struct ArmAsrGlesComputeApi {
     using MemoryBarrier = void (*)(GLbitfield);
     using ResolveProgram = GLuint (*)(const arm::FfxmPipelineState&, void*);
     using BindResources = bool (*)(const arm::FfxmComputeJobDescription&, GLuint, void*);
+    using RestoreResources = void (*)(void*);
 
     DispatchCompute dispatchCompute = nullptr;
     MemoryBarrier memoryBarrier = nullptr;
     ResolveProgram resolveProgram = nullptr;
     BindResources bindResources = nullptr;
+    RestoreResources restoreResources = nullptr;
 
     bool ready() const {
-        return dispatchCompute && memoryBarrier && resolveProgram && bindResources;
+        return dispatchCompute && memoryBarrier && resolveProgram && bindResources && restoreResources;
     }
 };
 
