@@ -18,7 +18,7 @@ def main() -> None:
     assert detour.count("eglSwapBuffers(display, surface)") == 3
     assert "presentGeneratedFrame()" in detour
     assert "g_androidFrameHistory.generate(factor)" in detour
-    assert "g_androidFrameHistory.presentAfmeFrame(factor)" in detour
+    assert "g_androidFrameHistory.presentAfmeFrame()" in detour
     assert "g_glesMultiFgMultiplier" in detour
     assert "scheduleRealFrame" in detour
     assert "scheduleGeneratedFrame" in detour
