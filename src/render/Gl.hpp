@@ -61,3 +61,9 @@ namespace bv::render::gl {
 #ifndef GL_R32F
 #define GL_R32F 0x822E
 #endif
+#ifndef GL_RG
+#define GL_RG 0x8227
+#endif
+#ifndef GL_RG16F
+#define GL_RG16F 0x822F
+#endif
