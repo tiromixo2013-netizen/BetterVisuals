@@ -67,7 +67,16 @@ void MotionVectorHistory::recordScreen(cocos2d::CCSprite* sprite, float const* m
     // Batch nodes expose descendants that may be present in the atlas list but
     // explicitly hidden. Do not create temporal history for non-rendered sprites.
     if (!sprite || !sprite->isVisible() || !mvp || m_frame == 0) return;
-    auto const quad = sprite->getQuad();
+    // Batched sprites are submitted from CCTextureAtlas, not directly from
+    // CCSprite::m_sQuad. Read the exact atlas slot consumed by the batch draw.
+    // Standalone sprites have no atlas and continue to use their own quad.
+    auto quad = sprite->getQuad();
+    if (auto* atlas = sprite->getTextureAtlas()) {
+        auto const atlasIndex = sprite->getAtlasIndex();
+        auto* atlasQuads = atlas->getQuads();
+        if (!atlasQuads || atlasIndex >= atlas->getTotalQuads()) return;
+        quad = atlasQuads[atlasIndex];
+    }
     std::array<cocos2d::ccVertex3F, 4> const vertices{{
         quad.bl.vertices, quad.br.vertices, quad.tl.vertices, quad.tr.vertices
     }};
