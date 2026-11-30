@@ -1768,7 +1768,7 @@ namespace {
                 // unavailable vectors leave the image-based estimator as fallback.
                 GLuint gameMotionTexture = 0;
                 if (g_motionVectorSidecar.render(g_motionVectorHistory,
-                    std::max<GLsizei>(1, m_width / 2), std::max<GLsizei>(1, m_height / 2)) &&
+                    std::max<GLsizei>(1, m_width / 4), std::max<GLsizei>(1, m_height / 4)) &&
                     g_motionVectorSidecar.valid()) {
                     gameMotionTexture = g_motionVectorSidecar.texture();
                 }
