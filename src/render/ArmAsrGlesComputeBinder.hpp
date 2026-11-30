@@ -4,6 +4,10 @@
 #include <host/ffxm_types.h>
 #include <array>
 
+#ifndef GL_READ_ONLY
+#define GL_READ_ONLY 0x88B8
+#endif
+
 namespace bv::render {
 
 struct ArmAsrGlesBindingApi {
