@@ -1,4 +1,5 @@
 #include "CpuLowOverheadAtlasInstancedStream.hpp"
+#include "CpuLowOverheadCapabilities.hpp"
 
 #include <Geode/cocos/include/ccTypes.h>
 
@@ -66,6 +67,8 @@ bool CpuLowOverheadAtlasInstancedStream::initialize(GLuint atlasVertexBuffer, GL
 #ifdef __ANDROID__
     if (eglGetCurrentContext() == EGL_NO_CONTEXT || atlasVertexBuffer == 0 ||
         maxVertexAttributes < 12) return false;
+    auto const caps = probeCpuLowOverheadCapabilities();
+    if (!caps.instancingReady() || caps.maxVertexAttributes < 12) return false;
     m_atlasVbo = atlasVertexBuffer;
     m_maxVertexAttributes = maxVertexAttributes;
     return true;
