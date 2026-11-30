@@ -42,6 +42,8 @@ private:
     std::array<GLint, FFXM_MAX_NUM_CONST_BUFFERS> m_oldUbo = {};
     GLint m_oldActiveTexture = GL_TEXTURE0;
     GLint m_oldUniformBuffer = 0;
+    GLuint m_savedTextureUnits = 0, m_savedImageUnits = 0;
+    GLuint m_savedSsboBindings = 0, m_savedUboBindings = 0;
     bool m_bound = false;
     GLuint m_constantBuffers[FFXM_MAX_NUM_CONST_BUFFERS] = {};
 };
