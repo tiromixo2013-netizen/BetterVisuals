@@ -39,8 +39,8 @@ private:
     GLint m_previousOutputUniform = -1;
     GLint m_motionDepthUniform = -1;
     GLint m_colorUniform = -1;
-    GLuint m_convertParamsBlock = GL_INVALID_INDEX;
-    GLuint m_upscaleParamsBlock = GL_INVALID_INDEX;
+    GLuint m_convertParamsBlock = 0xFFFFFFFFu;
+    GLuint m_upscaleParamsBlock = 0xFFFFFFFFu;
     GLsizei m_renderWidth = 0;
     GLsizei m_renderHeight = 0;
     GLsizei m_outputWidth = 0;
