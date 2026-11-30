@@ -16,7 +16,7 @@ struct CpuLowOverheadCapabilities {
     GLint maxVertexBufferBindings = 0;
 
     bool instancingReady() const {
-        return gles3 && instancedDraw && attributeDivisor && syncObjects;
+        return gles3 && instancedDraw && attributeDivisor;
     }
 
     bool persistentMappingReady() const {
