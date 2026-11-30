@@ -21,6 +21,8 @@ bool ArmAsrGlesJobExecutor::execute(
     auto const program = m_api.resolveProgram(compute.pipeline, userData);
     if (!program || !m_api.bindResources(compute, program, userData)) return false;
 
+    // Ignore errors left by unrelated game rendering before measuring this job.
+    while (glGetError() != GL_NO_ERROR) {}
     GLint previousProgram = 0;
     glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
     glUseProgram(program);
