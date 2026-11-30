@@ -19,6 +19,12 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ninja-build
+          ninja --version
+
       - name: Build Android64 Geode mod
         id: build
         uses: geode-sdk/build-geode-mod@main
