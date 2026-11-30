@@ -86,12 +86,12 @@ bool MotionVectorSidecar::initialize() {
     }
     glGenTextures(1, &m_texture);
     glGenFramebuffers(1, &m_framebuffer);
-    if (!m_texture || !m_framebuffer || !m_stream.initialize(65536)) {
+    if (!m_texture || !m_framebuffer || !m_stream.initialize(131072)) {
         destroy();
         return false;
     }
     gl::configureTexture(m_texture);
-    m_vertices.reserve(4096);
+    m_vertices.reserve(65536);
     return true;
 }
 
