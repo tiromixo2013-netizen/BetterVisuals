@@ -140,9 +140,22 @@ bool MotionVectorSidecar::render(
     gl::clearErrors();
     if (!initialize()) return false;
 
-    m_vertices.clear();
-    history.appendGpuVertices(m_vertices);
-    auto const& vertices = m_vertices;
+    if (!m_stream.beginFrame()) return false;
+
+    auto* const mapped = static_cast<MotionVectorHistory::GpuVertex*>(m_stream.mappedData());
+    std::size_t vertexCount = 0;
+    if (mapped) {
+        // Persistent path: generate directly into the CPU-mapped GPU buffer,
+        // avoiding the temporary vector and its second memcpy.
+        vertexCount = history.writeGpuVertices(
+            mapped, m_stream.capacityBytes() / sizeof(MotionVectorHistory::GpuVertex));
+    }
+    else {
+        // Portable fallback: retain the reusable vector, then BufferSubData.
+        m_vertices.clear();
+        history.appendGpuVertices(m_vertices);
+        vertexCount = m_vertices.size();
+    }
 
     auto const positionAttribute = static_cast<GLuint>(m_positionLocation);
     auto const motionAttribute = static_cast<GLuint>(m_motionLocation);
@@ -161,12 +174,14 @@ bool MotionVectorSidecar::render(
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearColor(0.f, 0.f, 0.f, 0.f);
     glClear(GL_COLOR_BUFFER_BIT);
-    if (vertices.empty()) {
+    if (vertexCount == 0) {
         m_valid = glGetError() == GL_NO_ERROR;
         return m_valid;
     }
-    auto const uploadBytes = vertices.size() * sizeof(vertices[0]);
-    if (!m_stream.beginFrame() || !m_stream.upload(vertices.data(), uploadBytes)) return false;
+    if (!mapped) {
+        auto const uploadBytes = vertexCount * sizeof(m_vertices[0]);
+        if (!m_stream.upload(m_vertices.data(), uploadBytes)) return false;
+    }
 
     glBindBuffer(GL_ARRAY_BUFFER, m_stream.currentBuffer());
     glUseProgram(m_program);
@@ -182,7 +197,7 @@ bool MotionVectorSidecar::render(
     glVertexAttribPointer(confidenceAttribute, 1, GL_FLOAT, GL_FALSE,
         stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, confidence)));
 
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertexCount));
     m_stream.endFrame();
     m_valid = glGetError() == GL_NO_ERROR;
     return m_valid;
