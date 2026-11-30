@@ -6,21 +6,15 @@
 namespace bv::render::gl {
 
     // GLES2 headers do not declare the GLES3 core invalidation entrypoint.
-    // Resolve it at runtime, with the GLES2 EXT discard equivalent as fallback.
+    // Resolve the GLES3 core symbol at runtime; silently skip on GLES2 devices.
     inline void discardFramebufferAttachment(GLenum target, GLenum attachment) {
         using DiscardProc = void (*)(GLenum, GLsizei, GLenum const*);
         static auto invalidate = reinterpret_cast<DiscardProc>(
             eglGetProcAddress("glInvalidateFramebuffer")
         );
-        static auto discardExt = reinterpret_cast<DiscardProc>(
-            eglGetProcAddress("glDiscardFramebufferEXT")
-        );
+        if (!invalidate) return;
         GLenum const attachments[] = {attachment};
-        if (invalidate) {
-            invalidate(target, 1, attachments);
-        } else if (discardExt) {
-            discardExt(target, 1, attachments);
-        }
+        invalidate(target, 1, attachments);
     }
 
     inline void clearErrors() {
