@@ -2,6 +2,19 @@
 
 #include <Geode/cocos/platform/CCGL.h>
 
+#ifndef GL_RGBA16F
+#define GL_RGBA16F 0x881A
+#endif
+#ifndef GL_HALF_FLOAT
+#define GL_HALF_FLOAT 0x140B
+#endif
+#ifndef GL_UNIFORM_BUFFER
+#define GL_UNIFORM_BUFFER 0x8A11
+#endif
+#ifndef GL_SHADER_STORAGE_BUFFER
+#define GL_SHADER_STORAGE_BUFFER 0x90D2
+#endif
+
 #include <cstdint>
 #include <unordered_map>
 
@@ -27,7 +40,7 @@ struct ArmAsrGlesResourceDesc {
 };
 
 struct ArmAsrGlesResource {
-    ArmAsrResourceDesc desc;
+    ArmAsrGlesResourceDesc desc;
     GLuint object = 0;
     bool owned = false;
 };
