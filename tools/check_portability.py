@@ -89,6 +89,32 @@ def main() -> int:
             f"{relative(SHADER_PROGRAM)}: expected exactly two shader preludes"
         )
 
+    sgsr2 = (RENDER / "Sgsr2Renderer.cpp").read_text(encoding="utf-8")
+    required_sgsr2_contracts = (
+        "params.scaleRatio[0] = static_cast<float>(ow) / rw;",
+        "params.scaleRatio[1] = static_cast<float>(oh) / rh;",
+        "params.renderSizeRcp[0] = 1.f / rw;",
+        "params.renderSizeRcp[1] = 1.f / rh;",
+    )
+    for required in required_sgsr2_contracts:
+        if required not in sgsr2:
+            failures.append(
+                f"{relative(RENDER / 'Sgsr2Renderer.cpp')}: missing SGSR2 dimension contract {required}"
+            )
+
+    arm_asr = (RENDER / "ArmAsrInputAdapter.cpp").read_text(encoding="utf-8")
+    required_asr_contracts = (
+        "GL_R32F",
+        "GL_RG16F",
+        "-0.5 * u_renderSize.x * source.x",
+        "0.5 * u_renderSize.y * source.y",
+    )
+    for required in required_asr_contracts:
+        if required not in arm_asr:
+            failures.append(
+                f"{relative(RENDER / 'ArmAsrInputAdapter.cpp')}: missing Arm ASR input contract {required}"
+            )
+
     for path in source_files:
         text = path.read_text(encoding="utf-8")
         for label, pattern in BANNED_GL.items():
