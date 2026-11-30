@@ -24,7 +24,17 @@ Source: `docs/snippets/sgsr_ai_hvx_pw4x4_v66.c`.
 - This reduces repeated activation-vector loads compared with invoking the one-output primitive four times, subject to compiler scheduling and measured memory behavior.
 - It is still pointwise convolution only; it does not implement spatial 3x3/5x5 filters, depthwise convolution, requantization, residual fusion, or a model graph.
 
-The build harness `tools/sgsr_ai/build_v66_pw4.sh` compiles both primitives as V66 HVX object files after running the host arithmetic oracle. Run `bash -n tools/sgsr_ai/build_v66_pw4.sh` to validate shell syntax. A successful object build is not equivalent to a UDO package or runtime dispatch.
+The build harness `tools/sgsr_ai/build_v66_pw4.sh` compiles both primitives as V66 HVX object files after running the host arithmetic oracle. The harness runs the single-output and four-output pointwise host oracles plus the depthwise 3x3 luma oracle, then compiles the two pointwise HVX objects. Run `bash -n tools/sgsr_ai/build_v66_pw4.sh` to validate shell syntax. Depthwise currently has no HVX object. A successful object build is not equivalent to a UDO package or runtime dispatch.
+
+### Depthwise 3x3 luma reference
+
+Sources:
+- `docs/snippets/sgsr_ai_depthwise3x3_reference.c`
+- `docs/snippets/sgsr_ai_depthwise3x3_reference_test.c`
+
+This is a bit-exact scalar oracle for a single planar luma plane: unsigned INT8 activations centered by the input zero point, signed INT8 3x3 weights, INT32 bias and accumulation, and explicit zero-point padding at image borders. It is **not** an HVX kernel and is not dispatched to the DSP. Its purpose is to lock down padding and quantized arithmetic before writing a correct vector implementation. The test checks all 25 output positions of a 5x5 input, including edges and corners.
+
+The build harness runs this oracle alongside the pointwise layout tests before attempting any Hexagon compilation. Depthwise HVX vectorization remains the next implementation task; do not count this reference as DSP acceleration.
 
 ## UDO operation interface requirements
 The eventual UDO must expose tensor metadata and validate:
@@ -70,4 +80,4 @@ References:
 7. Measure end-to-end latency, memory traffic, power and thermals before enabling the setting by default.
 
 ## Status
-Two kernel source prototypes (one-output and four-output activation-reuse pointwise), a host-side reference test, and `tools/sgsr_ai/build_v66_pw4.sh` build harness now exist. The four-output kernel reuses each loaded activation vector across four output-channel accumulators. The original single-output host reference passed its boundary and deterministic-random cases. The new four-output host layout oracle also passed (4 outputs × 64 pixels × 3 input groups) under `cc -std=c11 -O2 -Wall -Wextra -Werror`. The build harness shell syntax passed `bash -n`. The Qualcomm V66 compiler was not available here, so no HVX object was built. UDO wrapper, registration package, DSP numerical test, GLES buffer import, and device measurements remain unimplemented. The script targets the QAIRT-documented V66 DSP toolchain (Hexagon SDK 4.1.0 + Hexagon Tools 8.4.06); it intentionally stops rather than silently compiling for ARM when those tools are absent.
+Two HVX pointwise kernel source prototypes (one-output and four-output activation-reuse), their host-side layout tests, a scalar depthwise 3x3 luma reference and edge/padding test, and `tools/sgsr_ai/build_v66_pw4.sh` build harness now exist. The four-output kernel reuses each loaded activation vector across four output-channel accumulators. The original single-output host reference passed its boundary and deterministic-random cases. The new four-output host layout oracle also passed (4 outputs × 64 pixels × 3 input groups) under `cc -std=c11 -O2 -Wall -Wextra -Werror`. The depthwise 3x3 zero-point/padding oracle passed a 5x5 edge-inclusive test under `cc -std=c11 -O2 -Wall -Wextra -Werror`; the repaired build harness shell syntax passed `bash -n`. The Qualcomm V66 compiler was not available here, so no HVX object was built. Depthwise HVX vectorization, UDO wrapper, registration package, DSP numerical tests, GLES buffer import, and device measurements remain unimplemented. The script targets the QAIRT-documented V66 DSP toolchain (Hexagon SDK 4.1.0 + Hexagon Tools 8.4.06); it intentionally stops rather than silently compiling for ARM when those tools are absent.
