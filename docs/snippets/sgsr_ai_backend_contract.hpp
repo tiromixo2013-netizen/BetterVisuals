@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace sgsr_ai {
@@ -101,6 +102,7 @@ public:
         for (const auto& backend : backends_) {
             if (!backend) continue;
             const BackendProbe p = backend->probe();
+            if (p.id != backend->id()) continue;
             const auto& c = p.caps;
             if (!c.runtimePresent || !c.deviceMatched ||
                 !c.supportsRequiredOperators ||
