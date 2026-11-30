@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+import cv2
 
 
 class LumaCalibrationReader:
@@ -22,7 +23,10 @@ class LumaCalibrationReader:
         self.samples: list[np.ndarray] = []
         for path in image_paths:
             with Image.open(path) as image:
-                y = np.asarray(image.convert("YCbCr"), dtype=np.uint8)[..., 0]
+                rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
+            # Match the pretrained upstream's OpenCV BGR->YCrCb preprocessing.
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            y = cv2.cvtColor(bgr, cv2.COLOR_BGR2YCrCb)[..., 0]
             if y.ndim != 2 or min(y.shape) < 8:
                 continue
             self.samples.append((y.astype(np.float32) / 255.0)[None, ..., None])
@@ -154,7 +158,7 @@ def main() -> None:
         "backend_status": "portable ONNX Runtime CPU validation only; no Hexagon execution",
         "notes": [
             "Calibration should use frames from the target game's actual render content and resolutions.",
-            "BT.601 YCbCr luma preprocessing is used; verify exact color conversion against the game's input path.",
+            "OpenCV BGR->YCrCb luma preprocessing matches the upstream FSRCNN training/inference convention; verify game capture color range before deployment.",
             "QDQ output is not a Qualcomm QNN context binary or Hexagon UDO.",
             "No temporal motion estimation or history is part of this spatial model.",
         ],
