@@ -14,6 +14,7 @@ namespace {
 #ifdef __ANDROID__
 using GetStringi = GLubyte const* (GL_APIENTRYP)(GLenum, GLuint);
 using DrawElementsInstanced = void (GL_APIENTRYP)(GLenum, GLsizei, GLenum, void const*, GLsizei);
+using DrawArraysInstanced = void (GL_APIENTRYP)(GLenum, GLint, GLsizei, GLsizei);
 using VertexAttribDivisor = void (GL_APIENTRYP)(GLuint, GLuint);
 using FenceSync = void* (GL_APIENTRYP)(GLenum, GLbitfield);
 using ClientWaitSync = GLenum (GL_APIENTRYP)(void*, GLbitfield, std::uint64_t);
@@ -60,7 +61,9 @@ CpuLowOverheadCapabilities probeCpuLowOverheadCapabilities() {
     }
 
     auto const getStringi = resolve<GetStringi>("glGetStringi");
-    result.instancedDraw = resolve<DrawElementsInstanced>("glDrawElementsInstanced") != nullptr;
+    result.instancedDraw =
+        resolve<DrawElementsInstanced>("glDrawElementsInstanced") != nullptr &&
+        resolve<DrawArraysInstanced>("glDrawArraysInstanced") != nullptr;
     result.attributeDivisor = resolve<VertexAttribDivisor>("glVertexAttribDivisor") != nullptr;
     result.syncObjects =
         resolve<FenceSync>("glFenceSync") != nullptr &&
