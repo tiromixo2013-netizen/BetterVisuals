@@ -1091,7 +1091,7 @@ namespace {
                             internalWidth, internalHeight, width, height
                         ) : 0;
                     if (sgsr2Texture) {
-                        g_renderScaleRenderer.apply(sgsr2Texture, 0.f);
+                        g_renderScaleRenderer.apply(sgsr2Texture, g_upscaleSharpness.load(std::memory_order_relaxed));
                     }
                     else {
                         if (!g_sgsr2FallbackLogged.exchange(true, std::memory_order_relaxed)) {
