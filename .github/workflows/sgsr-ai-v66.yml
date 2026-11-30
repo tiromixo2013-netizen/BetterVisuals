@@ -1,0 +1,37 @@
+name: SGSR AI V66 Matrix
+
+on:
+  push:
+    branches:
+      - feature/gles-fg-2-smart-frame-pacing
+    paths:
+      - "tools/sgsr_ai/**"
+      - "docs/snippets/sgsr_ai_*"
+      - ".github/workflows/sgsr-ai-v66.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-and-v66:
+    name: SGSR AI host oracle and optional V66 objects
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run parallel SGSR AI matrix
+        shell: bash
+        run: |
+          chmod +x tools/sgsr_ai/build_v66_matrix_parallel.sh
+          tools/sgsr_ai/build_v66_matrix_parallel.sh
+
+      - name: Upload SGSR AI matrix outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sgsr-ai-v66-matrix
+          path: build/sgsr-ai-v66-matrix/
+          if-no-files-found: warn
+          retention-days: 14
