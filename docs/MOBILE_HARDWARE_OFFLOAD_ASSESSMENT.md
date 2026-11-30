@@ -33,7 +33,7 @@ Implementation gate:
 - Compare vector quality on Geometry Dash: fast camera motion, particles, alpha sprites, occlusion, UI, and scene cuts.
 - Do not label this "free": it is a GPU operation and its output must be consumed/synchronized.
 
-Status: best candidate to prototype behind a capability gate, if present on device.
+Status: already connected as an optional source inside FrameInterpolationRenderer::generate(). QcomMotionEstimator checks the extension at runtime, converts both captured frames to GL_R8 luma, allocates the required GL_RGBA16F vector texture at the driver's reported block grid, invokes glTexEstimateMotionQCOM, and passes the vectors into the existing motion reconstruction shader. If unavailable or failing, the existing shader/game-motion fallback remains. Device availability and measured performance are still unverified.
 
 ## 3. MediaCodec / video encoder motion engine
 
@@ -79,8 +79,8 @@ Keep the current architecture:
 ## 7. Device validation checklist
 
 - [ ] Record GL_VENDOR, GL_RENDERER, GL_VERSION, and full GL extension list on the M14.
-- [ ] Probe GL_QCOM_motion_estimation entry points and supported formats.
-- [ ] Measure motion-estimation GPU time asynchronously; avoid glFinish in the normal path.
+- [x] Runtime-gate GL_QCOM_motion_estimation, resolve glTexEstimateMotionQCOM, and query the driver's block dimensions.\n- [ ] Verify extension availability and output behavior on the actual M14 driver.
+- [ ] Measure luma-conversion + hardware-estimation + reconstruction GPU time asynchronously; avoid glFinish in the normal path.
 - [ ] Inspect device HWC capabilities/logs only as diagnostics; do not modify system HAL.
 - [ ] Confirm no video encoder or sensor-hub dependency is introduced.
 - [ ] Measure end-to-end frame latency, GPU/DSP time, memory bandwidth proxies, power, and thermals.
