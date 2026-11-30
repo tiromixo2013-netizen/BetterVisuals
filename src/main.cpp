@@ -1076,6 +1076,23 @@ namespace {
                         );
                     }
                 }
+                else if (config.upscaling == UpscaleMethod::Sgsr2) {
+                    auto const sgsr2Texture = (g_motionVectorSidecar.valid() && g_depthProxyRenderer.valid()) ?
+                        g_sgsr2Renderer.apply(
+                            sourceTexture, g_depthProxyRenderer.depthStencilTexture(),
+                            g_motionVectorSidecar.texture(),
+                            internalWidth, internalHeight, width, height
+                        ) : 0;
+                    if (sgsr2Texture) {
+                        g_renderScaleRenderer.apply(sgsr2Texture, 0.f);
+                    }
+                    else {
+                        if (!g_sgsr2FallbackLogged.exchange(true, std::memory_order_relaxed)) {
+                            log::warn("[SGSR2] Motion/depth input or temporal pass unavailable; using spatial fallback");
+                        }
+                        g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                    }
+                }
                 else if (config.upscaling == UpscaleMethod::Mwsr) {
                     if (!g_mwsrRenderer.apply(
                         sourceTexture, internalWidth, internalHeight, width, height,
