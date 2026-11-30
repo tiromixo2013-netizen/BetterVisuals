@@ -52,7 +52,8 @@ void main() {
     vec2 blockIndex = floor(v_uv * u_motionGridSize);
     vec2 blockUv = clamp((blockIndex * 16.0 + vec2(8.0)) * u_invResolution,
         0.5 * u_invResolution, vec2(1.0) - 0.5 * u_invResolution);
-    vec2 searchStep = 8.0 * u_invResolution;
+    vec2 searchStep = 16.0 * u_invResolution;
+    vec2 baseStep = 8.0 * u_invResolution;
     vec4 current = texture2D(u_current, blockUv);
     float best = 1.0;
     float second = 1.0;
@@ -106,78 +107,118 @@ void main() {
         best = matchCost(current, texture2D(u_previous, blockUv));
         second = 1.0;
         float c = matchCost(current, texture2D(u_previous,
-            clamp(blockUv + vec2(-searchStep.x, 0.0), 0.0, 1.0)));
-        if (c < best) { second = best; best = c; bestOffset = vec2(-searchStep.x, 0.0); }
+            clamp(blockUv + vec2(-baseStep.x, 0.0), 0.0, 1.0)));
+        if (c < best) { second = best; best = c; bestOffset = vec2(-baseStep.x, 0.0); }
         else { second = min(second, c); }
         c = matchCost(current, texture2D(u_previous,
-            clamp(blockUv + vec2(searchStep.x, 0.0), 0.0, 1.0)));
-        if (c < best) { second = best; best = c; bestOffset = vec2(searchStep.x, 0.0); }
+            clamp(blockUv + vec2(baseStep.x, 0.0), 0.0, 1.0)));
+        if (c < best) { second = best; best = c; bestOffset = vec2(baseStep.x, 0.0); }
         else { second = min(second, c); }
         c = matchCost(current, texture2D(u_previous,
-            clamp(blockUv + vec2(0.0, -searchStep.y), 0.0, 1.0)));
-        if (c < best) { second = best; best = c; bestOffset = vec2(0.0, -searchStep.y); }
+            clamp(blockUv + vec2(0.0, -baseStep.y), 0.0, 1.0)));
+        if (c < best) { second = best; best = c; bestOffset = vec2(0.0, -baseStep.y); }
         else { second = min(second, c); }
         c = matchCost(current, texture2D(u_previous,
-            clamp(blockUv + vec2(0.0, searchStep.y), 0.0, 1.0)));
-        if (c < best) { second = best; best = c; bestOffset = vec2(0.0, searchStep.y); }
+            clamp(blockUv + vec2(0.0, baseStep.y), 0.0, 1.0)));
+        if (c < best) { second = best; best = c; bestOffset = vec2(0.0, baseStep.y); }
         else { second = min(second, c); }
 
         // Extra diagonal taps only when the ordinary search is inconclusive.
         if (best > 0.055) {
             c = matchCost(current, texture2D(u_previous,
-                clamp(blockUv + vec2(-searchStep.x, -searchStep.y), 0.0, 1.0)));
-            if (c < best) { second = best; best = c; bestOffset = vec2(-searchStep.x, -searchStep.y); }
+                clamp(blockUv + vec2(-baseStep.x, -baseStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(-baseStep.x, -baseStep.y); }
             else { second = min(second, c); }
             c = matchCost(current, texture2D(u_previous,
-                clamp(blockUv + vec2(searchStep.x, -searchStep.y), 0.0, 1.0)));
-            if (c < best) { second = best; best = c; bestOffset = vec2(searchStep.x, -searchStep.y); }
+                clamp(blockUv + vec2(baseStep.x, -baseStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(baseStep.x, -baseStep.y); }
             else { second = min(second, c); }
             c = matchCost(current, texture2D(u_previous,
-                clamp(blockUv + vec2(-searchStep.x, searchStep.y), 0.0, 1.0)));
-            if (c < best) { second = best; best = c; bestOffset = vec2(-searchStep.x, searchStep.y); }
+                clamp(blockUv + vec2(-baseStep.x, baseStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(-baseStep.x, baseStep.y); }
             else { second = min(second, c); }
             c = matchCost(current, texture2D(u_previous,
-                clamp(blockUv + vec2(searchStep.x, searchStep.y), 0.0, 1.0)));
-            if (c < best) { second = best; best = c; bestOffset = vec2(searchStep.x, searchStep.y); }
+                clamp(blockUv + vec2(baseStep.x, baseStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(baseStep.x, baseStep.y); }
             else { second = min(second, c); }
         }
     }
 
+        // Adaptive outer ring: only ambiguous blocks pay for probes up to 16 source pixels.
+        if (best > 0.055) {
+            vec2 outerStep = searchStep;
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(-outerStep.x, 0.0), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(-outerStep.x, 0.0); } else { second = min(second, c); }
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(outerStep.x, 0.0), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(outerStep.x, 0.0); } else { second = min(second, c); }
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(0.0, -outerStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(0.0, -outerStep.y); } else { second = min(second, c); }
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(0.0, outerStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(0.0, outerStep.y); } else { second = min(second, c); }
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(-outerStep.x, -outerStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(-outerStep.x, -outerStep.y); } else { second = min(second, c); }
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(outerStep.x, -outerStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(outerStep.x, -outerStep.y); } else { second = min(second, c); }
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(-outerStep.x, outerStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(-outerStep.x, outerStep.y); } else { second = min(second, c); }
+            c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(outerStep.x, outerStep.y), 0.0, 1.0)));
+            if (c < best) { second = best; best = c; bestOffset = vec2(outerStep.x, outerStep.y); } else { second = min(second, c); }
+        }
     vec2 previousUv = clamp(blockUv + bestOffset, 0.0, 1.0);
     vec4 previous = texture2D(u_previous, previousUv);
     float reverseBest = matchCost(previous, texture2D(u_current, previousUv));
     vec2 reverseOffset = vec2(0.0);
     float c = matchCost(previous, texture2D(u_current,
-        clamp(previousUv - vec2(searchStep.x, 0.0), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-searchStep.x, 0.0); }
+        clamp(previousUv - vec2(baseStep.x, 0.0), 0.0, 1.0)));
+    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, 0.0); }
     c = matchCost(previous, texture2D(u_current,
-        clamp(previousUv + vec2(searchStep.x, 0.0), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(searchStep.x, 0.0); }
+        clamp(previousUv + vec2(baseStep.x, 0.0), 0.0, 1.0)));
+    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, 0.0); }
     c = matchCost(previous, texture2D(u_current,
-        clamp(previousUv - vec2(0.0, searchStep.y), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, -searchStep.y); }
+        clamp(previousUv - vec2(0.0, baseStep.y), 0.0, 1.0)));
+    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, -baseStep.y); }
     c = matchCost(previous, texture2D(u_current,
-        clamp(previousUv + vec2(0.0, searchStep.y), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, searchStep.y); }
+        clamp(previousUv + vec2(0.0, baseStep.y), 0.0, 1.0)));
+    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, baseStep.y); }
 
     if (reverseBest > 0.055) {
         c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(-searchStep.x, -searchStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-searchStep.x, -searchStep.y); }
+            clamp(previousUv + vec2(-baseStep.x, -baseStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, -baseStep.y); }
         c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(searchStep.x, -searchStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(searchStep.x, -searchStep.y); }
+            clamp(previousUv + vec2(baseStep.x, -baseStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, -baseStep.y); }
         c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(-searchStep.x, searchStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-searchStep.x, searchStep.y); }
+            clamp(previousUv + vec2(-baseStep.x, baseStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, baseStep.y); }
         c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(searchStep.x, searchStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(searchStep.x, searchStep.y); }
+            clamp(previousUv + vec2(baseStep.x, baseStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, baseStep.y); }
+    }
+
+    if (reverseBest > 0.055) {
+        vec2 outerStep = searchStep;
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv - vec2(outerStep.x, 0.0), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, 0.0); }
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, 0.0), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, 0.0); }
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv - vec2(0.0, outerStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, -outerStep.y); }
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(0.0, outerStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, outerStep.y); }
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(-outerStep.x, -outerStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, -outerStep.y); }
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, -outerStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, -outerStep.y); }
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(-outerStep.x, outerStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, outerStep.y); }
+        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, outerStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, outerStep.y); }
     }
 
     bool inconsistent =
-        abs(reverseOffset.x + bestOffset.x) > searchStep.x * 0.55 ||
-        abs(reverseOffset.y + bestOffset.y) > searchStep.y * 0.55;
+        abs(reverseOffset.x + bestOffset.x) > baseStep.x * 0.55 ||
+        abs(reverseOffset.y + bestOffset.y) > baseStep.y * 0.55;
     float confidence = clamp((second - best) * 12.0, 0.0, 1.0) *
         clamp((0.12 - best) * 9.0, 0.0, 1.0);
     if (gameValid) confidence = min(gameMotion.a, clamp((0.12 - best) * 9.0, 0.0, 1.0));
@@ -227,7 +268,7 @@ void main() {
         0.5 * u_invResolution, vec2(1.0) - 0.5 * u_invResolution);
 
     vec4 motion = texture2D(u_motion, coarseBlockUv);
-    vec2 searchStep = 8.0 * u_invResolution;
+    vec2 searchStep = 16.0 * u_invResolution;
     vec2 offset = (motion.rg * 2.0 - 1.0) * searchStep;
     vec2 motionLeft = (texture2D(u_motion, coarseBlockUv - vec2(u_motionTexel.x, 0.0)).rg * 2.0 - 1.0) * searchStep;
     vec2 motionRight = (texture2D(u_motion, coarseBlockUv + vec2(u_motionTexel.x, 0.0)).rg * 2.0 - 1.0) * searchStep;
