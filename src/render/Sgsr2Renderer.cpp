@@ -10,6 +10,9 @@
 #include <array>
 #include <cmath>
 #include <string_view>
+#ifdef GEODE_IS_ANDROID
+#include <EGL/egl.h>
+#endif
 
 using namespace geode::prelude;
 
@@ -68,16 +71,44 @@ bool supportsGles32() {
     return version[0] > '3' || (version[0] == '3' && version[2] >= '2');
 }
 
+constexpr GLenum kGlUniformBuffer = 0x8A11;
+constexpr GLenum kGlUniformBufferBinding = 0x8A28;
+constexpr GLuint kGlInvalidIndex = 0xFFFFFFFFu;
+
+struct Gles32Api {
+    using GetIntegeri = void (*)(GLenum, GLuint, GLint*);
+    using GetUniformBlockIndex = GLuint (*)(GLuint, GLchar const*);
+    using UniformBlockBinding = void (*)(GLuint, GLuint, GLuint);
+    using BindBufferBase = void (*)(GLenum, GLuint, GLuint);
+    GetIntegeri getIntegeri = nullptr;
+    GetUniformBlockIndex getUniformBlockIndex = nullptr;
+    UniformBlockBinding uniformBlockBinding = nullptr;
+    BindBufferBase bindBufferBase = nullptr;
+    bool ready = false;
+    bool initialize() {
+#ifdef GEODE_IS_ANDROID
+        if (ready) return true;
+        getIntegeri = reinterpret_cast<GetIntegeri>(eglGetProcAddress("glGetIntegeri_v"));
+        getUniformBlockIndex = reinterpret_cast<GetUniformBlockIndex>(eglGetProcAddress("glGetUniformBlockIndex"));
+        uniformBlockBinding = reinterpret_cast<UniformBlockBinding>(eglGetProcAddress("glUniformBlockBinding"));
+        bindBufferBase = reinterpret_cast<BindBufferBase>(eglGetProcAddress("glBindBufferBase"));
+        ready = getIntegeri && getUniformBlockIndex && uniformBlockBinding && bindBufferBase;
+#endif
+        return ready;
+    }
+};
+Gles32Api g_gles32;
+
 struct UniformBufferBindingGuard {
     GLint generic = 0;
     GLint indexed = 0;
     UniformBufferBindingGuard() {
-        glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &generic);
-        glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 0, &indexed);
+        glGetIntegerv(kGlUniformBufferBinding, &generic);
+        g_gles32.getIntegeri(kGlUniformBufferBinding, 0, &indexed);
     }
     ~UniformBufferBindingGuard() {
-        glBindBufferBase(GL_UNIFORM_BUFFER, 0, static_cast<GLuint>(indexed));
-        glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(generic));
+        g_gles32.bindBufferBase(kGlUniformBuffer, 0, static_cast<GLuint>(indexed));
+        glBindBuffer(kGlUniformBuffer, static_cast<GLuint>(generic));
     }
 };
 
@@ -98,8 +129,8 @@ namespace bv::render {
 bool Sgsr2Renderer::prepare() {
     if (m_attempted) return m_velocityProgram && m_convertProgram && m_upscaleProgram;
     m_attempted = true;
-    if (!supportsGles32()) {
-        log::warn("[SGSR2] OpenGL ES 3.2 is unavailable; temporal SGSR2 is disabled");
+    if (!supportsGles32() || !g_gles32.initialize()) {
+        log::warn("[SGSR2] OpenGL ES 3.2 UBO entry points are unavailable; temporal SGSR2 is disabled");
         return false;
     }
     GlStateGuard state;
@@ -123,18 +154,18 @@ bool Sgsr2Renderer::prepare() {
     m_previousOutputUniform = glGetUniformLocation(m_upscaleProgram, "PrevOutput");
     m_motionDepthUniform = glGetUniformLocation(m_upscaleProgram, "MotionDepthClipAlphaBuffer");
     m_colorUniform = glGetUniformLocation(m_upscaleProgram, "InputColor");
-    m_convertParamsBlock = glGetUniformBlockIndex(m_convertProgram, "Params");
-    m_upscaleParamsBlock = glGetUniformBlockIndex(m_upscaleProgram, "Params");
+    m_convertParamsBlock = g_gles32.getUniformBlockIndex(m_convertProgram, "Params");
+    m_upscaleParamsBlock = g_gles32.getUniformBlockIndex(m_upscaleProgram, "Params");
     if (m_velocityInputUniform < 0 || m_convertDepthUniform < 0 ||
         m_convertVelocityUniform < 0 || m_previousOutputUniform < 0 ||
         m_motionDepthUniform < 0 || m_colorUniform < 0 ||
-        m_convertParamsBlock == GL_INVALID_INDEX || m_upscaleParamsBlock == GL_INVALID_INDEX) {
+        m_convertParamsBlock == kGlInvalidIndex || m_upscaleParamsBlock == kGlInvalidIndex) {
         log::error("[SGSR2] Required shader uniforms or Params UBO were optimized out");
         destroy();
         return false;
     }
-    glUniformBlockBinding(m_convertProgram, m_convertParamsBlock, 0);
-    glUniformBlockBinding(m_upscaleProgram, m_upscaleParamsBlock, 0);
+    g_gles32.uniformBlockBinding(m_convertProgram, m_convertParamsBlock, 0);
+    g_gles32.uniformBlockBinding(m_upscaleProgram, m_upscaleParamsBlock, 0);
 
     glGenTextures(1, &m_velocityTexture);
     glGenTextures(1, &m_motionDepthTexture);
@@ -154,8 +185,8 @@ bool Sgsr2Renderer::prepare() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     }
-    glBindBuffer(GL_UNIFORM_BUFFER, m_uniformBuffer);
-    glBufferData(GL_UNIFORM_BUFFER, sizeof(Sgsr2Params), nullptr, GL_DYNAMIC_DRAW);
+    glBindBuffer(kGlUniformBuffer, m_uniformBuffer);
+    glBufferData(kGlUniformBuffer, sizeof(Sgsr2Params), nullptr, GL_DYNAMIC_DRAW);
     return glGetError() == GL_NO_ERROR;
 }
 
@@ -219,9 +250,9 @@ GLuint Sgsr2Renderer::apply(
     params.reset = m_historyValid ? 0.f : 1.f;
     params.bSameCamera = 1;
 
-    glBindBuffer(GL_UNIFORM_BUFFER, m_uniformBuffer);
-    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(params), &params);
-    glBindBufferBase(GL_UNIFORM_BUFFER, 0, m_uniformBuffer);
+    glBindBuffer(kGlUniformBuffer, m_uniformBuffer);
+    glBufferSubData(kGlUniformBuffer, 0, sizeof(params), &params);
+    g_gles32.bindBufferBase(kGlUniformBuffer, 0, m_uniformBuffer);
 
     m_quad.bind();
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
