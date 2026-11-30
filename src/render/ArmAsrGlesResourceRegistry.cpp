@@ -3,6 +3,14 @@
 
 #include <limits>
 
+#ifndef GL_UNIFORM_BUFFER_BINDING
+#define GL_UNIFORM_BUFFER_BINDING 0x8A28
+#endif
+#ifndef GL_SHADER_STORAGE_BUFFER_BINDING
+#define GL_SHADER_STORAGE_BUFFER_BINDING 0x90D3
+#endif
+
+
 namespace bv::render {
 
 ArmAsrGlesResourceRegistry::~ArmAsrGlesResourceRegistry() {
