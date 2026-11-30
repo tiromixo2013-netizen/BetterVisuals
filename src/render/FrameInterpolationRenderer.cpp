@@ -31,10 +31,12 @@ uniform sampler2D u_previous;
 uniform sampler2D u_current;
 uniform sampler2D u_reusedMotion;
 uniform sampler2D u_gameMotion;
+uniform sampler2D u_hardwareMotion;
 uniform vec2 u_invResolution;
 uniform vec2 u_motionGridSize;
 uniform float u_hasReuse;
 uniform float u_hasGameMotion;
+uniform float u_hasHardwareMotion;
 
 float matchCost(vec4 a, vec4 b) {
     float alphaCost = abs(a.a - b.a);
@@ -73,10 +75,26 @@ void main() {
     bool gameValid = u_hasGameMotion > 0.5 && gameMotion.a > 0.5 &&
         gameInRange && gameCost < 0.12;
 
+    // QCOM returns reference-to-target vectors in input-frame pixels.
+    // Convert to current-to-previous UV and validate against the actual pair.
+    vec2 hardwarePixels = texture2D(u_hardwareMotion, blockUv).rg;
+    vec2 hardwareOffset = -hardwarePixels * 0.5 * u_invResolution;
+    bool hardwareInRange = abs(hardwareOffset.x) <= searchStep.x &&
+        abs(hardwareOffset.y) <= searchStep.y;
+    float hardwareCost = matchCost(current, texture2D(
+        u_previous, clamp(blockUv + hardwareOffset, 0.0, 1.0)));
+    bool hardwareValid = u_hasHardwareMotion > 0.5 && hardwareInRange &&
+        hardwareCost < 0.12;
+
     if (gameValid) {
         best = gameCost;
         bestOffset = gameOffset;
         second = gameCost + 0.02;
+    }
+    else if (hardwareValid) {
+        best = hardwareCost;
+        bestOffset = hardwareOffset;
+        second = hardwareCost + 0.02;
     }
     else if (reuseValid) {
         best = reusedCost;
@@ -161,11 +179,12 @@ void main() {
     float confidence = clamp((second - best) * 12.0, 0.0, 1.0) *
         clamp((0.12 - best) * 9.0, 0.0, 1.0);
     if (gameValid) confidence = min(gameMotion.a, clamp((0.12 - best) * 9.0, 0.0, 1.0));
+    else if (hardwareValid) confidence = clamp((0.12 - best) * 9.0, 0.0, 1.0);
     else if (reuseValid) confidence = min(reused.a, clamp((0.065 - best) * 16.0, 0.0, 1.0));
     else if (u_hasReuse > 0.5 && reused.a < 0.65 && confidence > reused.a)
         confidence = mix(reused.a, confidence, 0.35);
     if (best > 0.105 || reverseBest > 0.105 || inconsistent) confidence = 0.0;
-    bool directionReversal = !gameValid && u_hasReuse > 0.5 && reused.a > 0.45 &&
+    bool directionReversal = !gameValid && !hardwareValid && u_hasReuse > 0.5 && reused.a > 0.45 &&
         !reuseValid && dot(bestOffset, reusedOffset) < -0.000001;
     if (directionReversal) confidence = 0.0;
     vec2 encodedOffset = clamp(bestOffset / max(searchStep, vec2(0.000001)),
@@ -517,6 +536,8 @@ namespace bv::render {
             m_motionHasReuseUniform = glGetUniformLocation(m_motionProgram, "u_hasReuse");
             m_motionGameUniform = glGetUniformLocation(m_motionProgram, "u_gameMotion");
             m_motionHasGameUniform = glGetUniformLocation(m_motionProgram, "u_hasGameMotion");
+            m_motionHardwareUniform = glGetUniformLocation(m_motionProgram, "u_hardwareMotion");
+            m_motionHasHardwareUniform = glGetUniformLocation(m_motionProgram, "u_hasHardwareMotion");
             m_previousUniform = glGetUniformLocation(m_program, "u_previous");
             m_currentUniform = glGetUniformLocation(m_program, "u_current");
             m_motionUniform = glGetUniformLocation(m_program, "u_motion");
@@ -526,7 +547,7 @@ namespace bv::render {
             m_presentTextureUniform = glGetUniformLocation(m_presentProgram, "u_texture");
 
             if (m_motionPreviousUniform < 0 || m_motionCurrentUniform < 0 ||
-                m_motionReuseUniform < 0 || m_motionGameUniform < 0 || m_motionHasGameUniform < 0 || m_motionInvResolutionUniform < 0 ||
+                m_motionReuseUniform < 0 || m_motionGameUniform < 0 || m_motionHasGameUniform < 0 || m_motionHardwareUniform < 0 || m_motionHasHardwareUniform < 0 || m_motionInvResolutionUniform < 0 ||
                 m_motionGridSizeUniform < 0 || m_motionHasReuseUniform < 0 ||
                 m_previousUniform < 0 || m_currentUniform < 0 || m_motionUniform < 0 ||
                 m_invResolutionUniform < 0 || m_motionTexelUniform < 0 ||
@@ -599,12 +620,14 @@ namespace bv::render {
         glUniform1i(m_motionCurrentUniform, 1);
         glUniform1i(m_motionReuseUniform, 2);
         glUniform1i(m_motionGameUniform, 3);
+        glUniform1i(m_motionHardwareUniform, 4);
         glUseProgram(m_program);
         glUniform1i(m_previousUniform, 0);
         glUniform1i(m_currentUniform, 1);
         glUniform1i(m_motionUniform, 2);
         glUseProgram(m_presentProgram);
         glUniform1i(m_presentTextureUniform, 0);
+        m_qcomMotionEstimator.prepare(width, height); // Optional; software/game vectors remain the fallback.
         return true;
     }
 
@@ -615,6 +638,10 @@ namespace bv::render {
             m_width <= 0 || m_height <= 0 || m_motionWidth <= 0 || m_motionHeight <= 0) {
             return false;
         }
+
+        bool const hasHardwareMotion = m_qcomMotionEstimator.estimate(previousFrame, currentFrame);
+        GLuint const hardwareMotionTexture = hasHardwareMotion
+            ? m_qcomMotionEstimator.motionTexture() : 0;
 
         FramePassStateGuard state;
         glDisable(GL_BLEND);
@@ -645,11 +672,18 @@ namespace bv::render {
         glActiveTexture(GL_TEXTURE3);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousGameMotionBinding);
         glBindTexture(GL_TEXTURE_2D, gameMotionTexture);
+        GLint previousHardwareMotionBinding = 0;
+        glActiveTexture(GL_TEXTURE4);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousHardwareMotionBinding);
+        glBindTexture(GL_TEXTURE_2D, hardwareMotionTexture);
         glUseProgram(m_motionProgram);
         glUniform1f(m_motionHasGameUniform, gameMotionTexture ? 1.f : 0.f);
+        glUniform1f(m_motionHasHardwareUniform, hardwareMotionTexture ? 1.f : 0.f);
         m_quad.bind();
         FullscreenQuad::draw();
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousGameMotionBinding));
+        glActiveTexture(GL_TEXTURE4);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousHardwareMotionBinding));
         glActiveTexture(GL_TEXTURE2);
         auto const motionPassError = glGetError();
         if (motionPassError != GL_NO_ERROR) {
@@ -744,6 +778,8 @@ namespace bv::render {
         m_motionHasReuseUniform = -1;
         m_motionGameUniform = -1;
         m_motionHasGameUniform = -1;
+        m_motionHardwareUniform = -1;
+        m_motionHasHardwareUniform = -1;
         m_previousUniform = -1;
         m_currentUniform = -1;
         m_motionUniform = -1;
@@ -760,10 +796,12 @@ namespace bv::render {
         m_motionReadIndex = 0;
         m_hasMotionHistory = false;
         m_quad.abandonContext();
+        m_qcomMotionEstimator.abandonContext();
     }
 
     void FrameInterpolationRenderer::destroyResources() {
         m_quad.reset();
+        m_qcomMotionEstimator.reset();
         if (m_motionFramebuffers[0] || m_motionFramebuffers[1]) {
             glDeleteFramebuffers(static_cast<GLsizei>(m_motionFramebuffers.size()), m_motionFramebuffers.data());
         }
