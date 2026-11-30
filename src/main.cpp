@@ -48,6 +48,7 @@
 #include <cmath>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 using namespace geode::prelude;
 
