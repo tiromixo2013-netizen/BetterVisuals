@@ -265,3 +265,36 @@ is not yet wired as the default backend callback; the application-provided
 `BindResources` callback must call it and call `restore()` after the draw or
 dispatch. SRV combined-sampler assignment and image/UAV binding remain
 unimplemented, so pipeline creation stays fail-closed.
+
+
+## GLES SRV/UAV and unified resource binder
+
+Three helper headers now cover the GLES resource-binding operations:
+
+- `ArmAsrGlesTextureBinder.hpp` binds packed SRV texture handles to texture
+  units selected by reflected `slotIndex`, assigns the translated combined
+  sampler uniform, and binds a sampler object supplied by the shader-reflection
+  resolver. It saves/restores texture, sampler, active-unit, and uniform state.
+- `ArmAsrGlesImageBinder.hpp` binds packed UAV texture handles and their exact
+  `uavTextureMips[i]` through `glBindImageTexture`. It requires the translated
+  shader reflection to provide the image format and access qualifier, and
+  rejects a format that differs from the registered texture's internal format.
+  It saves/restores the indexed image-unit state.
+- `ArmAsrGlesResourceBinder.hpp` composes SRV, UAV, and inline-CB binding and
+  exposes ready-made compute/fragment `BindResources` callbacks plus a shared
+  `RestoreResources` callback.
+
+The callbacks use a caller-owned `CallbackContext`; its reflection resolvers
+must map each FFXM wide resource name and binding slot to the actual combined
+sampler uniform, sampler object, image format, and image access for the exact
+compiled permutation. This is necessary because the upstream GLSL declares
+separate `texture2D` and `sampler` objects, and one texture may be sampled with
+more than one sampler state. The generic helper deliberately does not guess
+that mapping.
+
+These helpers are now usable by the backend callback interface, but the
+application must still construct the reflection resolver/context and supply it
+as the compute/fragment user data. They are not automatically wired into the
+backend, the GLES shader translator/catalog is still absent, and the pipeline
+creation callbacks remain fail-closed. No Android build or device execution
+has been performed.
