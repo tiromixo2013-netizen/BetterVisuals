@@ -1,5 +1,6 @@
 #include "ArmAsrGlesCapabilities.hpp"
 
+#include "Gl.hpp"
 #include "GlStateGuard.hpp"
 
 #include <array>
