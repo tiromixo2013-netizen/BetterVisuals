@@ -104,3 +104,14 @@ The upstream helper `tools/generate_prebuilt_shaders.py` only walks the HLSL sha
 - Do not assume the existing upstream GLSL callback header is GLES-ready: it contains 47 Vulkan descriptor-set declarations (`layout(set=...)`) and separate texture/sampler declarations.
 - Port/adapt the shader resource interface and reflection/binding metadata for GLES 3.2, then validate each of the eight pipeline stages.
 - Keep pipeline creation fail-closed until the complete pass set and required permutations are present.
+
+
+## Backend correctness fix applied
+
+The GLES graphics-pipeline callback previously discarded the incoming ASR effect,
+pass, quality, and permutation arguments and forwarded hard-coded zero values
+to the compute callback. That would make a future shader catalog resolve the
+wrong pass even after shader compilation was added. The callback now preserves
+the incoming metadata in its signature and remains explicitly fail-closed
+until a distinct GLES graphics-program resolver is implemented. This is a
+preparatory correctness fix, not a working pipeline implementation.
