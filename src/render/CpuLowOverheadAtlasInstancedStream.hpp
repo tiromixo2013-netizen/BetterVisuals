@@ -4,6 +4,8 @@
 
 #include <cstdint>
 
+namespace cocos2d { class CCTextureAtlas; }
+
 namespace bv::render {
 
 // Experimental zero-copy view of a Cocos CCTextureAtlas vertex VBO.
@@ -12,6 +14,8 @@ namespace bv::render {
 class CpuLowOverheadAtlasInstancedStream final {
 public:
     bool initialize(GLuint atlasVertexBuffer, GLint maxVertexAttributes);
+    bool initializeFromAtlas(cocos2d::CCTextureAtlas* atlas);
+    bool drawAtlas(cocos2d::CCTextureAtlas* atlas);
     bool draw(GLsizei quadCount);
     void reset();
 
