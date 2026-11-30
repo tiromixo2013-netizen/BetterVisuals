@@ -65,3 +65,20 @@ A public TensorFlow Lite Hexagon delegate operator list includes Conv2D, DepthTo
 - FSRCNN-TensorFlow pretrained models and training notes: https://github.com/Saafke/FSRCNN_Tensorflow
 - FSRCNN source graph implementation: https://github.com/Saafke/FSRCNN_Tensorflow/blob/master/fsrcnn.py
 - TensorFlow Lite Hexagon delegate operator coverage (reference only): https://android.googlesource.com/platform/external/tensorflow/+/fefc192ea12/tensorflow/lite/delegates/hexagon
+
+
+## Frozen-graph details verified from upstream source
+
+The upstream inference code feeds the luminance tensor through `IteratorGetNext:0` and reads `NHWC_output:0`. It converts the input Y plane to float32 in [0,1], and later clamps the predicted Y plane to [0,255] before recombining it with bicubic-resized Cr/Cb. Preserve this preprocessing/postprocessing for reference comparisons; do not feed raw 8-bit values to the graph.
+
+The upstream exporter names `NCHW_output` as its optimized graph output, while the reference inference helper reads `NHWC_output`. For the GLES path, keep NHWC as the canonical reference layout and add an explicit measured layout conversion only if the selected runtime requires NCHW.
+
+The upstream model code confirms the small configuration (d=32, s=5, m=1), five convolution stages total, channel-wise learned PReLU after the first four stages, and a final 4-channel convolution followed by DepthToSpace x2 and output bias. Do not describe the network as an 11-convolution model.
+
+A reproducible fetch/hash/GraphDef inspection helper is now available at `tools/sgsr_ai/inspect_fsrcnn_small_x2.py`. Run:
+
+```sh
+python tools/sgsr_ai/inspect_fsrcnn_small_x2.py --download --inspect
+```
+
+It records the exact downloaded SHA-256 and inspects op counts and DepthToSpace configuration. TensorFlow is required only for graph inspection. The helper does not export ONNX/TFLite, quantize, build a UDO, or claim DSP execution.
