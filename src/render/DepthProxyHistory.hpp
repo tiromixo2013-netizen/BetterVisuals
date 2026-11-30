@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Geode/cocos/platform/CCGL.h>
+#include <array>
 #include <vector>
 
 namespace cocos2d { class CCSprite; }
