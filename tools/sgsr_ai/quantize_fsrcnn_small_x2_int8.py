@@ -9,6 +9,7 @@ candidate; it does NOT prove Qualcomm QNN/Hexagon V66 compatibility.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
