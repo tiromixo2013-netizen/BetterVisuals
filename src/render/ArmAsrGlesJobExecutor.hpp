@@ -34,7 +34,12 @@ public:
     // Executes a real GLES compute dispatch. Unsupported FFXM job kinds fail
     // closed; they are never reported as successful no-ops.
     bool execute(const arm::FfxmGpuJobDescription& job, void* userData) const;
-    struct SchedulerContext { ArmAsrGlesJobExecutor* executor = nullptr; void* backendUserData = nullptr; };
+    struct SchedulerContext {
+        ArmAsrGlesJobExecutor* executor = nullptr;
+        void* backendUserData = nullptr;
+        bool (*executeFragment)(const arm::FfxmFragmentJobDescription&, void*) = nullptr;
+        void* fragmentUserData = nullptr;
+    };
     static bool schedulerCallback(const arm::FfxmGpuJobDescription& job, void* userData);
 
 private:

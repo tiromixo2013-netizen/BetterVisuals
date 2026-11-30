@@ -57,8 +57,15 @@ bool ArmAsrGlesJobExecutor::schedulerCallback(
     const arm::FfxmGpuJobDescription& job, void* userData
 ) {
     auto* context = static_cast<SchedulerContext*>(userData);
-    return context && context->executor &&
-        context->executor->execute(job, context->backendUserData);
+    if (!context) return false;
+    if (job.jobType == arm::FFXM_GPU_JOB_COMPUTE)
+        return context->executor &&
+            context->executor->execute(job, context->backendUserData);
+    if (job.jobType == arm::FFXM_GPU_JOB_FRAGMENT)
+        return context->executeFragment &&
+            context->executeFragment(job.fragmentJobDescription, context->fragmentUserData);
+    // Clear/copy jobs are rejected until their GLES semantics are implemented.
+    return false;
 }
 
 } // namespace bv::render
