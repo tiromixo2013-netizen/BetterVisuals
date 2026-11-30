@@ -104,10 +104,15 @@ public:
 
     void restore() {
         for (auto it = m_previous.rbegin(); it != m_previous.rend(); ++it) {
-            glBindImageTexture(std::get<0>(*it), std::get<1>(*it),
-                std::get<2>(*it), static_cast<GLboolean>(std::get<3>(*it)),
-                std::get<4>(*it), static_cast<GLenum>(std::get<5>(*it)),
-                static_cast<GLenum>(std::get<6>(*it)));
+            if (std::get<1>(*it) == 0) {
+                glBindImageTexture(std::get<0>(*it), 0, 0, GL_FALSE, 0,
+                    GL_READ_ONLY, GL_R8);
+            } else {
+                glBindImageTexture(std::get<0>(*it), std::get<1>(*it),
+                    std::get<2>(*it), static_cast<GLboolean>(std::get<3>(*it)),
+                    std::get<4>(*it), static_cast<GLenum>(std::get<5>(*it)),
+                    static_cast<GLenum>(std::get<6>(*it)));
+            }
         }
         m_previous.clear();
     }
