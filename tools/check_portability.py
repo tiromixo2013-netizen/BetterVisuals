@@ -92,7 +92,7 @@ def main() -> int:
     sgsr2 = (RENDER / "Sgsr2Renderer.cpp").read_text(encoding="utf-8")
     required_sgsr2_contracts = (
         "params.scaleRatio[0] = static_cast<float>(ow) / rw;",
-        "params.scaleRatio[1] = static_cast<float>(oh) / rh;",
+        "params.scaleRatio[1] = std::min(20.f, std::pow((static_cast<float>(ow) / rw) * (static_cast<float>(oh) / rh), 3.f));",
         "params.renderSizeRcp[0] = 1.f / rw;",
         "params.renderSizeRcp[1] = 1.f / rh;",
     )
