@@ -3,6 +3,7 @@
 #include "ArmAsrGlesResourceRegistry.hpp"
 #include "../../third_party/ArmASR/include/host/ffxm_types.h"
 
+#include <limits>
 #include <tuple>
 #include <vector>
 
@@ -31,6 +32,7 @@ namespace bv::render {
 // Never infer GLSL image layout qualifiers from an FFXM resource format.
 class ArmAsrGlesImageBinder final {
 public:
+    using ResolveImageUnit = GLuint (*)(const wchar_t*, GLuint, void*);
     using ResolveImageFormat = GLenum (*)(const wchar_t*, GLuint, void*);
     using ResolveImageAccess = GLenum (*)(const wchar_t*, GLuint, void*);
 
@@ -42,6 +44,7 @@ public:
                   const arm::FfxmResourceInternal* resources,
                   const GLuint* mipLevels,
                   const ArmAsrGlesResourceRegistry& registry,
+                  ResolveImageUnit resolveUnit,
                   ResolveImageFormat resolveFormat,
                   ResolveImageAccess resolveAccess,
                   void* userData) {
@@ -49,7 +52,7 @@ public:
         while (glGetError() != GL_NO_ERROR) {}
         if (pipeline.uavTextureCount > FFXM_MAX_NUM_UAVS ||
             (pipeline.uavTextureCount && (!resources || !mipLevels ||
-             !resolveFormat || !resolveAccess))) return false;
+             !resolveUnit || !resolveFormat || !resolveAccess))) return false;
 
         GLint maxUnits = 0;
         glGetIntegerv(GL_MAX_IMAGE_UNITS, &maxUnits);
@@ -57,11 +60,15 @@ public:
 
         for (GLuint i = 0; i < pipeline.uavTextureCount; ++i) {
             const auto& binding = pipeline.uavTextureBindings[i];
-            const GLuint unit = binding.slotIndex;
-            if (binding.bindSet != 1 || binding.bindCount != 1 ||
+            const GLuint unit = resolveUnit(binding.name, binding.slotIndex, userData);
+            if (unit == std::numeric_limits<GLuint>::max() || binding.bindSet != 1 || binding.bindCount != 1 ||
                 unit >= static_cast<GLuint>(maxUnits)) {
                 restore();
                 return false;
+            }
+
+            for (const auto& previous : m_previous) {
+                if (std::get<0>(previous) == unit) { restore(); return false; }
             }
 
             const auto handle = static_cast<ArmAsrResourceHandle>(resources[i].internalIndex);
