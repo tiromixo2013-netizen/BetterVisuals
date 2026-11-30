@@ -62,8 +62,10 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
         return false;
     }
 
+    GlStateGuard stateGuard;
     auto const genBuffers = proc<GenBuffers>("glGenBuffers");
     auto const deleteBuffers = proc<DeleteBuffers>("glDeleteBuffers");
+    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     auto const bufferData = proc<BufferData>("glBufferData");
     auto const bufferSubData = proc<BufferSubData>("glBufferSubData");
     auto const mapBufferRange = proc<MapBufferRange>("glMapBufferRange");
@@ -120,9 +122,11 @@ bool CpuLowOverheadInstanceBuffer::initialize(std::size_t maxInstances) {
 bool CpuLowOverheadInstanceBuffer::beginFrame() {
 #ifdef __ANDROID__
     if (!m_ready || eglGetCurrentContext() == EGL_NO_CONTEXT) return false;
+    GlStateGuard stateGuard;
     auto const clientWaitSync = proc<ClientWaitSync>("glClientWaitSync");
     auto const deleteSync = proc<DeleteSync>("glDeleteSync");
     auto const bufferData = proc<BufferData>("glBufferData");
+    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     if (!clientWaitSync || !deleteSync || !bindBuffer || !bufferData) return false;
 
     m_current = (m_current + 1u) % BufferCount;
@@ -158,7 +162,9 @@ bool CpuLowOverheadInstanceBuffer::upload(void const* data, std::size_t bytes) {
         std::memcpy(m_mapped[m_current], data, bytes);
         return true;
     }
+    GlStateGuard stateGuard;
     auto const bufferSubData = proc<BufferSubData>("glBufferSubData");
+    auto const bindBuffer = proc<BindBuffer>("glBindBuffer");
     if (!bindBuffer || !bufferSubData) return false;
     bindBuffer(ArrayBuffer, m_buffers[m_current]);
     bufferSubData(ArrayBuffer, 0, static_cast<std::intptr_t>(bytes), data);
