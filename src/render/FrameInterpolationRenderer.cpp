@@ -299,37 +299,38 @@ void main() {
         // This recovers odd-pixel motion without increasing the common stable path cost.
         if (best > 0.015) {
             vec2 fineStep = searchStep * 0.25;
+            vec2 fineBase = refinedOffset;
             c = matchCost(refineCurrentSample, texture2D(u_previous,
-                clamp(refineUv + refinedOffset + vec2(-fineStep.x, 0.0), 0.0, 1.0)));
+                clamp(refineUv + fineBase + vec2(-fineStep.x, 0.0), 0.0, 1.0)));
             if (c < best) { second = best; best = c; refinedOffset += vec2(-fineStep.x, 0.0); }
             else { second = min(second, c); }
             c = matchCost(refineCurrentSample, texture2D(u_previous,
-                clamp(refineUv + refinedOffset + vec2(fineStep.x, 0.0), 0.0, 1.0)));
+                clamp(refineUv + fineBase + vec2(fineStep.x, 0.0), 0.0, 1.0)));
             if (c < best) { second = best; best = c; refinedOffset += vec2(fineStep.x, 0.0); }
             else { second = min(second, c); }
             c = matchCost(refineCurrentSample, texture2D(u_previous,
-                clamp(refineUv + refinedOffset + vec2(0.0, -fineStep.y), 0.0, 1.0)));
+                clamp(refineUv + fineBase + vec2(0.0, -fineStep.y), 0.0, 1.0)));
             if (c < best) { second = best; best = c; refinedOffset += vec2(0.0, -fineStep.y); }
             else { second = min(second, c); }
             c = matchCost(refineCurrentSample, texture2D(u_previous,
-                clamp(refineUv + refinedOffset + vec2(0.0, fineStep.y), 0.0, 1.0)));
+                clamp(refineUv + fineBase + vec2(0.0, fineStep.y), 0.0, 1.0)));
             if (c < best) { second = best; best = c; refinedOffset += vec2(0.0, fineStep.y); }
             else { second = min(second, c); }
             if (best > 0.025) {
                 c = matchCost(refineCurrentSample, texture2D(u_previous,
-                    clamp(refineUv + refinedOffset + vec2(-fineStep.x, -fineStep.y), 0.0, 1.0)));
+                    clamp(refineUv + fineBase + vec2(-fineStep.x, -fineStep.y), 0.0, 1.0)));
                 if (c < best) { second = best; best = c; refinedOffset += vec2(-fineStep.x, -fineStep.y); }
                 else { second = min(second, c); }
                 c = matchCost(refineCurrentSample, texture2D(u_previous,
-                    clamp(refineUv + refinedOffset + vec2(fineStep.x, -fineStep.y), 0.0, 1.0)));
+                    clamp(refineUv + fineBase + vec2(fineStep.x, -fineStep.y), 0.0, 1.0)));
                 if (c < best) { second = best; best = c; refinedOffset += vec2(fineStep.x, -fineStep.y); }
                 else { second = min(second, c); }
                 c = matchCost(refineCurrentSample, texture2D(u_previous,
-                    clamp(refineUv + refinedOffset + vec2(-fineStep.x, fineStep.y), 0.0, 1.0)));
+                    clamp(refineUv + fineBase + vec2(-fineStep.x, fineStep.y), 0.0, 1.0)));
                 if (c < best) { second = best; best = c; refinedOffset += vec2(-fineStep.x, fineStep.y); }
                 else { second = min(second, c); }
                 c = matchCost(refineCurrentSample, texture2D(u_previous,
-                    clamp(refineUv + refinedOffset + vec2(fineStep.x, fineStep.y), 0.0, 1.0)));
+                    clamp(refineUv + fineBase + vec2(fineStep.x, fineStep.y), 0.0, 1.0)));
                 if (c < best) { second = best; best = c; refinedOffset += vec2(fineStep.x, fineStep.y); }
                 else { second = min(second, c); }
             }
