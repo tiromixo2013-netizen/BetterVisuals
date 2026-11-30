@@ -19,8 +19,8 @@ public:
     GLuint atlasBuffer() const { return m_atlasVbo; }
 
 private:
-    GLuint m_vao = 0;
     GLuint m_atlasVbo = 0;
+    GLint m_maxVertexAttributes = 0;
 };
 
 } // namespace bv::render
