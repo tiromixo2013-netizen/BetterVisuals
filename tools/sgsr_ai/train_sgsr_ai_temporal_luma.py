@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import random
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +21,11 @@ import torch.nn.functional as F
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 
-from tools.sgsr_ai_temporal_luma_model import SGSRAITemporalLuma
+try:
+    from tools.sgsr_ai_temporal_luma_model import SGSRAITemporalLuma
+except ModuleNotFoundError:  # direct script invocation: python tools/sgsr_ai/train_...
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from sgsr_ai_temporal_luma_model import SGSRAITemporalLuma
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
@@ -106,6 +111,7 @@ def main():
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     model.train()
     running = 0.0
+    running_count = 0
     iterator = iter(loader)
 
     for step in range(1, args.steps + 1):
@@ -133,9 +139,11 @@ def main():
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         running += float(loss.detach())
+        running_count += 1
         if step % 100 == 0 or step == args.steps:
-            print(f"step={step}/{args.steps} loss={running / min(step, 100):.6f}")
+            print(f"step={step}/{args.steps} loss={running / running_count:.6f}")
             running = 0.0
+            running_count = 0
 
     model.eval()
     checkpoint = args.output_dir / "sgsr_ai_luma_x2_fp32.pt"
