@@ -19,10 +19,10 @@
 #define GL_R16F 0x822D
 #endif
 #ifndef GL_R8
-#define GL_R8 0x8229
+#define BV_GL_R8 0x8229
 #endif
 #ifndef GL_RGBA8
-#define GL_RGBA8 0x8058
+#define BV_GL_RGBA8 0x8058
 #endif
 #ifndef GL_R32UI
 #define GL_R32UI 0x8236
@@ -53,9 +53,9 @@ bool ArmAsrFfxmResourceBridge::convertFormat(
         case arm::FFXM_SURFACE_FORMAT_R32_FLOAT:
             out.internalFormat = GL_R32F; out.format = GL_RED; out.type = GL_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R8_UNORM:
-            out.internalFormat = GL_R8; out.format = GL_RED; out.type = GL_UNSIGNED_BYTE; return true;
+            out.internalFormat = 0x8229; out.format = GL_RED; out.type = GL_UNSIGNED_BYTE; return true;
         case arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM:
-            out.internalFormat = GL_RGBA8; out.format = GL_RGBA; out.type = GL_UNSIGNED_BYTE; return true;
+            out.internalFormat = 0x8058; out.format = GL_RGBA; out.type = GL_UNSIGNED_BYTE; return true;
         case arm::FFXM_SURFACE_FORMAT_R32_UINT:
             out.internalFormat = GL_R32UI; out.format = GL_RED_INTEGER; out.type = GL_UNSIGNED_INT; return true;
         case arm::FFXM_SURFACE_FORMAT_R8_UINT:
