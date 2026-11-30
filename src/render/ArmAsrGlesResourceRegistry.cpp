@@ -41,7 +41,12 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
     while (glGetError() != GL_NO_ERROR) {}
     GlStateGuard state;
     GLuint object = 0;
+    bool allocationSucceeded = true;
     if (desc.kind == ArmAsrResourceKind::Texture2D) {
+        auto maxLevels = 1;
+        for (auto dimension = std::max(desc.width, desc.height); dimension > 1; dimension >>= 1)
+            ++maxLevels;
+        if (desc.mipLevels > maxLevels) return 0;
         glActiveTexture(GL_TEXTURE0);
         glGenTextures(1, &object);
         if (!object) return 0;
@@ -55,7 +60,7 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
             auto const levelHeight = std::max<GLsizei>(1, desc.height >> level);
             glTexImage2D(GL_TEXTURE_2D, level, static_cast<GLint>(desc.internalFormat),
                 levelWidth, levelHeight, 0, desc.format, desc.type, nullptr);
-            if (glGetError() != GL_NO_ERROR) break;
+            if (glGetError() != GL_NO_ERROR) { allocationSucceeded = false; break; }
         }
     } else {
         GLenum bindingQuery = 0;
@@ -72,7 +77,7 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
         glBindBuffer(desc.bufferTarget, static_cast<GLuint>(previousBinding));
     }
 
-    if (glGetError() != GL_NO_ERROR) {
+    if (!allocationSucceeded || glGetError() != GL_NO_ERROR) {
         if (desc.kind == ArmAsrResourceKind::Texture2D) glDeleteTextures(1, &object);
         else glDeleteBuffers(1, &object);
         return 0;
