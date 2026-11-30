@@ -6,6 +6,7 @@
 #endif
 
 #include <cstring>
+#include <cstdint>
 
 namespace bv::render {
 namespace {
@@ -14,10 +15,10 @@ namespace {
 using GetStringi = GLubyte const* (GL_APIENTRYP)(GLenum, GLuint);
 using DrawElementsInstanced = void (GL_APIENTRYP)(GLenum, GLsizei, GLenum, void const*, GLsizei);
 using VertexAttribDivisor = void (GL_APIENTRYP)(GLuint, GLuint);
-using FenceSync = GLsync (GL_APIENTRYP)(GLenum, GLbitfield);
-using ClientWaitSync = GLenum (GL_APIENTRYP)(GLsync, GLbitfield, GLuint64);
-using DeleteSync = void (GL_APIENTRYP)(GLsync);
-using BufferStorageExt = void (GL_APIENTRYP)(GLenum, GLsizeiptr, void const*, GLbitfield);
+using FenceSync = void* (GL_APIENTRYP)(GLenum, GLbitfield);
+using ClientWaitSync = GLenum (GL_APIENTRYP)(void*, GLbitfield, std::uint64_t);
+using DeleteSync = void (GL_APIENTRYP)(void*);
+using BufferStorageExt = void (GL_APIENTRYP)(GLenum, std::intptr_t, void const*, GLbitfield);
 
 template <class T>
 T resolve(char const* name) {
@@ -54,7 +55,7 @@ CpuLowOverheadCapabilities probeCpuLowOverheadCapabilities() {
     }
 
     glGetIntegerv(0x8869 /* GL_MAX_VERTEX_ATTRIBS */, &result.maxVertexAttributes);
-    glGetIntegerv(0x8A2F /* GL_MAX_VERTEX_ATTRIB_BINDINGS */, &result.maxVertexBufferBindings);
+    if (major > 3 || (major == 3 && minor >= 1)) {\n        glGetIntegerv(0x8A2F /* GL_MAX_VERTEX_ATTRIB_BINDINGS */, &result.maxVertexBufferBindings);\n    }
 
     auto const getStringi = resolve<GetStringi>("glGetStringi");
     result.instancedDraw = resolve<DrawElementsInstanced>("glDrawElementsInstanced") != nullptr;
