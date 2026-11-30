@@ -145,6 +145,43 @@ The runtime SRV patch table maps `r_upsample_maximum_bias_lut` using the
 upstream-spelled identifier `FFXM_FSR2_RESOURCE_IDENTITIER_UPSAMPLE_MAXIMUM_BIAS_LUT`
 (ID 27). Preserve this spelling when referring to the pinned SDK symbol.
 
+
+## Fragment job routing contract
+
+The pinned upstream `scheduleFragment()` copies all pipeline SRV names and
+resource handles, all UAV names and handles, all render-target names and
+handles, the viewport, the pipeline pointer, and constant-buffer names/data
+into `FfxmFragmentJobDescription`. The GLES fragment executor therefore must
+honor all four resource classes; treating fragment passes as SRV-only draws
+would silently omit writable images and render targets.
+
+For UAVs whose resource IDs are scene-luminance mip IDs 29 through 41,
+upstream binds the shared scene-luminance texture (resource 29) and supplies
+the actual mip level as `resourceId - 29`. A GLES executor must preserve this
+mip selection rather than allocating or binding thirteen unrelated textures.
+
+The upstream render-target name-to-resource table is:
+
+| Render-target name | FSR2 resource ID |
+|---|---:|
+| `rw_internal_upscaled_color` | 11 |
+| `rw_internal_temporal_reactive` | 51 |
+| `rw_lock_status` | 12 |
+| `rw_luma_history` | 15 |
+| `rw_upscaled_output` | 19 |
+| `rw_dilated_reactive_masks` | 28 |
+| `rw_prepared_input_color` | 14 |
+| `rw_dilated_motion_vectors` | 9 |
+| `rw_dilatedDepth` | 10 |
+| `rw_lock_input_luma` | 50 |
+| `rw_output_autoreactive` | 44 |
+| `rw_dilated_depth_motion_vectors_input_luma` | 54 |
+
+This table is the complete runtime RT name map, not a claim that every listed
+resource is an attachment in every pass. The exact per-pipeline `rtCount`,
+ordering, and attachment formats still come from each resolved pipeline
+description and must be captured when the shader catalog is integrated.
+
 ## GLES implementation constraints
 
 1. Treat each shader's slot as a per-pass descriptor index, not a global GL
