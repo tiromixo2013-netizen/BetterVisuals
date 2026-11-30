@@ -28,8 +28,8 @@ bool ArmAsrGlesJobScheduler::execute(Executor executor, void* userData) {
     }
 
     // Never replay partially submitted work on the next frame.
-    clear();
     m_executing = false;
+    clear();
     return success;
 }
 
