@@ -66,6 +66,23 @@ void restoreAttribute(GLuint index, AttributeState const& state) {
     else glDisableVertexAttribArray(index);
 }
 
+class VertexAttributeStateGuard final {
+public:
+    explicit VertexAttributeStateGuard(std::array<GLuint, 3> indices) : m_indices(indices) {
+        for (std::size_t i = 0; i < m_indices.size(); ++i)
+            m_states[i] = captureAttribute(m_indices[i]);
+    }
+    ~VertexAttributeStateGuard() {
+        for (std::size_t i = 0; i < m_indices.size(); ++i)
+            restoreAttribute(m_indices[i], m_states[i]);
+    }
+    VertexAttributeStateGuard(VertexAttributeStateGuard const&) = delete;
+    VertexAttributeStateGuard& operator=(VertexAttributeStateGuard const&) = delete;
+private:
+    std::array<GLuint, 3> m_indices{};
+    std::array<AttributeState, 3> m_states{};
+};
+
 } // namespace
 
 namespace bv::render {
@@ -130,15 +147,11 @@ bool MotionVectorSidecar::render(
     auto const positionAttribute = static_cast<GLuint>(m_positionLocation);
     auto const motionAttribute = static_cast<GLuint>(m_motionLocation);
     auto const confidenceAttribute = static_cast<GLuint>(m_confidenceLocation);
-    auto const previousPositionAttribute = captureAttribute(positionAttribute);
-    auto const previousMotionAttribute = captureAttribute(motionAttribute);
-    auto const previousConfidenceAttribute = captureAttribute(confidenceAttribute);
+    VertexAttributeStateGuard attributeState({
+        positionAttribute, motionAttribute, confidenceAttribute
+    });
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
-    if (!resize(width, height)) {
-        restoreAttribute(motionAttribute, previousMotionAttribute);
-        restoreAttribute(confidenceAttribute, previousConfidenceAttribute);
-        return false;
-    }
+    if (!resize(width, height)) return false;
 
     glViewport(0, 0, width, height);
     glDisable(GL_BLEND);
@@ -171,9 +184,6 @@ bool MotionVectorSidecar::render(
 
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
     m_stream.endFrame();
-    restoreAttribute(positionAttribute, previousPositionAttribute);
-    restoreAttribute(motionAttribute, previousMotionAttribute);
-    restoreAttribute(confidenceAttribute, previousConfidenceAttribute);
     m_valid = glGetError() == GL_NO_ERROR;
     return m_valid;
 }
