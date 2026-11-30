@@ -24,8 +24,7 @@ class LumaCalibrationReaderTests(unittest.TestCase):
             self.assertEqual(sample.dtype, np.float32)
             self.assertTrue(np.all(sample >= 0.0))
             self.assertTrue(np.all(sample <= 1.0))
-            # PIL's YCbCr conversion uses the same BT.601 luma convention
-            # used by the upstream OpenCV BGR->YCrCb training/inference path.
+            # Match the upstream OpenCV BGR->YCrCb luma convention.
             self.assertAlmostEqual(float(sample.mean()), 0.299, delta=0.01)
 
     def test_reader_rewinds_for_reproducible_validation(self):
