@@ -1,8 +1,8 @@
 #pragma once
 
-#include <Geode/cocos/platform/CCGL.h>
+#include <Geode/cocos/platform/CCGL.h>\n#include <EGL/egl.h>
 
-namespace bv::render::gl {
+namespace bv::render::gl {\n\n    // GLES2 headers do not declare the GLES3 core invalidation entrypoint.\n    // Resolve it at runtime, with the GLES2 EXT discard equivalent as fallback.\n    inline void discardFramebufferAttachment(GLenum target, GLenum attachment) {\n        using DiscardProc = void (*)(GLenum, GLsizei, GLenum const*);\n        static auto invalidate = reinterpret_cast<DiscardProc>(\n            eglGetProcAddress("glInvalidateFramebuffer")\n        );\n        static auto discardExt = reinterpret_cast<DiscardProc>(\n            eglGetProcAddress("glDiscardFramebufferEXT")\n        );\n        GLenum const attachments[] = {attachment};\n        if (invalidate) {\n            invalidate(target, 1, attachments);\n        } else if (discardExt) {\n            discardExt(target, 1, attachments);\n        }\n    }\n
 
     inline void clearErrors() {
         while (glGetError() != GL_NO_ERROR) {}
