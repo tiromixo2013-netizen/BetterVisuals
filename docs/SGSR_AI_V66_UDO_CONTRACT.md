@@ -15,6 +15,17 @@ Source: `docs/snippets/sgsr_ai_hvx_pw4_v66.c`.
 - Output layout: `[tile_pixel]` INT32 accumulators.
 - Tile pixel count: multiple of 32; edge padding must use the model's quantized zero point.
 
+### Four-output reuse kernel
+
+Source: `docs/snippets/sgsr_ai_hvx_pw4x4_v66.c`.
+- Computes four output channels for each 32-pixel vector block.
+- Loads each activation vector once per input-group iteration, then reuses it across four independent INT32 accumulators.
+- Weights are laid out as `[output_channel][input_group]`; outputs as `[output_channel][tile_pixel]`.
+- This reduces repeated activation-vector loads compared with invoking the one-output primitive four times, subject to compiler scheduling and measured memory behavior.
+- It is still pointwise convolution only; it does not implement spatial 3x3/5x5 filters, depthwise convolution, requantization, residual fusion, or a model graph.
+
+The build harness `tools/sgsr_ai/build_v66_pw4.sh` compiles both primitives as V66 HVX object files after running the host arithmetic oracle. Run `bash -n tools/sgsr_ai/build_v66_pw4.sh` to validate shell syntax. A successful object build is not equivalent to a UDO package or runtime dispatch.
+
 ## UDO operation interface requirements
 The eventual UDO must expose tensor metadata and validate:
 - input tensor type, dimensions, strides, quantization scale and zero point;
@@ -59,4 +70,4 @@ References:
 7. Measure end-to-end latency, memory traffic, power and thermals before enabling the setting by default.
 
 ## Status
-Kernel source prototype, host-side reference test, and `tools/sgsr_ai/build_v66_pw4.sh` build harness now exist. The host reference arithmetic was independently exercised in this workflow with boundary and deterministic-random cases; the shell script syntax was checked. The Qualcomm V66 compiler was not available here, so no HVX object was built. UDO wrapper, registration package, DSP numerical test, GLES buffer import, and device measurements remain unimplemented. The script targets the QAIRT-documented V66 DSP toolchain (Hexagon SDK 4.1.0 + Hexagon Tools 8.4.06); it intentionally stops rather than silently compiling for ARM when those tools are absent.
+Two kernel source prototypes (one-output and four-output activation-reuse pointwise), a host-side reference test, and `tools/sgsr_ai/build_v66_pw4.sh` build harness now exist. The four-output kernel reuses each loaded activation vector across four output-channel accumulators. The host reference arithmetic was independently exercised in this workflow with boundary and deterministic-random cases; the shell script syntax was checked. The Qualcomm V66 compiler was not available here, so no HVX object was built. UDO wrapper, registration package, DSP numerical test, GLES buffer import, and device measurements remain unimplemented. The script targets the QAIRT-documented V66 DSP toolchain (Hexagon SDK 4.1.0 + Hexagon Tools 8.4.06); it intentionally stops rather than silently compiling for ARM when those tools are absent.
