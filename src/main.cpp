@@ -172,6 +172,7 @@ namespace {
     // Keep CPU motion capture dormant until SGSR2 or Android frame generation consumes it.
     // This avoids per-sprite map/projection work in ordinary spatial-only rendering.
     bool g_motionHistoryFrameActive = false;
+    bool g_depthProxyFrameActive = false;
     std::atomic<bool> g_cpuAtlasDiagnosticsEnabled = false;
     std::atomic<std::uint32_t> g_cpuAtlasDiagnosticSamples = 0;
     std::atomic<std::uint64_t> g_cpuAtlasDiagnosticNanoseconds = 0;
@@ -1022,6 +1023,8 @@ namespace {
         // input capture is active. Motion-vector history is not modified.
         if (g_motionHistoryFrameActive) {
             g_motionVectorSidecar.render(g_motionVectorHistory, internalWidth, internalHeight);
+        }
+        if (g_depthProxyFrameActive) {
             g_depthProxyRenderer.render(g_depthProxyHistory, internalWidth, internalHeight);
         }
 #ifdef GEODE_IS_ANDROID
@@ -2320,6 +2323,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
 #endif
         bool const captureDepthFrame =
             g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+        g_depthProxyFrameActive = isRunningScene && captureDepthFrame;
         bool const captureMotionFrame = isRunningScene &&
             (captureDepthFrame || captureForFrameGeneration);
         if (captureMotionFrame) {
@@ -2331,6 +2335,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             if (captureMotionFrame) {
                 g_motionVectorHistory.endFrame();
                 g_motionHistoryFrameActive = false;
+                g_depthProxyFrameActive = false;
             }
         };
 
