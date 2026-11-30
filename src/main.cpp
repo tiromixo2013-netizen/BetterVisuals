@@ -1816,11 +1816,22 @@ namespace {
             bool presented = false;
             {
                 bv::render::GlStateGuard state;
+                // AFME exposes a void entry point, so detect driver-side GL
+                // failures before presenting its output texture. Otherwise a
+                // failed extrapolation could display stale pixels as a frame.
+                while (glGetError() != GL_NO_ERROR) {}
                 g_qcomFrameExtrapolate(
                     m_textures[m_previousIndex], m_textures[m_currentIndex], m_textures[2],
                     std::clamp(factor, 0.f, 1.f)
                 );
-                presented = m_interpolator.presentTexture(m_textures[2]);
+                auto const extrapolationError = glGetError();
+                if (extrapolationError == GL_NO_ERROR) {
+                    presented = m_interpolator.presentTexture(m_textures[2]);
+                }
+                else {
+                    log::warn("[AFME 1.0] Qualcomm extrapolation failed with GL error 0x{:04x}",
+                        static_cast<unsigned>(extrapolationError));
+                }
             }
             m_gpuTimer.end();
             return presented;
