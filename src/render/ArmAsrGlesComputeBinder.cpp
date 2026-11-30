@@ -1,5 +1,6 @@
 #include "ArmAsrGlesComputeBinder.hpp"
 
+#include <algorithm>
 #include <string>
 
 #ifndef GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
@@ -84,7 +85,6 @@ bool ArmAsrGlesComputeBinder::bind(
     for (GLuint slot = 0; slot < m_savedTextureUnits; ++slot) {
         glActiveTexture(GL_TEXTURE0 + slot);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_oldTextures[slot]);
-        m_api.getIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, slot, &m_oldSsbo[slot]);
     }
     for (GLuint slot = 0; slot < m_savedImageUnits; ++slot) {
         auto& image = m_oldImages[slot];
