@@ -18,12 +18,6 @@
 #ifndef GL_R16F
 #define GL_R16F 0x822D
 #endif
-#ifndef GL_R8
-#define BV_GL_R8 0x8229
-#endif
-#ifndef GL_RGBA8
-#define BV_GL_RGBA8 0x8058
-#endif
 #ifndef GL_R32UI
 #define GL_R32UI 0x8236
 #endif
