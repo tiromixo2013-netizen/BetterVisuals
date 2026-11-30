@@ -13,8 +13,7 @@ project(bettervisuals)
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
-# Arm ASR host headers are included as <host/...> by the GLES backend glue.
-# Keep this private to the mod target; no system-wide include path is needed.
+# Arm ASR public headers are consumed by the GLES tight-integration backend.
 target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/include"
 )
@@ -28,7 +27,12 @@ endif()
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
 if (ANDROID)
-    target_link_libraries(${PROJECT_NAME} EGL)
+    # Build Arm's original FFXM/ASR API without its Vulkan-only standalone backend.
+    # BetterVisuals supplies the GLES 3.2 tight-integration backend.
+    set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
+        "Build Arm ASR API only; use BetterVisuals GLES backend" FORCE)
+    add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
+    target_link_libraries(${PROJECT_NAME} EGL Arm_ASR_api)
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
