@@ -116,8 +116,8 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     if (width == m_width && height == m_height) return true;
 
     glBindTexture(GL_TEXTURE_2D, m_colorTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0,
-        GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+        GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     if (glGetError() != GL_NO_ERROR) return false;
 
     glBindTexture(GL_TEXTURE_2D, m_depthStencilTexture);
