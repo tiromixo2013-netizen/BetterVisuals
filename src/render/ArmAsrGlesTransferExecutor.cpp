@@ -1,4 +1,5 @@
 #include "ArmAsrGlesTransferExecutor.hpp"
+#include "GlStateGuard.hpp"
 
 #ifndef GL_READ_FRAMEBUFFER
 #define GL_READ_FRAMEBUFFER 0x8CA8
@@ -49,6 +50,9 @@ bool ArmAsrGlesTransferExecutor::clear(const arm::FfxmClearFloatJobDescription& 
     if (!m_drawFramebuffer) glGenFramebuffers(1, &m_drawFramebuffer);
     if (!m_drawFramebuffer) return false;
 
+    GlStateGuard state;
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     GLint previous = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
     while (glGetError() != GL_NO_ERROR) {}
@@ -70,7 +74,7 @@ bool ArmAsrGlesTransferExecutor::copy(const arm::FfxmCopyJobDescription& job) {
     const auto* dst = m_resources.find(dstHandle);
     if (!src || !dst || src->desc.kind != ArmAsrResourceKind::Texture2D ||
         dst->desc.kind != ArmAsrResourceKind::Texture2D ||
-        src->desc.width <= 0 || src->desc.height <= 0 ||
+        srcHandle == dstHandle || src->desc.width <= 0 || src->desc.height <= 0 ||
         src->desc.width != dst->desc.width || src->desc.height != dst->desc.height ||
         src->desc.internalFormat != dst->desc.internalFormat)
         return false;
@@ -79,6 +83,8 @@ bool ArmAsrGlesTransferExecutor::copy(const arm::FfxmCopyJobDescription& job) {
     if (!m_drawFramebuffer) glGenFramebuffers(1, &m_drawFramebuffer);
     if (!m_readFramebuffer || !m_drawFramebuffer) return false;
 
+    GlStateGuard state;
+    glDisable(GL_SCISSOR_TEST);
     GLint oldRead = 0, oldDraw = 0;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &oldRead);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &oldDraw);
