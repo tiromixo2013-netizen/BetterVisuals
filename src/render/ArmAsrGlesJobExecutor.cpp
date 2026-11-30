@@ -18,6 +18,18 @@ bool ArmAsrGlesJobExecutor::execute(
     if (job.jobType != arm::FFXM_GPU_JOB_COMPUTE || !m_api.ready()) return false;
 
     auto const& compute = job.computeJobDescriptor;
+
+    // FFXM job arrays are packed by binding ordinal. Buffer descriptors are
+    // not implemented by the current GLES ASR binder, so reject them rather
+    // than dispatching with partially bound resources.
+    if (compute.pipeline.srvTextureCount > FFXM_MAX_NUM_SRVS ||
+        compute.pipeline.uavTextureCount > FFXM_MAX_NUM_UAVS ||
+        compute.pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
+        compute.pipeline.srvBufferCount != 0 ||
+        compute.pipeline.uavBufferCount != 0 ||
+        !compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2])
+        return false;
+
     auto const program = m_api.resolveProgram(compute.pipeline, userData);
     if (!program) return false;
 
@@ -27,13 +39,6 @@ bool ArmAsrGlesJobExecutor::execute(
     glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
     glUseProgram(program);
     if (glGetError() != GL_NO_ERROR || !m_api.bindResources(compute, program, userData)) {
-        m_api.restoreResources(userData);
-        glUseProgram(static_cast<GLuint>(previousProgram));
-        return false;
-    }
-
-    // Zero-sized dispatches are invalid work descriptions, not successful jobs.
-    if (!compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2]) {
         m_api.restoreResources(userData);
         glUseProgram(static_cast<GLuint>(previousProgram));
         return false;
