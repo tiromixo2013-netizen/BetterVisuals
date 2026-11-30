@@ -627,6 +627,14 @@ namespace {
                 auto const fallbackPrepared = g_renderScaleRenderer.prepare(
                     bv::shaders::kRenderScaleShader, key.width, key.height
                 );
+#ifdef GEODE_IS_ANDROID
+                g_sgsr2Renderer.setGlesApi({
+                    reinterpret_cast<bv::render::Sgsr2GlesApi::GetIntegeri>(eglGetProcAddress("glGetIntegeri_v")),
+                    reinterpret_cast<bv::render::Sgsr2GlesApi::GetUniformBlockIndex>(eglGetProcAddress("glGetUniformBlockIndex")),
+                    reinterpret_cast<bv::render::Sgsr2GlesApi::UniformBlockBinding>(eglGetProcAddress("glUniformBlockBinding")),
+                    reinterpret_cast<bv::render::Sgsr2GlesApi::BindBufferBase>(eglGetProcAddress("glBindBufferBase"))
+                });
+#endif
                 auto const sgsrPrepared = g_sgsr2Renderer.prepare();
                 if (!sgsrPrepared) {
                     log::warn("[SGSR2] Renderer unavailable during preparation; linear fallback remains active");
