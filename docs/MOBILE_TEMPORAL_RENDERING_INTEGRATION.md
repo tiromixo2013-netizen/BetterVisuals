@@ -139,3 +139,21 @@ The current `PostProcessPipeline` captures color into an RGBA texture and attach
 6. Only then integrate SGSR2's GLES fragment 2-pass path. Keep its history buffers and jitter disabled until the engine can safely apply projection jitter. Treat Arm ASR as a separate later port: its upstream standalone backend is Vulkan-oriented, so GLES requires the documented custom-backend/shader integration rather than calling the Vulkan API.
 
 No temporal upscaler may be exposed as working until its complete input adapter and output pass are compiled and exercised on the target Android device. Existing NIS, SGSR1, MWSR, FSR1, FSR Lite, UER, Nearest, and Bilinear paths remain unchanged.
+
+### Cocos2d-x 2.2.6 draw-path audit (upstream source)
+
+Audited the upstream 2.2.6 implementations of `CCSprite::draw`, `CCSpriteBatchNode::draw`, and `CCTextureAtlas::drawNumberOfQuads`.
+
+- A standalone `CCSprite::draw` submits one textured quad with `glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)`. Its normal shader inputs are position, color, and texture coordinates.
+- A `CCSpriteBatchNode::draw` updates child transforms and submits the atlas in one indexed draw. The atlas path updates its VBO when dirty, then issues `glDrawElements`; it does not call each child's `CCSprite::draw`.
+- This confirms why the two current hooks cover different paths, but also why collecting CPU-side corner history cannot create a per-pixel motion field by itself.
+- The stock sprite/atlas shader has no previous-position attribute or velocity output. A velocity attachment cannot be populated in the same draw merely by attaching another framebuffer target: the shader must explicitly write that output, and the renderer must configure the matching draw buffers and output locations.
+- A separate velocity raster pass could use the recorded quads, but it would be an extra GPU pass and would need to reproduce atlas UVs, alpha discard, vertex color/opacity, blend behavior, clipping/scissor, and draw order. That conflicts with the current no-extra-motion-pass constraint and risks false motion in transparent texels.
+
+### Implementation decision
+
+Do not add a fake velocity texture, CPU rectangle rasterizer, or `glReadPixels` readback. None is a correct low-cost substitute.
+
+The no-extra-pass route is to instrument the existing sprite and atlas shaders/draw submission so they emit previous clip-space position alongside the normal color output. This requires a controlled shader/program replacement and a renderer-owned motion attachment; it is not a safe change to the current generic Geode hooks alone. First prototype it behind a disabled developer flag and validate standalone sprites and batched atlas sprites separately. If the stock game shader cannot be replaced without breaking compatibility, keep the current CPU history as diagnostic metadata only and do not expose SGSR2/Arm ASR as available methods.
+
+The upstream audit is a source-level feasibility finding, not a device benchmark. It does not establish the ≤5% CPU target or visual correctness on Adreno 610.
