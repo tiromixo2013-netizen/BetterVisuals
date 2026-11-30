@@ -177,6 +177,14 @@ bool MotionVectorSidecar::render(
 
 void MotionVectorSidecar::reset() { destroy(); }
 
+void MotionVectorSidecar::abandonContext() {
+    m_stream.abandonContext();
+    m_program = m_texture = m_framebuffer = 0;
+    m_positionLocation = m_motionLocation = m_confidenceLocation = -1;
+    m_width = m_height = 0;
+    m_valid = false;
+}
+
 void MotionVectorSidecar::destroy() {
     if (m_program) glDeleteProgram(m_program);
     m_stream.reset();
