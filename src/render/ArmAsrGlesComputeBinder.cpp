@@ -39,6 +39,11 @@ ArmAsrGlesComputeBinder::~ArmAsrGlesComputeBinder() {
     glDeleteBuffers(FFXM_MAX_NUM_CONST_BUFFERS, m_constantBuffers);
 }
 
+void ArmAsrGlesComputeBinder::restoreCallback(void* userData) {
+    auto* binder = static_cast<ArmAsrGlesComputeBinder*>(userData);
+    if (binder) binder->restore();
+}
+
 void ArmAsrGlesComputeBinder::restore() {
     if (!m_bound) return;
     for (GLuint slot = 0; slot < FFXM_MAX_NUM_SRVS; ++slot) {
