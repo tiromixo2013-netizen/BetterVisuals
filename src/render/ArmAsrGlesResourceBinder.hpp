@@ -53,7 +53,11 @@ public:
             restore();
             return false;
         }
-        return glGetError() == GL_NO_ERROR;
+        if (glGetError() != GL_NO_ERROR) {
+            restore();
+            return false;
+        }
+        return true;
     }
 
     void restore() {
