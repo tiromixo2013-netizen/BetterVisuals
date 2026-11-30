@@ -13,6 +13,7 @@
 #include "shaders/aa/SmaaShader.hpp"
 
 #include <Geode/Geode.hpp>
+#include <kazmath/GL/matrix.h>
 #include <Geode/loader/Hook.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/CCDirector.hpp>
@@ -2069,16 +2070,21 @@ class $modify(BetterVisualsPlayLayerCameraHook, PlayLayer) {
 // batch visit so unchanged sprites remain present in the per-frame history too.
 // This is CPU-side bookkeeping only; it does not touch atlas data or GL state.
 class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
-    void visit() {
-        CCSpriteBatchNode::visit();
+    void draw() {
+        // Base draw refreshes atlas quads while the batch ModelView is active.
+        CCSpriteBatchNode::draw();
         if (!g_motionHistoryFrameActive) return;
-
+        kmMat4 modelView{};
+        kmMat4 projection{};
+        kmMat4 modelViewProjection{};
+        kmGLGetMatrix(KM_GL_MODELVIEW, &modelView);
+        kmGLGetMatrix(KM_GL_PROJECTION, &projection);
+        kmMat4Multiply(&modelViewProjection, &projection, &modelView);
         auto* descendants = getDescendants();
         if (!descendants) return;
-
         for (unsigned int i = 0; i < descendants->count(); ++i) {
             if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(descendants->objectAtIndex(i))) {
-                g_motionVectorHistory.record(sprite);
+                g_motionVectorHistory.recordScreen(sprite, modelViewProjection.mat);
             }
         }
     }

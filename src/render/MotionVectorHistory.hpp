@@ -26,6 +26,7 @@ public:
 
     void beginFrame();
     void record(cocos2d::CCSprite* sprite);
+    void recordScreen(cocos2d::CCSprite* sprite, float const* modelViewProjection);
     void endFrame();
     void erase(cocos2d::CCNode* node);
 
@@ -39,6 +40,8 @@ private:
         float vertexZ = 0.f;
         int zOrder = 0;
         bool visible = false;
+        bool projected = false;
+        std::array<Point, 4> projectedCorners{};
     };
 
     struct Entry {

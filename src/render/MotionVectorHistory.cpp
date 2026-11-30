@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 void MotionVectorHistory::beginFrame() {
     ++m_frame;
@@ -28,6 +29,8 @@ MotionVectorHistory::Transform MotionVectorHistory::capture(cocos2d::CCSprite* s
 
 std::array<MotionVectorHistory::Point, 4>
 MotionVectorHistory::corners(Transform const& t) {
+    if (t.projected) return t.projectedCorners;
+
     // Cocos2d affine convention:
     // x' = a*x + c*y + tx; y' = b*x + d*y + ty.
     std::array<Point, 4> result{};
@@ -56,6 +59,44 @@ void MotionVectorHistory::record(cocos2d::CCSprite* sprite) {
     entry.previous = consecutive ? entry.current : current;
     entry.current = current;
     entry.valid = consecutive && current.visible && entry.previous.visible;
+    entry.lastSeenFrame = m_frame;
+}
+
+
+void MotionVectorHistory::recordScreen(cocos2d::CCSprite* sprite, float const* mvp) {
+    if (!sprite || !mvp || m_frame == 0) return;
+    auto const quad = sprite->getQuad();
+    std::array<cocos2d::ccVertex3F, 4> const vertices{{
+        quad.bl.vertices, quad.br.vertices, quad.tl.vertices, quad.tr.vertices
+    }};
+    Transform current{};
+    current.vertexZ = (vertices[0].z + vertices[1].z + vertices[2].z + vertices[3].z) * 0.25f;
+    current.zOrder = sprite->getZOrder();
+    current.visible = (vertices[0].x != vertices[1].x || vertices[0].y != vertices[1].y) &&
+        (vertices[0].x != vertices[2].x || vertices[0].y != vertices[2].y);
+    current.projected = true;
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        auto const& v = vertices[i];
+        float const x = v.x * mvp[0] + v.y * mvp[4] + v.z * mvp[8] + mvp[12];
+        float const y = v.x * mvp[1] + v.y * mvp[5] + v.z * mvp[9] + mvp[13];
+        float const w = v.x * mvp[3] + v.y * mvp[7] + v.z * mvp[11] + mvp[15];
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || std::fabs(w) < 1e-6f) {
+            current.visible = false;
+            break;
+        }
+        current.projectedCorners[i] = {x / w, y / w};
+        if (!std::isfinite(current.projectedCorners[i].x) ||
+            !std::isfinite(current.projectedCorners[i].y)) {
+            current.visible = false;
+            break;
+        }
+    }
+    auto& entry = m_entries[sprite];
+    if (entry.lastSeenFrame == m_frame) return;
+    bool const consecutive = entry.lastSeenFrame + 1 == m_frame;
+    entry.previous = consecutive ? entry.current : current;
+    entry.current = current;
+    entry.valid = consecutive && current.visible && entry.previous.visible && entry.previous.projected;
     entry.lastSeenFrame = m_frame;
 }
 
