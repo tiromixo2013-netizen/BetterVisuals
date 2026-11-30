@@ -99,3 +99,19 @@ python tools/sgsr_ai/quantize_fsrcnn_small_x2_int8.py \
 ```
 
 The QDQ model is only a portable quantized ONNX artifact. It is not a QNN context binary, Hexagon UDO, or proof that the model runs on V66. Promotion to a device backend still requires the Qualcomm SDK/runtime compiler, successful V66 execution without CPU fallback, and end-to-end output validation through GLES.
+
+
+### INT8 calibration preprocessing is pinned to the pretrained source
+
+The upstream FSRCNN repository's `data_utils.py` and `run.py` convert BGR
+images with OpenCV `COLOR_BGR2YCrCb` and divide the Y plane by 255. The
+calibration reader now mirrors that exact operation (RGB file decode, RGB to
+BGR, OpenCV BGR-to-YCrCb, Y/255) rather than using a generic grayscale or
+BT.709 conversion. This is important because the pretrained weights were
+learned against the upstream luminance convention.
+
+The host CI installs pinned `opencv-python-headless==4.10.0.84` and tests the
+reader's NHWC shape, float32 range, BT.601 red-luma sanity value, and rewind
+behavior. These are preprocessing contract tests only; they do not replace
+calibration on representative game frames or the FP32-vs-INT8 model quality
+gate.
