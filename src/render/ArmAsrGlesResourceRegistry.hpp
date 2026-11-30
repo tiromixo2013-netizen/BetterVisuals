@@ -31,6 +31,7 @@ struct ArmAsrGlesResourceDesc {
     ArmAsrResourceKind kind = ArmAsrResourceKind::Texture2D;
     GLsizei width = 0;
     GLsizei height = 0;
+    GLsizei mipLevels = 1;
     GLenum internalFormat = GL_RGBA16F;
     GLenum format = GL_RGBA;
     GLenum type = GL_HALF_FLOAT;
