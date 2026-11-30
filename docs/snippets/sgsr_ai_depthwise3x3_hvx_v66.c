@@ -57,6 +57,15 @@ int sgsr_ai_depthwise3x3_v66_hvx(
     if (corrected_bias64 < INT32_MIN || corrected_bias64 > INT32_MAX)
         return -2;
     const int32_t corrected_bias = (int32_t)corrected_bias64;
+    int64_t absolute_bound = corrected_bias < 0
+        ? -(int64_t)corrected_bias : corrected_bias;
+    const int32_t max_centered = input_zero_point > 255u - input_zero_point
+        ? input_zero_point : 255 - input_zero_point;
+    for (int k = 0; k < 9; ++k) {
+        const int32_t wk = weights[k];
+        absolute_bound += (int64_t)(wk < 0 ? -wk : wk) * max_centered;
+    }
+    if (absolute_bound > INT32_MAX) return -2;
 
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x0 = 0; x0 < width; x0 += SGSR_DW_PIXELS) {
