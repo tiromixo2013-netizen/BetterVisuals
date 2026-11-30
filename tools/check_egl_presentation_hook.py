@@ -37,7 +37,8 @@ def main() -> None:
     assert "Mod::get()->hook(" in source
     assert "tulip::hook::TulipConvention::Cdecl" in source
     assert "installAndroidEglSwapHook();" in source
-    assert "if (ANDROID)\n    target_link_libraries(${PROJECT_NAME} EGL)\nendif()" in cmake
+    assert "add_subdirectory(third_party/ArmASR" in cmake
+    assert "target_link_libraries(${PROJECT_NAME} EGL Arm_ASR_api)" in cmake
 
     print("Android EGL real-first predictive presentation checks passed (static only).")
 
