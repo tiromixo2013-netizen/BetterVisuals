@@ -1808,7 +1808,7 @@ namespace {
             return generated;
         }
 
-        bool presentAfmeFrame(float factor) {
+        bool presentAfmeFrame() {
             if (!g_qcomFrameExtrapolate || !m_textures[2] ||
                 m_validFrames < 2 || m_width <= 0 || m_height <= 0 ||
                 !m_interpolator.prepare(m_width, m_height)) return false;
@@ -1822,7 +1822,7 @@ namespace {
                 while (glGetError() != GL_NO_ERROR) {}
                 g_qcomFrameExtrapolate(
                     m_textures[m_previousIndex], m_textures[m_currentIndex], m_textures[2],
-                    std::clamp(factor, 0.f, 1.f)
+                    0.5f // AFME 1.0 is fixed to one midpoint frame (x2).
                 );
                 auto const extrapolationError = glGetError();
                 if (extrapolationError == GL_NO_ERROR) {
@@ -1982,7 +1982,7 @@ namespace {
                     float const factor = static_cast<float>(i + 1) /
                         static_cast<float>(syntheticCount + 1);
                     bool const generated = useAfme
-                        ? g_androidFrameHistory.presentAfmeFrame(factor)
+                        ? g_androidFrameHistory.presentAfmeFrame()
                         : g_androidFrameHistory.generate(factor) &&
                           g_androidFrameHistory.presentGeneratedFrame();
                     if (!generated) {
