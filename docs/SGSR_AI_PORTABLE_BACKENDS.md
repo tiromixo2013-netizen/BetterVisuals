@@ -17,7 +17,6 @@ The backend boundary is defined in `docs/snippets/sgsr_ai_backend_contract.hpp`.
 | `ArmEthosNpu` | Devices exposing a supported Arm Ethos runtime | Arm/vendor delegate adapter | Ethos-U/N support is SKU, firmware and integration dependent; no generic Android NPU access is assumed |
 | `SamsungExynosEnn` | Supported Exynos devices | Samsung ENN adapter | Optional vendor adapter; require ENN runtime and a supported Exynos target |
 | `GlesFragmentInference` | GLES 3.x devices | Optional GLES fragment-shader inference path | Use only if the complete model graph is implemented in GLES fragment passes; this is distinct from the mandatory GLES presentation path |
-| `GlesFragment` | GLES 3.x devices | Existing GLES fragment/FBO path | Portable GPU fallback; fragment shaders only, no assumption of GLES compute |
 | `CpuReference` | Any compatible CPU | Correctness/reference implementation | Explicit fallback only; diagnostics must report it as CPU inference |
 
 ## Dispatch policy
