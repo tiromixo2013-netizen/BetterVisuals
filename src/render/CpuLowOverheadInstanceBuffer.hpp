@@ -24,6 +24,7 @@ public:
 
     GLuint currentBuffer() const { return m_buffers[m_current]; }
     std::size_t capacityBytes() const { return m_capacityBytes; }
+    void* mappedData() const { return m_persistent ? m_mapped[m_current] : nullptr; }
     bool usesPersistentMapping() const { return m_persistent; }
     bool ready() const { return m_ready; }
 
