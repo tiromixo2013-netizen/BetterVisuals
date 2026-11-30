@@ -35,6 +35,14 @@ struct ArmAsrGlesPipelineDesc {
     std::vector<ArmAsrUniformBlockBinding> uniformBlocks;
 };
 
+struct ArmAsrGlesPipelineApi {
+    using GetUniformBlockIndex = GLuint (*)(GLuint, GLchar const*);
+    using UniformBlockBinding = void (*)(GLuint, GLuint, GLuint);
+    GetUniformBlockIndex getUniformBlockIndex = nullptr;
+    UniformBlockBinding uniformBlockBinding = nullptr;
+    bool ready() const { return getUniformBlockIndex && uniformBlockBinding; }
+};
+
 class ArmAsrGlesPipelineRegistry final {
 public:
     ArmAsrGlesPipelineRegistry() = default;
@@ -42,6 +50,7 @@ public:
     ArmAsrGlesPipelineRegistry& operator=(ArmAsrGlesPipelineRegistry const&) = delete;
     ~ArmAsrGlesPipelineRegistry();
 
+    void setApi(ArmAsrGlesPipelineApi api) { m_api = api; }
     ArmAsrPipelineHandle create(const ArmAsrGlesPipelineDesc& desc);
     GLuint program(ArmAsrPipelineHandle handle) const;
     bool bind(ArmAsrPipelineHandle handle) const;
@@ -50,6 +59,7 @@ public:
 
 private:
     ArmAsrPipelineHandle nextHandle();
+    ArmAsrGlesPipelineApi m_api;
     std::unordered_map<ArmAsrPipelineHandle, GLuint> m_programs;
     ArmAsrPipelineHandle m_nextHandle = 1;
 };
