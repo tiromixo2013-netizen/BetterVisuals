@@ -165,6 +165,8 @@ namespace {
     MotionVectorHistory g_motionVectorHistory;
     bv::render::MotionVectorSidecar g_motionVectorSidecar;
     bv::render::DepthProxyHistory g_depthProxyHistory;
+    // Retain capacity across frames; SGSR2 batch traversal can contain many sprites.
+    std::vector<CCSprite*> g_depthSpritesScratch;
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
     // Keep CPU motion capture dormant until a temporal upscaler actually consumes it.
     // This avoids per-sprite map/projection work in the current non-temporal renderers.
@@ -2188,8 +2190,11 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         CCSpriteBatchNode::draw();
         auto* descendants = getDescendants();
         if (!descendants) return;
-        std::vector<CCSprite*> depthSprites;
-        depthSprites.reserve(descendants->count());
+        auto& depthSprites = g_depthSpritesScratch;
+        depthSprites.clear();
+        if (depthSprites.capacity() < descendants->count()) {
+            depthSprites.reserve(descendants->count());
+        }
         for (unsigned int i = 0; i < descendants->count(); ++i) {
             if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(descendants->objectAtIndex(i))) {
                 g_motionVectorHistory.recordScreen(sprite, modelViewProjection.mat);
