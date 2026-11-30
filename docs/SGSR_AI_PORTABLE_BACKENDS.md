@@ -2,7 +2,7 @@
 
 ## Goal
 
-Keep one trained SGSR-AI model contract and one image-quality reference while allowing device-specific execution adapters. Portability means sharing the model/core and dispatch contract; it does **not** mean one vendor binary or one UDO runs on every chipset.
+Keep one trained SGSR-AI model contract and one image-quality reference while allowing device-specific inference adapters. This BetterVisuals mod is **GLES-only**: GLES 3.x fragment shaders/FBOs are the sole GPU rendering, texture-composition and presentation path. Vendor accelerators may only run SGSR-AI inference and hand their output back to GLES. There is no Vulkan renderer or Vulkan compute path in this project. Portability means sharing the model/core and dispatch contract; it does **not** mean one vendor binary or one UDO runs on every chipset.
 
 The backend boundary is defined in `docs/snippets/sgsr_ai_backend_contract.hpp`. Vendor SDK headers stay inside their adapter targets. The core exchanges explicit tensor metadata and receives diagnostics describing the backend that actually executed.
 
@@ -16,7 +16,7 @@ The backend boundary is defined in `docs/snippets/sgsr_ai_backend_contract.hpp`.
 | `MediaTekNeuroPilotNpu` | MediaTek devices with an accessible APU/MDLA/VPU path | NeuroPilot / device-supported vendor runtime adapter | Probe actual runtime, accelerator and operator coverage; do not infer an NPU from the MediaTek brand or GPU model |
 | `ArmEthosNpu` | Devices exposing a supported Arm Ethos runtime | Arm/vendor delegate adapter | Ethos-U/N support is SKU, firmware and integration dependent; no generic Android NPU access is assumed |
 | `SamsungExynosEnn` | Supported Exynos devices | Samsung ENN adapter | Optional vendor adapter; require ENN runtime and a supported Exynos target |
-| `VulkanCompute` | Vulkan-capable Android GPUs (including supported Mali/Adreno) | Vulkan compute adapter | Query physical-device features, storage formats, limits and shader support before enabling |
+| `GlesFragmentInference` | GLES 3.x devices | Optional GLES fragment-shader inference path | Use only if the complete model graph is implemented in GLES fragment passes; this is distinct from the mandatory GLES presentation path |
 | `GlesFragment` | GLES 3.x devices | Existing GLES fragment/FBO path | Portable GPU fallback; fragment shaders only, no assumption of GLES compute |
 | `CpuReference` | Any compatible CPU | Correctness/reference implementation | Explicit fallback only; diagnostics must report it as CPU inference |
 
@@ -36,7 +36,7 @@ The backend boundary is defined in `docs/snippets/sgsr_ai_backend_contract.hpp`.
 - Vendor compilers may partition or reject unsupported operators. A backend is eligible only when the complete SGSR-AI graph is covered, or when any partition boundary is explicit and separately measured.
 - Do not assume shared DSP/GPU/NPU memory. Report zero-copy only after proving the exact allocation/import path; otherwise account for staging copies and their cost.
 - Keep bounded tiles and reusable scratch buffers. VTCM, GPU-local memory and vendor-managed heaps are backend-specific optimizations, not a universal shared cache.
-- Final image presentation remains a separate GLES integration step. An inference backend is not considered connected to the displayed frame until its output is sampled by the renderer and verified by a sequence/readback test.
+- Final image presentation is always GLES 3.x fragment shaders/FBOs. Vendor inference backends (Hexagon, QNN, NeuroPilot, Ethos, ENN) must return an output buffer/texture through a separately validated Android interop path; GLES then samples it and performs chroma reconstruction/composition/native-resolution presentation. Do not add Vulkan or switch the renderer API.
 
 ## Current target policy
 
@@ -44,19 +44,19 @@ The backend boundary is defined in `docs/snippets/sgsr_ai_backend_contract.hpp`.
 
 - Keep the direct Hexagon V66 HVX route as the target-specific experimental path.
 - QNN Hexagon and QNN Adreno are separate optional adapters, not assumed available. Check the exact QAIRT release and firmware support before enabling.
-- GLES fragment remains the broadly usable GPU route.
-- Vulkan is opt-in only after runtime feature probing and shader validation.
+- GLES 3.x fragment/FBO remains the only renderer and presentation route.
+- QNN Hexagon / QNN Adreno are optional inference providers only; enable only after runtime, operator, and GLES handoff proof.
 - Do not claim HTP availability merely because the device has Hexagon V66.
 
 ### Samsung Galaxy A05 — Helio G85 / Mali-G52
 
 - Do not assume MDLA/APU/VPU availability to third-party apps.
-- Probe NeuroPilot/vendor runtime first; otherwise use Vulkan if supported, then GLES fragment.
-- CPU reference remains available for correctness and explicit fallback reporting.
+- Probe NeuroPilot/vendor inference runtime where actually exposed. If unavailable, use the GLES fragment inference implementation only if its full graph exists; otherwise disable SGSR AI and report the reason.
+- Regardless of inference backend, output is consumed and presented by GLES fragment/FBO. CPU reference remains for correctness tests and explicit fallback reporting.
 
 ## Implementation status
 
-This change adds the backend IDs, capability contract, selection gate and platform integration plan. It does **not** add vendor SDK binaries, implement the vendor adapters, train/export model weights, build a V66 UDO, or prove DSP/NPU-to-GLES memory sharing. Those remain separate implementation and device-validation tasks.
+This change adds backend IDs, capability contract, selection gate and platform integration plan. It keeps the mod GLES-only: no Vulkan dependency, renderer, compute pipeline or presentation path is introduced. It does **not** add vendor SDK binaries, implement the vendor adapters, train/export model weights, build a V66 UDO, or prove DSP/NPU-to-GLES memory sharing. Those remain separate implementation and device-validation tasks.
 
 ## References
 
