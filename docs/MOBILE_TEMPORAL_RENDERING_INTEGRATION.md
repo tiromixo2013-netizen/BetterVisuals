@@ -178,3 +178,12 @@ The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a dep
 - The clear-only plane is deliberately NOT reported as valid scene depth and must not be bound to temporal SGSR2 dispatch as if it described geometry.
 - The next depth milestone is a coverage- and occlusion-aware 2D depth proxy. It remains independent of MotionVectorHistory and MotionVectorSidecar; the motion-vector extraction method is unchanged.
 - Arm ASR does not consume this depth sidecar. Its input path remains independent.
+
+
+## 2D depth proxy implementation milestone
+
+- Added a separate DepthProxyHistory/DepthProxyRenderer path. It captures sprite quad UVs, texture handles and vertex alpha, then rasterizes texture-alpha coverage into a D24S8 depth-stencil texture.
+- Batch sprites are ordered by their atlas indices for this depth-only pass. The existing MotionVectorHistory extraction path is unchanged.
+- The generated values represent painter-order depth for a 2D scene, not physical camera-space geometry depth. This is an estimated proxy and remains experimental; temporal dispatch must stay gated until overlap, alpha-blend, texture-atlas and scene-transition tests pass.
+- Qualcomm SGSR2's 2-pass fragment path consumes D24S8 depth, color and clip-space velocity. Arm ASR also requires a render-resolution depth texture (single-float values), color and 2D motion vectors. The D24S8 proxy can be converted to the ASR depth format by a separate adapter; it must not be described as true engine depth.
+- Arm ASR GLES support requires a tight/custom backend on GLES 3.2. The stock standalone backend is Vulkan. It also requires motion vectors in current-to-previous screen-space convention, jitter handling and history resources.
