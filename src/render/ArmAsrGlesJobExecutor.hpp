@@ -12,6 +12,10 @@ struct ArmAsrGlesComputeApi {
     using DispatchCompute = void (*)(GLuint, GLuint, GLuint);
     using MemoryBarrier = void (*)(GLbitfield);
     using ResolveProgram = GLuint (*)(const arm::FfxmPipelineState&, void*);
+    // Bind by pipeline binding ordinal: job.srvTextures[i], uavTextures[i],
+    // and cbs[i] correspond to pipeline.*Bindings[i]. Use each binding's
+    // slotIndex/bindSet only to select the GLES binding point; never index
+    // the packed job arrays with slotIndex. Preserve uavTextureMips[i].
     using BindResources = bool (*)(const arm::FfxmComputeJobDescription&, GLuint, void*);
     using RestoreResources = void (*)(void*);
 
