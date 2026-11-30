@@ -50,6 +50,15 @@ Total: 11 convolution layers, 10 residual/feature additions plus the temporal bl
 4. Export ONNX and preserve a manifest of tensor layouts, scales, zero-points, graph hash, and dataset provenance.
 5. Validate image quality and temporal stability before DSP integration.
 
+## Host-side contract tests
+
+Run from the repository root:
+```sh
+python -m unittest tests.test_sgsr_ai_temporal_luma
+```
+
+The tests check the 2x output shape/range, strict independence from previous-frame input when confidence is zero, rejection of unsupported scale factors, and finite training gradients. They do not validate image quality, ONNX export, quantization, HVX execution, or Android integration.
+
 ## Status
 
-Architecture scaffold added. No training dataset, trained weights, ONNX artifact, INT8 calibration, full 3x3 HVX kernels, V66 UDO package, or Android runtime integration is included yet.
+Architecture scaffold and host-side test source added. Tests have not yet been executed in this workflow. No training dataset, trained weights, ONNX artifact, INT8 calibration, full 3x3 HVX kernels, V66 UDO package, or Android runtime integration is included yet.
