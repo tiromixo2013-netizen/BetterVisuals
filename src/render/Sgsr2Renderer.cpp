@@ -261,6 +261,7 @@ GLuint Sgsr2Renderer::apply(
     glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(0.f, 0.f, 0.f, 0.f);
 
     // Pass 0: convert raw signed NDC motion into Qualcomm's encoded velocity.
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_velocityTexture, 0);
