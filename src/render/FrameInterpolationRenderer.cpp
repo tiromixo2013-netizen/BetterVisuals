@@ -78,10 +78,9 @@ void main() {
     // QCOM returns reference-to-target vectors in input-frame pixels.
     // Convert to current-to-previous UV and validate against the actual pair.
     vec2 hardwarePixels = texture2D(u_hardwareMotion, blockUv).rg;
-    // QCOM vectors are in full-resolution input pixels. The interpolation
-    // textures are half-resolution, so convert source pixels to their UVs
-    // using half of the output inverse resolution.
-    vec2 hardwareOffset = -hardwarePixels * (0.5 * u_invResolution);
+    // Both captured frames and reconstruction are native resolution;
+    // QCOM source-pixel vectors therefore use the full inverse resolution.
+    vec2 hardwareOffset = -hardwarePixels * u_invResolution;
     bool hardwareInRange = abs(hardwareOffset.x) <= searchStep.x &&
         abs(hardwareOffset.y) <= searchStep.y;
     float hardwareCost = matchCost(current, texture2D(
@@ -574,10 +573,13 @@ namespace bv::render {
             return false;
         }
 
-        auto const outputWidth = std::max<GLsizei>(1, (width + 1) / 2);
-        auto const outputHeight = std::max<GLsizei>(1, (height + 1) / 2);
-        auto const motionWidth = std::max<GLsizei>(1, (outputWidth + 15) / 16);
-        auto const motionHeight = std::max<GLsizei>(1, (outputHeight + 15) / 16);
+        // GLES FG 3.0 keeps reconstruction at the captured surface's native
+        // resolution. Only the motion field is coarse; source/output pixels are
+        // never downscaled.
+        auto const outputWidth = width;
+        auto const outputHeight = height;
+        auto const motionWidth = std::max<GLsizei>(1, (width + 15) / 16);
+        auto const motionHeight = std::max<GLsizei>(1, (height + 15) / 16);
 
         glBindTexture(GL_TEXTURE_2D, m_outputTexture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -696,7 +698,7 @@ namespace bv::render {
             return false;
         }
 
-        // Reconstruct at half surface resolution; uncertain regions use the
+        // Reconstruct at native surface resolution; uncertain regions use the
         // current real frame as a safe fallback instead of inventing pixels.
         glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
         glViewport(0, 0, m_width, m_height);
