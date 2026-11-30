@@ -2236,7 +2236,9 @@ class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
 
         CCSprite::draw();
         g_motionVectorHistory.recordScreen(this, modelViewProjection.mat);
-        g_depthProxyHistory.recordScreen(this, modelViewProjection.mat);
+        if (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2) {
+            g_depthProxyHistory.recordScreen(this, modelViewProjection.mat);
+        }
     }
 };
 
@@ -2269,25 +2271,31 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         if (diagnose) recordCpuAtlasBatchSample(this, batchStarted);
         auto* descendants = getDescendants();
         if (!descendants) return;
+        bool const captureDepth =
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
         auto& depthSprites = g_depthSpritesScratch;
-        depthSprites.clear();
-        if (depthSprites.capacity() < descendants->count()) {
-            depthSprites.reserve(descendants->count());
+        if (captureDepth) {
+            depthSprites.clear();
+            if (depthSprites.capacity() < descendants->count()) {
+                depthSprites.reserve(descendants->count());
+            }
         }
         for (unsigned int i = 0; i < descendants->count(); ++i) {
             if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(descendants->objectAtIndex(i))) {
                 g_motionVectorHistory.recordScreen(sprite, modelViewProjection.mat);
-                depthSprites.push_back(sprite);
+                if (captureDepth) depthSprites.push_back(sprite);
             }
         }
-        // Atlas indices are the batch's actual quad submission order. Keep this
-        // depth-only ordering separate so motion-vector extraction is unchanged.
-        std::sort(depthSprites.begin(), depthSprites.end(),
-            [](CCSprite* a, CCSprite* b) {
-                return a->getAtlasIndex() < b->getAtlasIndex();
-            });
-        for (auto* sprite : depthSprites) {
-            g_depthProxyHistory.recordScreen(sprite, modelViewProjection.mat);
+        if (captureDepth) {
+            // Atlas indices are the batch's actual quad submission order. Keep this
+            // depth-only ordering separate so motion-vector extraction is unchanged.
+            std::sort(depthSprites.begin(), depthSprites.end(),
+                [](CCSprite* a, CCSprite* b) {
+                    return a->getAtlasIndex() < b->getAtlasIndex();
+                });
+            for (auto* sprite : depthSprites) {
+                g_depthProxyHistory.recordScreen(sprite, modelViewProjection.mat);
+            }
         }
     }
 };
@@ -2310,12 +2318,13 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
 #ifdef GEODE_IS_ANDROID
         captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed);
 #endif
+        bool const captureDepthFrame =
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
         bool const captureMotionFrame = isRunningScene &&
-            (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
-             captureForFrameGeneration);
+            (captureDepthFrame || captureForFrameGeneration);
         if (captureMotionFrame) {
             g_motionVectorHistory.beginFrame();
-            g_depthProxyHistory.beginFrame();
+            if (captureDepthFrame) g_depthProxyHistory.beginFrame();
             g_motionHistoryFrameActive = true;
         }
         auto finishMotionFrame = [captureMotionFrame] {
