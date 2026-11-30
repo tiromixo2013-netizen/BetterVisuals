@@ -66,6 +66,38 @@ def main() -> None:
         opset=13,
         output_path=str(args.output),
     )
+    # tf2onnx 1.16 can preserve the iterator's synthetic singleton
+    # component axis as rank-5 output [N,1,H,W,C]. The frozen TensorFlow
+    # reference is rank-4 NHWC. Remove only that proven singleton axis;
+    # numerical parity below is the acceptance gate for this normalization.
+    output_info = model_proto.graph.output[0]
+    output_dims = output_info.type.tensor_type.shape.dim
+    if len(output_dims) == 5 and output_dims[1].dim_value == 1:
+        raw_output_name = output_info.name
+        squeezed_output_name = raw_output_name + "_nhwc"
+        axes_name = "sgsr_ai_squeeze_axis_1"
+        model_proto.graph.initializer.append(
+            onnx.helper.make_tensor(axes_name, onnx.TensorProto.INT64, [1], [1])
+        )
+        model_proto.graph.node.append(
+            onnx.helper.make_node(
+                "Squeeze",
+                [raw_output_name, axes_name],
+                [squeezed_output_name],
+                name="SGSR_AI_RemoveIteratorSingletonAxis",
+            )
+        )
+        output_info.name = squeezed_output_name
+        output_info.type.tensor_type.shape.Clear()
+        output_shape = output_info.type.tensor_type.shape
+        for dim in [output_dims[0], output_dims[2], output_dims[3], output_dims[4]]:
+            output_shape.dim.add().CopyFrom(dim)
+    elif len(output_dims) != 4:
+        raise RuntimeError(
+            "Unexpected converted output rank/shape; expected NHWC rank 4 or "
+            f"rank 5 with singleton axis 1, got rank {len(output_dims)}"
+        )
+
     onnx.checker.check_model(model_proto)
 
     input_shapes = [
