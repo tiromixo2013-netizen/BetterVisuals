@@ -44,3 +44,11 @@
 
 ## Current status
 Design contract only. No HVX kernels, UDO package, Android shared-buffer bridge, GLES SGSR AI renderer, build, or device validation are claimed by this document.
+
+## Hybrid temporal/luma extension
+
+The expanded model and GLES consumer contract are documented in `docs/SGSR_AI_HYBRID_MODEL_SPEC.md`. The standalone GLES reference consumer is `docs/snippets/sgsr_ai_gles_temporal_composite.frag`.
+
+The intended model is a one-channel QuickSRNet-Small-derived INT8 luma network with an optional motion-gated temporal feature path. The stock spatial RGB QuickSRNet is not assumed to be directly reusable: the one-channel temporal graph requires training/fine-tuning and calibration. GLES consumes the DSP luma output, samples current UV, and may conservatively reproject prior luma only when a validated motion texture is available.
+
+Important implementation boundary: the repository currently has CPU-side per-sprite position history only. It does not yet have a GPU motion-vector texture/MRT path, trained model weights, complete V66 UDO graph, DSP-to-GLES bridge, or renderer wiring. The new shader is a reference artifact and is not active in gameplay. Temporal accumulation must remain disabled until the motion texture and history validity are proven.
