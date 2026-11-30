@@ -27,7 +27,7 @@ public:
     }
 
     bool initialize(const BackendRequirements&) override { return true; }
-    bool run(const TensorView&, TensorView&, BackendRunInfo&) override { return true; }
+    bool run(const ConstTensorView&, MutableTensorView&, BackendRunInfo&) override { return true; }
     void shutdown() noexcept override {}
 
 private:
