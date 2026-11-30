@@ -71,6 +71,8 @@ private:
     static std::array<Point, 4> corners(Transform const& transform);
 
     std::unordered_map<cocos2d::CCNode const*, Entry> m_entries;
+    // Reused per-frame submission order; avoids rebuilding and sorting a temporary list.
+    std::vector<cocos2d::CCNode const*> m_orderedNodes;
     std::uint64_t m_frame = 0;
     std::uint64_t m_drawSequence = 0;
 };
