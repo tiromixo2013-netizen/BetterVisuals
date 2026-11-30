@@ -144,17 +144,21 @@ bool MotionVectorSidecar::render(
 
     auto* const mapped = static_cast<MotionVectorHistory::GpuVertex*>(m_stream.mappedData());
     std::size_t vertexCount = 0;
+    auto const vertexCapacity =
+        m_stream.capacityBytes() / sizeof(MotionVectorHistory::GpuVertex);
+    // Keep the output count triangle-aligned. A hard capacity boundary must
+    // never leave a partial triangle for glDrawArrays.
+    auto const safeVertexCapacity = vertexCapacity - (vertexCapacity % 3u);
     if (mapped) {
-        // Persistent path: generate directly into the CPU-mapped GPU buffer,
-        // avoiding the temporary vector and its second memcpy.
-        vertexCount = history.writeGpuVertices(
-            mapped, m_stream.capacityBytes() / sizeof(MotionVectorHistory::GpuVertex));
+        // Persistent path: write straight into the fenced mapped ring slot.
+        vertexCount = history.writeGpuVertices(mapped, safeVertexCapacity);
     }
     else {
-        // Portable fallback: retain the reusable vector, then BufferSubData.
-        m_vertices.clear();
-        history.appendGpuVertices(m_vertices);
-        vertexCount = m_vertices.size();
+        // Portable path: reuse bounded vector storage and upload only complete
+        // triangles, preventing oversized scenes from overrunning the ring.
+        m_vertices.resize(safeVertexCapacity);
+        vertexCount = history.writeGpuVertices(m_vertices.data(), safeVertexCapacity);
+        m_vertices.resize(vertexCount);
     }
 
     auto const positionAttribute = static_cast<GLuint>(m_positionLocation);
