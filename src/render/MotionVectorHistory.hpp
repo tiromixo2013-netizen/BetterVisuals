@@ -52,6 +52,7 @@ public:
 
     bool getSample(cocos2d::CCNode const* node, Sample& out) const;
     void appendGpuVertices(std::vector<GpuVertex>& out) const;
+    std::size_t writeGpuVertices(GpuVertex* out, std::size_t capacity) const;
     std::uint64_t frame() const { return m_frame; }
 
 private:
