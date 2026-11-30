@@ -79,8 +79,8 @@ public:
                 return false;
             }
 
-            const GLenum format = resolveFormat(binding.name, unit, userData);
-            const GLenum access = resolveAccess(binding.name, unit, userData);
+            const GLenum format = resolveFormat(binding.name, binding.slotIndex, userData);
+            const GLenum access = resolveAccess(binding.name, binding.slotIndex, userData);
             if (!format || format != resource->desc.internalFormat ||
                 (access != GL_READ_ONLY && access != GL_WRITE_ONLY &&
                  access != GL_READ_WRITE)) {
