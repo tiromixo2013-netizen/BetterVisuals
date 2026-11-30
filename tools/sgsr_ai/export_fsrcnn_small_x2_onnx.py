@@ -58,6 +58,11 @@ def main() -> None:
         graph_def,
         input_names=[INPUT_NAME],
         output_names=[OUTPUT_NAME],
+        # The upstream PB was frozen from a Dataset Iterator and leaves the
+        # iterator output shape unknown. tf2onnx otherwise re-imports it as a
+        # scalar, causing Conv2D rank errors. Constrain batch/channel while
+        # preserving dynamic spatial dimensions for GLES frame sizes.
+        shape_override={INPUT_NAME: [1, None, None, 1]},
         opset=13,
         output_path=str(args.output),
     )
