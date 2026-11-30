@@ -4,6 +4,9 @@
 #include "../../third_party/ArmASR/include/host/ffxm_types.h"
 
 #include <array>
+#include <cstdint>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #ifndef GL_UNIFORM_BUFFER_BINDING
@@ -86,13 +89,13 @@ public:
     void reset() {
         restore();
         for (auto& entry : m_buffers) {
-            if (entry) glDeleteBuffers(1, &entry);
-            entry = 0;
+            if (entry.second) glDeleteBuffers(1, &entry.second);
         }
+        m_buffers.clear();
     }
 
 private:
-    std::array<GLuint, FFXM_MAX_NUM_CONST_BUFFERS + 16> m_buffers{};
+    std::unordered_map<GLuint, GLuint> m_buffers;
     std::vector<std::pair<GLuint, GLuint>> m_previous;
 };
 
