@@ -64,7 +64,9 @@ bool ArmAsrGlesJobExecutor::schedulerCallback(
     if (job.jobType == arm::FFXM_GPU_JOB_FRAGMENT)
         return context->executeFragment &&
             context->executeFragment(job.fragmentJobDescription, context->fragmentUserData);
-    // Clear/copy jobs are rejected until their GLES semantics are implemented.
+    if (job.jobType == arm::FFXM_GPU_JOB_CLEAR_FLOAT || job.jobType == arm::FFXM_GPU_JOB_COPY)
+        return context->executeUtilityJob &&
+            context->executeUtilityJob(job, context->utilityUserData);
     return false;
 }
 

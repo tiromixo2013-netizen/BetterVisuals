@@ -1,0 +1,113 @@
+#include "ArmAsrGlesTransferExecutor.hpp"
+
+#ifndef GL_READ_FRAMEBUFFER
+#define GL_READ_FRAMEBUFFER 0x8CA8
+#endif
+#ifndef GL_DRAW_FRAMEBUFFER
+#define GL_DRAW_FRAMEBUFFER 0x8CA9
+#endif
+#ifndef GL_READ_FRAMEBUFFER_BINDING
+#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
+#endif
+#ifndef GL_DRAW_FRAMEBUFFER_BINDING
+#define GL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
+#endif
+
+namespace bv::render {
+
+ArmAsrGlesTransferExecutor::~ArmAsrGlesTransferExecutor() { reset(); }
+
+void ArmAsrGlesTransferExecutor::reset() {
+    if (m_readFramebuffer) glDeleteFramebuffers(1, &m_readFramebuffer);
+    if (m_drawFramebuffer) glDeleteFramebuffers(1, &m_drawFramebuffer);
+    m_readFramebuffer = m_drawFramebuffer = 0;
+}
+
+bool ArmAsrGlesTransferExecutor::schedulerCallback(
+    const arm::FfxmGpuJobDescription& job, void* userData) {
+    auto* context = static_cast<ArmAsrGlesTransferSchedulerContext*>(userData);
+    return context && context->executor && context->executor->execute(job);
+}
+
+bool ArmAsrGlesTransferExecutor::execute(const arm::FfxmGpuJobDescription& job) {
+    switch (job.jobType) {
+        case arm::FFXM_GPU_JOB_CLEAR_FLOAT:
+            return clear(job.clearJobDescriptor);
+        case arm::FFXM_GPU_JOB_COPY:
+            return copy(job.copyJobDescriptor);
+        default:
+            return false;
+    }
+}
+
+bool ArmAsrGlesTransferExecutor::clear(const arm::FfxmClearFloatJobDescription& job) {
+    const auto handle = static_cast<ArmAsrResourceHandle>(job.target.internalIndex);
+    const auto* resource = m_resources.find(handle);
+    if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D ||
+        resource->desc.width <= 0 || resource->desc.height <= 0)
+        return false;
+    if (!m_drawFramebuffer) glGenFramebuffers(1, &m_drawFramebuffer);
+    if (!m_drawFramebuffer) return false;
+
+    GLint previous = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+    while (glGetError() != GL_NO_ERROR) {}
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_drawFramebuffer);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D, resource->object, 0);
+    const bool complete =
+        glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (complete) glClearBufferfv(GL_COLOR, 0, job.color);
+    const bool success = complete && glGetError() == GL_NO_ERROR;
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previous));
+    return success && glGetError() == GL_NO_ERROR;
+}
+
+bool ArmAsrGlesTransferExecutor::copy(const arm::FfxmCopyJobDescription& job) {
+    const auto srcHandle = static_cast<ArmAsrResourceHandle>(job.src.internalIndex);
+    const auto dstHandle = static_cast<ArmAsrResourceHandle>(job.dst.internalIndex);
+    const auto* src = m_resources.find(srcHandle);
+    const auto* dst = m_resources.find(dstHandle);
+    if (!src || !dst || src->desc.kind != ArmAsrResourceKind::Texture2D ||
+        dst->desc.kind != ArmAsrResourceKind::Texture2D ||
+        src->desc.width <= 0 || src->desc.height <= 0 ||
+        src->desc.width != dst->desc.width || src->desc.height != dst->desc.height ||
+        src->desc.internalFormat != dst->desc.internalFormat)
+        return false;
+
+    if (!m_readFramebuffer) glGenFramebuffers(1, &m_readFramebuffer);
+    if (!m_drawFramebuffer) glGenFramebuffers(1, &m_drawFramebuffer);
+    if (!m_readFramebuffer || !m_drawFramebuffer) return false;
+
+    GLint oldRead = 0, oldDraw = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &oldRead);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &oldDraw);
+    while (glGetError() != GL_NO_ERROR) {}
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFramebuffer);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D, src->object, 0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    bool complete =
+        glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_drawFramebuffer);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D, dst->object, 0);
+    const GLenum drawBuffer = GL_COLOR_ATTACHMENT0;
+    glDrawBuffers(1, &drawBuffer);
+    complete = complete &&
+        glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+
+    if (complete) {
+        glBlitFramebuffer(0, 0, src->desc.width, src->desc.height,
+            0, 0, dst->desc.width, dst->desc.height,
+            GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    const bool success = complete && glGetError() == GL_NO_ERROR;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(oldRead));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(oldDraw));
+    return success && glGetError() == GL_NO_ERROR;
+}
+
+} // namespace bv::render

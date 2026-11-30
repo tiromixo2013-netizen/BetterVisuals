@@ -39,6 +39,8 @@ public:
         void* backendUserData = nullptr;
         bool (*executeFragment)(const arm::FfxmFragmentJobDescription&, void*) = nullptr;
         void* fragmentUserData = nullptr;
+        bool (*executeUtilityJob)(const arm::FfxmGpuJobDescription&, void*) = nullptr;
+        void* utilityUserData = nullptr;
     };
     static bool schedulerCallback(const arm::FfxmGpuJobDescription& job, void* userData);
 
