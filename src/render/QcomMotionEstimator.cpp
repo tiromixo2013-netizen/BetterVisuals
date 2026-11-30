@@ -1,5 +1,6 @@
 #include "QcomMotionEstimator.hpp"
 
+#include "Gl.hpp"
 #include "GlStateGuard.hpp"
 #include "ShaderProgram.hpp"
 
