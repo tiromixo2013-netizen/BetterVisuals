@@ -227,10 +227,11 @@ GLuint Sgsr2Renderer::apply(
     m_valid = false;
     if (!colorTexture || !depthTexture || !motionTexture ||
         rw <= 0 || rh <= 0 || ow <= 0 || oh <= 0 || !std::isfinite(fov)) return 0;
+    if (!prepare()) return 0;
     GlStateGuard state;
     UniformBufferBindingGuard uniformState;
     gl::clearErrors();
-    if (!prepare() || !resize(rw, rh, ow, oh)) return 0;
+    if (!resize(rw, rh, ow, oh)) return 0;
 
     Sgsr2Params params{};
     params.clipToPrevClip[0] = params.clipToPrevClip[5] =
