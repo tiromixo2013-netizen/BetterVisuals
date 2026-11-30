@@ -174,25 +174,39 @@ bool CpuLowOverheadInstanceBuffer::beginFrame() {
     if (!clientWaitSync || !deleteSync || !bindBuffer || !bufferData) return false;
     ArrayBufferBindingGuard bindingGuard(bindBuffer);
 
-    m_current = (m_current + 1u) % BufferCount;
-    auto& fence = m_fences[m_current];
-    if (fence) {
-        auto const status = clientWaitSync(fence, SyncFlushCommands, 0);
-        if (status == TimeoutExpired) return false;
-        if (status == WaitFailed) {
-            m_ready = false;
-            return false;
+    // Probe every ring slot, starting after the last one used. A single busy
+    // fence must not stall the stream when either of the other slots is free.
+    for (std::size_t offset = 1; offset <= BufferCount; ++offset) {
+        auto const candidate = (m_current + offset) % BufferCount;
+        auto& fence = m_fences[candidate];
+        if (fence) {
+            auto const status = clientWaitSync(fence, SyncFlushCommands, 0);
+            if (status == TimeoutExpired) continue;
+            if (status == WaitFailed) {
+                // The completion state is unknown: never overwrite this ring
+                // while the GPU may still be consuming it.
+                m_ready = false;
+                return false;
+            }
+            if (status != AlreadySignaled && status != ConditionSatisfied) continue;
+            deleteSync(fence);
+            fence = nullptr;
         }
-        if (status != AlreadySignaled && status != ConditionSatisfied) return false;
-        deleteSync(fence);
-        fence = nullptr;
-    }
 
-    if (!m_persistent) {
-        bindBuffer(ArrayBuffer, m_buffers[m_current]);
-        bufferData(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, StreamDraw);
+        m_current = candidate;
+        if (!m_persistent) {
+            bindBuffer(ArrayBuffer, m_buffers[m_current]);
+            bufferData(ArrayBuffer, static_cast<std::intptr_t>(m_capacityBytes), nullptr, StreamDraw);
+            if (glGetError() != GL_NO_ERROR) {
+                m_ready = false;
+                return false;
+            }
+        }
+        return true;
     }
-    return true;
+    // All slots are still in flight. Skip this sidecar update instead of
+    // blocking the render thread or touching GPU-owned memory.
+    return false;
 #else
     return false;
 #endif
