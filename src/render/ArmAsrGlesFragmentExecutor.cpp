@@ -1,4 +1,5 @@
 #include "ArmAsrGlesFragmentExecutor.hpp"
+#include "GlStateGuard.hpp"
 
 #include <array>
 
@@ -25,6 +26,7 @@ bool ArmAsrGlesFragmentExecutor::schedulerCallback(
 }
 
 void ArmAsrGlesFragmentExecutor::reset() {
+    m_quad.reset();
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
     m_framebuffer = 0;
 }
@@ -38,12 +40,9 @@ bool ArmAsrGlesFragmentExecutor::execute(
     const GLuint program = m_api.resolveProgram(*job.pipeline, userData);
     if (!program) return false;
     if (!m_framebuffer) glGenFramebuffers(1, &m_framebuffer);
-    if (!m_framebuffer) return false;
+    if (!m_framebuffer || !m_quad.initialize("Arm ASR fragment executor")) return false;
 
-    GLint oldFramebuffer = 0, oldProgram = 0, oldViewport[4] = {};
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &oldFramebuffer);
-    glGetIntegerv(GL_CURRENT_PROGRAM, &oldProgram);
-    glGetIntegerv(GL_VIEWPORT, oldViewport);
+    GlStateGuard state;
     while (glGetError() != GL_NO_ERROR) {}
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
 
@@ -71,23 +70,21 @@ bool ArmAsrGlesFragmentExecutor::execute(
         valid = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
 
-    bool resourcesBound = false;
+    bool bindingAttempted = false;
     if (valid) {
         glViewport(0, 0, static_cast<GLsizei>(job.viewport[0]),
             static_cast<GLsizei>(job.viewport[1]));
+        m_quad.bind();
         glUseProgram(program);
-        resourcesBound = m_api.bindResources(job, program, userData);
-        valid = resourcesBound && glGetError() == GL_NO_ERROR;
+        bindingAttempted = true;
+        valid = m_api.bindResources(job, program, userData) && glGetError() == GL_NO_ERROR;
     }
     if (valid) {
         FullscreenQuad::draw();
         valid = glGetError() == GL_NO_ERROR;
     }
 
-    if (resourcesBound) m_api.restoreResources(userData);
-    glUseProgram(static_cast<GLuint>(oldProgram));
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(oldFramebuffer));
-    glViewport(oldViewport[0], oldViewport[1], oldViewport[2], oldViewport[3]);
+    if (bindingAttempted) m_api.restoreResources(userData);
     return valid && glGetError() == GL_NO_ERROR;
 }
 
