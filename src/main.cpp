@@ -2138,7 +2138,7 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         // Atlas indices are the batch's actual quad submission order. Keep this
         // depth-only ordering separate so motion-vector extraction is unchanged.
         std::sort(depthSprites.begin(), depthSprites.end(),
-            [](CCSprite const* a, CCSprite const* b) {
+            [](CCSprite* a, CCSprite* b) {
                 return a->getAtlasIndex() < b->getAtlasIndex();
             });
         for (auto* sprite : depthSprites) {
