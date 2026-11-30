@@ -57,15 +57,20 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
     glGetIntegerv(GL_MAX_DRAW_BUFFERS, &result.maxDrawBuffers);
     glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &result.maxColorAttachments);
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &result.maxTextureUnits);
-    glGetIntegerv(GL_MAX_IMAGE_UNITS, &result.maxImageUnits);
-    glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, &result.maxComputeInvocations);
 
     auto const version31 = result.majorVersion > 3 ||
         (result.majorVersion == 3 && result.minorVersion >= 1);
-    result.computeShaders = version31 && result.maxComputeInvocations >= 64;
-    result.imageLoadStore = version31 && result.maxImageUnits > 0;
+    if (version31) {
+        glGetIntegerv(GL_MAX_IMAGE_UNITS, &result.maxImageUnits);
+        glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, &result.maxComputeInvocations);
+        result.computeShaders = result.maxComputeInvocations >= 64;
+        result.imageLoadStore = result.maxImageUnits > 0;
+    }
 
     GlStateGuard state;
+    // The guard tracks texture bindings on units 0..2. Probe on unit 0 so
+    // restoring the guard also restores the texture binding we modify.
+    glActiveTexture(GL_TEXTURE0);
     while (glGetError() != GL_NO_ERROR) {}
     GLuint framebuffer = 0;
     std::array<GLuint, 4> textures{};
