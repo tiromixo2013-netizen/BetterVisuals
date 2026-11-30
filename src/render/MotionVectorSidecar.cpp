@@ -117,18 +117,19 @@ bool MotionVectorSidecar::render(
     MotionVectorHistory const& history, GLsizei width, GLsizei height
 ) {
     m_valid = false;
-    if (width <= 0 || height <= 0 || !initialize()) return false;
+    if (width <= 0 || height <= 0) return false;
+    GlStateGuard state;
+    if (!initialize()) return false;
 
     std::vector<MotionVectorHistory::GpuVertex> vertices;
     history.appendGpuVertices(vertices);
     if (vertices.empty()) return false;
 
-    GlStateGuard state;
-    constexpr GLuint kConfidenceAttribute = 2;
-    auto const previousAttribute = captureAttribute(kConfidenceAttribute);
+    auto const confidenceAttribute = static_cast<GLuint>(m_confidenceLocation);
+    auto const previousAttribute = captureAttribute(confidenceAttribute);
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     if (!resize(width, height)) {
-        restoreAttribute(kConfidenceAttribute, previousAttribute);
+        restoreAttribute(confidenceAttribute, previousAttribute);
         return false;
     }
 
@@ -154,8 +155,8 @@ bool MotionVectorSidecar::render(
     glEnableVertexAttribArray(static_cast<GLuint>(m_motionLocation));
     glVertexAttribPointer(static_cast<GLuint>(m_motionLocation), 2, GL_FLOAT, GL_FALSE,
         stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, motionX)));
-    glEnableVertexAttribArray(kConfidenceAttribute);
-    glVertexAttribPointer(kConfidenceAttribute, 1, GL_FLOAT, GL_FALSE,
+    glEnableVertexAttribArray(confidenceAttribute);
+    glVertexAttribPointer(confidenceAttribute, 1, GL_FLOAT, GL_FALSE,
         stride, reinterpret_cast<void*>(offsetof(MotionVectorHistory::GpuVertex, confidence)));
 
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
