@@ -9,6 +9,7 @@
 #include "render/MwsrRenderer.hpp"
 #include "render/NISRenderer.hpp"
 #include "render/MotionVectorHistory.hpp"
+#include "render/MotionVectorSidecar.hpp"
 #include "render/DepthProxyHistory.hpp"
 #include "render/DepthProxyRenderer.hpp"
 #include "shaders/PostProcessShaders.hpp"
@@ -159,6 +160,7 @@ namespace {
     geode::Hook* g_sceneVisitHook = nullptr;
     geode::Hook* g_gameLayerVisitHook = nullptr;
     MotionVectorHistory g_motionVectorHistory;
+    bv::render::MotionVectorSidecar g_motionVectorSidecar;
     bv::render::DepthProxyHistory g_depthProxyHistory;
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
     // Keep CPU motion capture dormant until a temporal upscaler actually consumes it.
@@ -231,6 +233,7 @@ namespace {
         g_mwsrRenderer.reset();
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
+        g_motionVectorSidecar.reset();
         g_depthProxyRenderer.reset();
         g_casRenderer.reset();
         g_bloomRenderer.reset();
@@ -951,6 +954,7 @@ namespace {
         // Generate a separate alpha-aware 2D depth proxy only when temporal
         // input capture is active. Motion-vector history is not modified.
         if (g_motionHistoryFrameActive) {
+            g_motionVectorSidecar.render(g_motionVectorHistory, internalWidth, internalHeight);
             g_depthProxyRenderer.render(g_depthProxyHistory, internalWidth, internalHeight);
         }
 #ifdef GEODE_IS_ANDROID
