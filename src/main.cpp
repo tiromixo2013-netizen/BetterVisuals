@@ -2070,6 +2070,20 @@ class $modify(BetterVisualsPlayLayerCameraHook, PlayLayer) {
 // only recalculates dirty sprites. Walk its stable descendants list after the
 // batch visit so unchanged sprites remain present in the per-frame history too.
 // This is CPU-side bookkeeping only; it does not touch atlas data or GL state.
+class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
+    void draw() {
+        CCSprite::draw();
+        if (!g_motionHistoryFrameActive) return;
+        kmMat4 modelView{};
+        kmMat4 projection{};
+        kmMat4 modelViewProjection{};
+        kmGLGetMatrix(KM_GL_MODELVIEW, &modelView);
+        kmGLGetMatrix(KM_GL_PROJECTION, &projection);
+        kmMat4Multiply(&modelViewProjection, &projection, &modelView);
+        g_motionVectorHistory.recordScreen(this, modelViewProjection.mat);
+    }
+};
+
 class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
     void draw() {
         // Base draw refreshes atlas quads while the batch ModelView is active.
@@ -2109,10 +2123,6 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             g_motionVectorHistory.beginFrame();
             g_motionHistoryFrameActive = true;
         }
-        if (auto* sprite = geode::cast::typeinfo_cast<CCSprite*>(this)) {
-            g_motionVectorHistory.record(sprite);
-        }
-
         auto finishMotionFrame = [isRunningScene] {
             if (isRunningScene) {
                 g_motionVectorHistory.endFrame();
