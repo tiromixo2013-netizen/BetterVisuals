@@ -187,3 +187,12 @@ The current capture FBO also attaches only `GL_COLOR_ATTACHMENT0` and uses a dep
 - The generated values represent painter-order depth for a 2D scene, not physical camera-space geometry depth. This is an estimated proxy and remains experimental; temporal dispatch must stay gated until overlap, alpha-blend, texture-atlas and scene-transition tests pass.
 - Qualcomm SGSR2's 2-pass fragment path consumes D24S8 depth, color and clip-space velocity. Arm ASR also requires a render-resolution depth texture (single-float values), color and 2D motion vectors. The D24S8 proxy can be converted to the ASR depth format by a separate adapter; it must not be described as true engine depth.
 - Arm ASR GLES support requires a tight/custom backend on GLES 3.2. The stock standalone backend is Vulkan. It also requires motion vectors in current-to-previous screen-space convention, jitter handling and history resources.
+
+
+## Temporal renderer port progress
+
+- Added the official Qualcomm SGSR2 2-pass fragment shader sources in `src/render/Sgsr2Shaders.hpp`, adapting Vulkan descriptor-set qualifiers to GLES uniform/sampler bindings. The shaders retain their upstream BSD-3-Clause copyright headers; the full license is in `LICENSES/SGSR2-BSD-3-Clause.txt`.
+- This is shader-source preparation only. SGSR2 is not yet dispatched: its UBO, encoded-velocity adapter, RGBA16F intermediate, ping-pong history, alpha preservation and runtime GLES 3.2 checks still need renderer integration and validation.
+- The MotionVectorSidecar now stores signed current-minus-previous NDC vectors in RGBA16F rather than quantizing them to an 8-bit remapped texture. Its extraction/history method is unchanged. SGSR2 and Arm ASR require different input adapters.
+- DepthProxyHistory captures each sprite's texture UV/alpha and batch atlas order; DepthProxyRenderer rasterizes that coverage into D24S8. This is painter-order depth for a 2D scene, not physical camera depth.
+- Arm ASR is not a small shader-only port: its public Generic Library ships a Vulkan backend, while GLES 3.2 requires a tight custom FfxmInterface backend (resource/pipeline creation, shader compilation, scheduling and execution callbacks). It also needs float depth, current-to-previous motion vectors, temporal history and jitter configuration. Keep it unavailable until that backend exists and passes GLES 3.2 tests.
