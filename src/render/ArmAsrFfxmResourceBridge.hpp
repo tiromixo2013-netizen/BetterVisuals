@@ -22,8 +22,8 @@ public:
     const ArmAsrGlesResourceRegistry& registry() const { return m_registry; }
 
 private:
-    static bool convertDescription(const arm::FfxmResourceDescription&, ArmAsrGlesResourceDesc&);
-    static bool convertFormat(arm::FfxmSurfaceFormat, ArmAsrGlesResourceDesc&);
+    static bool convertDescription(const arm::FfxmResourceDescription&, ArmAsrGlesResourceDesc&, bool applyGlesWorkarounds);
+    static bool convertFormat(arm::FfxmSurfaceFormat, ArmAsrGlesResourceDesc&, bool applyGlesWorkarounds);
     ArmAsrGlesResourceRegistry m_registry;
     std::unordered_map<ArmAsrResourceHandle, arm::FfxmResourceDescription> m_descriptions;
     std::vector<ArmAsrResourceHandle> m_externalHandles;
