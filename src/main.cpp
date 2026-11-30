@@ -13,7 +13,8 @@
 #include "shaders/aa/SmaaShader.hpp"
 
 #include <Geode/Geode.hpp>
-#include <kazmath/GL/matrix.h>
+#include <Geode/cocos/kazmath/include/kazmath/kazmath.h>
+#include <Geode/cocos/kazmath/include/kazmath/GL/matrix.h>
 #include <Geode/loader/Hook.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/CCDirector.hpp>
