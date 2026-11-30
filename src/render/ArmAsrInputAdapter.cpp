@@ -34,18 +34,18 @@ constexpr char kMotionFragment[] = R"glsl(#version 320 es
 precision highp float;
 uniform sampler2D u_motion;
 uniform vec2 u_renderSize;
-layout(location = 0) out vec4 outMotion;
+layout(location = 0) out vec2 outMotion;
 void main() {
     vec4 source = texelFetch(u_motion, ivec2(gl_FragCoord.xy), 0);
     if (source.a <= 0.0) {
-        outMotion = vec4(0.0);
+        outMotion = vec2(0.0);
         return;
     }
     // History stores current-minus-previous NDC. ASR expects current-pixel
     // to previous-pixel displacement (previous-minus-current) in screen pixels.
     vec2 pixelMotion = vec2(-0.5 * u_renderSize.x * source.x,
                              0.5 * u_renderSize.y * source.y);
-    outMotion = vec4(pixelMotion, 0.0, 1.0);
+    outMotion = pixelMotion;
 }
 )glsl";
 
@@ -106,8 +106,8 @@ bool ArmAsrInputAdapter::resize(GLsizei width, GLsizei height) {
         GL_RED, GL_FLOAT, nullptr);
     if (glGetError() != GL_NO_ERROR) return false;
     glBindTexture(GL_TEXTURE_2D, m_motionTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0,
-        GL_RGBA, GL_HALF_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16F, width, height, 0,
+        GL_RG, GL_HALF_FLOAT, nullptr);
     if (glGetError() != GL_NO_ERROR) return false;
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -136,9 +136,8 @@ bool ArmAsrInputAdapter::render(
     glDisable(GL_CULL_FACE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearColor(0.f, 0.f, 0.f, 0.f);
-    FullscreenQuad quad;
-    if (!quad.initialize("Arm ASR input adapter")) return false;
-    quad.bind();
+    if (!m_quad.initialize("Arm ASR input adapter")) return false;
+    m_quad.bind();
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glViewport(0, 0, width, height);
@@ -168,6 +167,7 @@ bool ArmAsrInputAdapter::render(
 void ArmAsrInputAdapter::reset() { destroy(); }
 
 void ArmAsrInputAdapter::destroy() {
+    m_quad.reset();
     if (m_depthProgram) glDeleteProgram(m_depthProgram);
     if (m_motionProgram) glDeleteProgram(m_motionProgram);
     if (m_depthTexture) glDeleteTextures(1, &m_depthTexture);
