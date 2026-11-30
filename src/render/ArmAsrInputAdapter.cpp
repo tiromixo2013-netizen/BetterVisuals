@@ -1,4 +1,5 @@
 #include "ArmAsrInputAdapter.hpp"
+#include "ArmAsrGlesCapabilities.hpp"
 
 #include "FullscreenQuad.hpp"
 #include "Gl.hpp"
@@ -59,16 +60,6 @@ void main() {
 }
 )glsl";
 
-bool supportsGles32() {
-    auto const raw = reinterpret_cast<char const*>(glGetString(GL_VERSION));
-    if (!raw) return false;
-    std::string_view version(raw);
-    auto const marker = version.find("OpenGL ES ");
-    if (marker == std::string_view::npos) return false;
-    version.remove_prefix(marker + 10);
-    return version.size() >= 3 && version[0] == '3' &&
-        version[1] == '.' && version[2] >= '2';
-}
 
 } // namespace
 
@@ -77,7 +68,7 @@ namespace bv::render {
 bool ArmAsrInputAdapter::prepare() {
     if (m_attempted) return m_depthProgram && m_motionProgram && m_reactiveProgram;
     m_attempted = true;
-    if (!supportsGles32()) return false;
+    if (!probeArmAsrGlesCapabilities().supportsAsrGles32()) return false;
     GlStateGuard state;
     std::array<std::string_view, 1> vertex{kVertex};
     std::array<std::string_view, 1> depth{kDepthFragment};
