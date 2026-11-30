@@ -14,6 +14,7 @@ ArmAsrGlesBackend::ArmAsrGlesBackend(
       m_transfer(m_resources.registry()),
       m_computeUserData(computeUserData),
       m_fragmentUserData(fragmentUserData) {
+    m_compute.setResources(&m_resources.registry());
     m_schedulerContext.executor = &m_compute;
     m_schedulerContext.backendUserData = m_computeUserData;
     m_schedulerContext.executeFragment = &ArmAsrGlesBackend::executeFragment;
