@@ -5,6 +5,9 @@
 
 #include <cwchar>
 #include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 #ifndef GL_SAMPLER_BINDING
 #define GL_SAMPLER_BINDING 0x8919
