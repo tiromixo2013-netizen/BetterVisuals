@@ -63,6 +63,7 @@ private:
         Transform previous{};
         Transform current{};
         std::uint64_t lastSeenFrame = 0;
+        std::uint64_t drawOrder = 0;
         bool valid = false;
     };
 
@@ -71,4 +72,5 @@ private:
 
     std::unordered_map<cocos2d::CCNode const*, Entry> m_entries;
     std::uint64_t m_frame = 0;
+    std::uint64_t m_drawSequence = 0;
 };
