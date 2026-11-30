@@ -330,7 +330,7 @@ void Sgsr2Renderer::destroy() {
     m_historyTextures[0] = m_historyTextures[1] = 0;
     m_velocityInputUniform = m_convertDepthUniform = m_convertVelocityUniform = -1;
     m_previousOutputUniform = m_motionDepthUniform = m_colorUniform = -1;
-    m_convertParamsBlock = m_upscaleParamsBlock = GL_INVALID_INDEX;
+    m_convertParamsBlock = m_upscaleParamsBlock = kGlInvalidIndex;
     m_renderWidth = m_renderHeight = m_outputWidth = m_outputHeight = 0;
     m_historyIndex = 0; m_historyValid = false; m_attempted = false; m_valid = false;
 }
