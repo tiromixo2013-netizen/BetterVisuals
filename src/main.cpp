@@ -156,6 +156,9 @@ namespace {
     geode::Hook* g_sceneVisitHook = nullptr;
     geode::Hook* g_gameLayerVisitHook = nullptr;
     MotionVectorHistory g_motionVectorHistory;
+    // Keep CPU motion capture dormant until a temporal upscaler actually consumes it.
+    // This avoids per-sprite map/projection work in the current non-temporal renderers.
+    std::atomic<bool> g_motionVectorCaptureEnabled = false;
     bool g_motionHistoryFrameActive = false;
     std::atomic<bool> g_temporarilyDisabled = false;
     std::atomic<bool> g_disablePopupShown = false;
@@ -2134,12 +2137,14 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         auto* director = CCDirector::get();
         bool const isRunningScene = director &&
             static_cast<CCNode*>(this) == director->getRunningScene();
-        if (isRunningScene) {
+        bool const captureMotionFrame = isRunningScene &&
+            g_motionVectorCaptureEnabled.load(std::memory_order_relaxed);
+        if (captureMotionFrame) {
             g_motionVectorHistory.beginFrame();
             g_motionHistoryFrameActive = true;
         }
-        auto finishMotionFrame = [isRunningScene] {
-            if (isRunningScene) {
+        auto finishMotionFrame = [captureMotionFrame] {
+            if (captureMotionFrame) {
                 g_motionVectorHistory.endFrame();
                 g_motionHistoryFrameActive = false;
             }
