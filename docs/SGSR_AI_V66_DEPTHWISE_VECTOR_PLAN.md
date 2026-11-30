@@ -28,6 +28,18 @@ Reference: Qualcomm Hexagon V66 HVX Programmer's Reference Manual, instruction-s
 4. Feed the three packed vectors to the existing `vrmpyacc` accumulation, preserving corrected bias, zero-point semantics, edge behavior, and INT32 overflow checks.
 5. Store only valid output lanes on the final partial block.
 
+## Incremental implementation committed
+
+A host-only byte-window oracle now exists at
+`docs/snippets/sgsr_ai_hvx_valign_reference_test.c`. It models the documented
+V66 `valign(Vu,Vv,Rt)` byte ordering for 128-byte vectors and checks offset
+0/1 windows across adjacent aligned vectors. The host build script runs it
+before requiring the Hexagon SDK.
+
+This is only a verified alignment primitive model. It does not execute HVX,
+does not yet pack four tap streams into each 32-bit `vrmpy` lane, and does
+not replace the current scalar tap gather in the depthwise kernel.
+
 ## Required correctness gates
 
 - Compare every output against `sgsr_ai_depthwise3x3_u8s8_ref()`.
