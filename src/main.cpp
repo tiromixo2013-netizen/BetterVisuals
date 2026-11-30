@@ -172,6 +172,10 @@ namespace {
     // Keep CPU motion capture dormant until a temporal upscaler actually consumes it.
     // This avoids per-sprite map/projection work in the current non-temporal renderers.
     bool g_motionHistoryFrameActive = false;
+    std::atomic<bool> g_cpuAtlasDiagnosticsEnabled = false;
+    std::atomic<std::uint32_t> g_cpuAtlasDiagnosticSamples = 0;
+    std::atomic<std::uint64_t> g_cpuAtlasDiagnosticNanoseconds = 0;
+    std::atomic<std::uint64_t> g_cpuAtlasDiagnosticQuads = 0;
     std::atomic<bool> g_temporarilyDisabled = false;
     std::atomic<bool> g_disablePopupShown = false;
     bv::render::PostProcessPipeline g_postProcessPipeline;
@@ -209,6 +213,26 @@ namespace {
     GLsizei g_captureHeight = 0;
     GLsizei g_captureFullWidth = 0;
     GLsizei g_captureFullHeight = 0;
+
+    void recordCpuAtlasBatchSample(CCSpriteBatchNode* batch,
+        std::chrono::steady_clock::time_point started) {
+        auto const elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        auto const* atlas = batch ? batch->getTextureAtlas() : nullptr;
+        auto const quads = atlas ? atlas->getTotalQuads() : 0u;
+        g_cpuAtlasDiagnosticNanoseconds.fetch_add(
+            static_cast<std::uint64_t>(std::max<std::int64_t>(elapsed, 0)),
+            std::memory_order_relaxed);
+        g_cpuAtlasDiagnosticQuads.fetch_add(quads, std::memory_order_relaxed);
+        auto const samples = g_cpuAtlasDiagnosticSamples.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (samples >= 128) {
+            auto const totalNs = g_cpuAtlasDiagnosticNanoseconds.exchange(0, std::memory_order_relaxed);
+            auto const totalQuads = g_cpuAtlasDiagnosticQuads.exchange(0, std::memory_order_relaxed);
+            g_cpuAtlasDiagnosticSamples.store(0, std::memory_order_relaxed);
+            log::info("[CPU Atlas] 128 batch draws: avg {:.2f} us/draw, {} quads total",
+                static_cast<double>(totalNs) / 128000.0, totalQuads);
+        }
+    }
 
     void applyCaptureViewport() {
         if (g_isSceneCaptureActive) {
@@ -2004,6 +2028,7 @@ $on_mod(Loaded) {
 #endif
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
+    bindBoolSetting("cpu-low-overhead-diagnostics", g_cpuAtlasDiagnosticsEnabled);
 #ifdef GEODE_IS_ANDROID
     bindBoolSetting("afme-1-enabled", g_afmeEnabled);
     bindBoolSetting("gles-fg-2-enabled", g_glesFg2Enabled);
@@ -2188,7 +2213,11 @@ class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
 class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
     void draw() {
         if (!g_motionHistoryFrameActive) {
+            bool const diagnose = g_cpuAtlasDiagnosticsEnabled.load(std::memory_order_relaxed);
+            auto const started = diagnose ? std::chrono::steady_clock::now() :
+                std::chrono::steady_clock::time_point{};
             CCSpriteBatchNode::draw();
+            if (diagnose) recordCpuAtlasBatchSample(this, started);
             return;
         }
 
@@ -2203,7 +2232,11 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
 
         // Let Cocos refresh dirty atlas quads first, then sample their current
         // vertex positions using the saved parent MVP.
+        bool const diagnose = g_cpuAtlasDiagnosticsEnabled.load(std::memory_order_relaxed);
+        auto const batchStarted = diagnose ? std::chrono::steady_clock::now() :
+            std::chrono::steady_clock::time_point{};
         CCSpriteBatchNode::draw();
+        if (diagnose) recordCpuAtlasBatchSample(this, batchStarted);
         auto* descendants = getDescendants();
         if (!descendants) return;
         auto& depthSprites = g_depthSpritesScratch;
