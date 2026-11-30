@@ -8,6 +8,8 @@ REFERENCE="$ROOT/docs/snippets/sgsr_ai_pw4_reference_test.c"
 REFERENCE_4X4="$ROOT/docs/snippets/sgsr_ai_pw4x4_reference_test.c"
 DEPTHWISE="$ROOT/docs/snippets/sgsr_ai_depthwise3x3_reference.c"
 DEPTHWISE_TEST="$ROOT/docs/snippets/sgsr_ai_depthwise3x3_reference_test.c"
+DEPTHWISE_HVX="$ROOT/docs/snippets/sgsr_ai_depthwise3x3_hvx_v66.c"
+DEPTHWISE_HVX_TEST="$ROOT/docs/snippets/sgsr_ai_depthwise3x3_hvx_reference_test.c"
 OUT="${SGSR_AI_V66_OUTPUT_DIR:-$ROOT/build/sgsr-ai-v66}"
 mkdir -p "$OUT"
 
@@ -36,10 +38,14 @@ HEXAGON_CLANG="${HEXAGON_CLANG:-$HEXAGON_TOOLS_ROOT/Tools/bin/hexagon-clang}"
 
 echo "[SGSR-AI] Hexagon compiler:"
 "$HEXAGON_CLANG" --version | head -n 2
-echo "[SGSR-AI] Compiling V66 HVX pointwise objects (not a UDO package)..."
+"$HOST_CC" -std=c11 -O2 -Wall -Wextra -Werror "$DEPTHWISE" "$DEPTHWISE_HVX_TEST" -o "$OUT/depthwise3x3_hvx_layout_test"
+"$OUT/depthwise3x3_hvx_layout_test"
+
+echo "[SGSR-AI] Compiling V66 HVX kernel objects (not a UDO package)..."
 "$HEXAGON_CLANG" -c -O3 -mv66 -mhvx -mhvx-length=128B -fno-strict-aliasing "$KERNEL" -o "$OUT/sgsr_ai_hvx_pw4_v66.o"
 "$HEXAGON_CLANG" -c -O3 -mv66 -mhvx -mhvx-length=128B -fno-strict-aliasing "$KERNEL_4X4" -o "$OUT/sgsr_ai_hvx_pw4x4_v66.o"
+"$HEXAGON_CLANG" -c -O3 -mv66 -mhvx -mhvx-length=128B -fno-strict-aliasing "$DEPTHWISE_HVX" -o "$OUT/sgsr_ai_depthwise3x3_hvx_v66.o"
 
 echo "[SGSR-AI] PASS: host oracles passed and pointwise V66 objects compiled."
-echo "[SGSR-AI] NOTE: depthwise is currently a scalar reference oracle, not HVX."
+echo "[SGSR-AI] NOTE: depthwise HVX uses scalar tap packing on the Hexagon DSP and HVX vrmpy for the nine-tap dot products; it is a prototype, not an optimized sliding-window kernel."
 echo "[SGSR-AI] NOTE: object compilation does not prove UDO packaging or on-device DSP execution."
