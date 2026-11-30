@@ -828,6 +828,8 @@ namespace bv::render {
         m_motionHasReuseUniform = -1;
         m_motionGameUniform = -1;
         m_motionHasGameUniform = -1;
+        m_motionHardwareUniform = -1;
+        m_motionHasHardwareUniform = -1;
         m_previousUniform = -1;
         m_currentUniform = -1;
         m_motionUniform = -1;
