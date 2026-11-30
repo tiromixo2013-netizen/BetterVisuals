@@ -46,18 +46,19 @@ void ArmAsrGlesComputeBinder::restoreCallback(void* userData) {
 
 void ArmAsrGlesComputeBinder::restore() {
     if (!m_bound) return;
-    for (GLuint slot = 0; slot < FFXM_MAX_NUM_SRVS; ++slot) {
+    for (GLuint slot = 0; slot < m_savedTextureUnits; ++slot) {
         glActiveTexture(GL_TEXTURE0 + slot);
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(m_oldTextures[slot]));
-        m_api.bindBufferBase(GL_SHADER_STORAGE_BUFFER, slot, static_cast<GLuint>(m_oldSsbo[slot]));
     }
-    for (GLuint slot = 0; slot < FFXM_MAX_NUM_UAVS; ++slot) {
+    for (GLuint slot = 0; slot < m_savedSsboBindings; ++slot)
+        m_api.bindBufferBase(GL_SHADER_STORAGE_BUFFER, slot, static_cast<GLuint>(m_oldSsbo[slot]));
+    for (GLuint slot = 0; slot < m_savedImageUnits; ++slot) {
         auto const& image = m_oldImages[slot];
         m_api.bindImageTexture(slot, static_cast<GLuint>(image.name), image.level,
             image.layered ? GL_TRUE : GL_FALSE, image.layer, static_cast<GLenum>(image.access),
             static_cast<GLenum>(image.format));
     }
-    for (GLuint slot = 0; slot < FFXM_MAX_NUM_CONST_BUFFERS; ++slot)
+    for (GLuint slot = 0; slot < m_savedUboBindings; ++slot)
         m_api.bindBufferBase(GL_UNIFORM_BUFFER, slot, static_cast<GLuint>(m_oldUbo[slot]));
     glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(m_oldUniformBuffer));
     glActiveTexture(static_cast<GLenum>(m_oldActiveTexture));
@@ -71,12 +72,21 @@ bool ArmAsrGlesComputeBinder::bind(
     restore();
     glGetIntegerv(GL_ACTIVE_TEXTURE, &m_oldActiveTexture);
     glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &m_oldUniformBuffer);
-    for (GLuint slot = 0; slot < FFXM_MAX_NUM_SRVS; ++slot) {
+    GLint maxTextureUnits=0, maxImageUnits=0, maxSsboBindings=0, maxUboBindings=0;
+    glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &maxTextureUnits);
+    glGetIntegerv(GL_MAX_IMAGE_UNITS, &maxImageUnits);
+    glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &maxSsboBindings);
+    glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS, &maxUboBindings);
+    m_savedTextureUnits = static_cast<GLuint>(std::min(maxTextureUnits, FFXM_MAX_NUM_SRVS));
+    m_savedImageUnits = static_cast<GLuint>(std::min(maxImageUnits, FFXM_MAX_NUM_UAVS));
+    m_savedSsboBindings = static_cast<GLuint>(std::min(maxSsboBindings, FFXM_MAX_NUM_SRVS));
+    m_savedUboBindings = static_cast<GLuint>(std::min(maxUboBindings, FFXM_MAX_NUM_CONST_BUFFERS));
+    for (GLuint slot = 0; slot < m_savedTextureUnits; ++slot) {
         glActiveTexture(GL_TEXTURE0 + slot);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_oldTextures[slot]);
         m_api.getIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, slot, &m_oldSsbo[slot]);
     }
-    for (GLuint slot = 0; slot < FFXM_MAX_NUM_UAVS; ++slot) {
+    for (GLuint slot = 0; slot < m_savedImageUnits; ++slot) {
         auto& image = m_oldImages[slot];
         m_api.getIntegeri(GL_IMAGE_BINDING_NAME, slot, &image.name);
         m_api.getIntegeri(GL_IMAGE_BINDING_LEVEL, slot, &image.level);
@@ -85,7 +95,9 @@ bool ArmAsrGlesComputeBinder::bind(
         m_api.getIntegeri(GL_IMAGE_BINDING_ACCESS, slot, &image.access);
         m_api.getIntegeri(GL_IMAGE_BINDING_FORMAT, slot, &image.format);
     }
-    for (GLuint slot = 0; slot < FFXM_MAX_NUM_CONST_BUFFERS; ++slot)
+    for (GLuint slot = 0; slot < m_savedSsboBindings; ++slot)
+        m_api.getIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, slot, &m_oldSsbo[slot]);
+    for (GLuint slot = 0; slot < m_savedUboBindings; ++slot)
         m_api.getIntegeri(GL_UNIFORM_BUFFER_BINDING, slot, &m_oldUbo[slot]);
     m_bound = true;
     auto const& pipeline = job.pipeline;
@@ -93,14 +105,14 @@ bool ArmAsrGlesComputeBinder::bind(
         pipeline.uavTextureCount > FFXM_MAX_NUM_UAVS ||
         pipeline.srvBufferCount > FFXM_MAX_NUM_SRVS ||
         pipeline.uavBufferCount > FFXM_MAX_NUM_UAVS ||
-        pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS) return false;
+        pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS) { restore(); return false; }
 
     GLint previousActive = m_oldActiveTexture;
 
     for (GLuint i = 0; i < pipeline.srvTextureCount; ++i) {
         auto const& binding = pipeline.srvTextureBindings[i];
         auto const slot = binding.slotIndex;
-        if (slot >= FFXM_MAX_NUM_SRVS) goto fail;
+        if (slot >= m_savedTextureUnits) goto fail;
         auto const& ref = job.srvTextures[slot];
         auto const* resource = m_resources.find(static_cast<ArmAsrResourceHandle>(ref.internalIndex));
         if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D) goto fail;
@@ -121,7 +133,7 @@ bool ArmAsrGlesComputeBinder::bind(
     for (GLuint i = 0; i < pipeline.uavTextureCount; ++i) {
         auto const& binding = pipeline.uavTextureBindings[i];
         auto const slot = binding.slotIndex;
-        if (slot >= FFXM_MAX_NUM_UAVS) goto fail;
+        if (slot >= m_savedImageUnits) goto fail;
         auto const& ref = job.uavTextures[slot];
         auto const* resource = m_resources.find(static_cast<ArmAsrResourceHandle>(ref.internalIndex));
         if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D ||
@@ -133,7 +145,7 @@ bool ArmAsrGlesComputeBinder::bind(
 
     for (GLuint i = 0; i < pipeline.srvBufferCount; ++i) {
         auto const slot = pipeline.srvBufferBindings[i].slotIndex;
-        if (slot >= FFXM_MAX_NUM_SRVS) goto fail;
+        if (slot >= m_savedSsboBindings) goto fail;
         auto const* resource = m_resources.find(
             static_cast<ArmAsrResourceHandle>(job.srvBuffers[slot].internalIndex));
         if (!resource || resource->desc.kind != ArmAsrResourceKind::Buffer) goto fail;
@@ -141,7 +153,7 @@ bool ArmAsrGlesComputeBinder::bind(
     }
     for (GLuint i = 0; i < pipeline.uavBufferCount; ++i) {
         auto const slot = pipeline.uavBufferBindings[i].slotIndex;
-        if (slot >= FFXM_MAX_NUM_UAVS) goto fail;
+        if (slot >= m_savedSsboBindings) goto fail;
         auto const* resource = m_resources.find(
             static_cast<ArmAsrResourceHandle>(job.uavBuffers[slot].internalIndex));
         if (!resource || resource->desc.kind != ArmAsrResourceKind::Buffer) goto fail;
@@ -150,7 +162,7 @@ bool ArmAsrGlesComputeBinder::bind(
 
     for (GLuint i = 0; i < pipeline.constCount; ++i) {
         auto const slot = pipeline.constantBufferBindings[i].slotIndex;
-        if (slot >= FFXM_MAX_NUM_CONST_BUFFERS) goto fail;
+        if (slot >= m_savedUboBindings) goto fail;
         auto const bytes = job.cbs[slot].num32BitEntries * sizeof(uint32_t);
         if (!bytes || bytes > sizeof(job.cbs[slot].data)) goto fail;
         if (!m_constantBuffers[slot]) glGenBuffers(1, &m_constantBuffers[slot]);
@@ -161,7 +173,8 @@ bool ArmAsrGlesComputeBinder::bind(
     }
 
     glActiveTexture(static_cast<GLenum>(previousActive));
-    return glGetError() == GL_NO_ERROR;
+    if (glGetError() != GL_NO_ERROR) { restore(); return false; }
+    return true;
 
 fail:
     restore();
