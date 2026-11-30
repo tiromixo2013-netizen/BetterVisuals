@@ -1,4 +1,5 @@
 #include "ArmAsrGlesResourceRegistry.hpp"
+#include "GlStateGuard.hpp"
 
 #include <limits>
 
@@ -28,8 +29,11 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
         return 0;
     }
 
+    while (glGetError() != GL_NO_ERROR) {}
+    GlStateGuard state;
     GLuint object = 0;
     if (desc.kind == ArmAsrResourceKind::Texture2D) {
+        glActiveTexture(GL_TEXTURE0);
         glGenTextures(1, &object);
         if (!object) return 0;
         glBindTexture(GL_TEXTURE_2D, object);
@@ -40,10 +44,18 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
         glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(desc.internalFormat),
             desc.width, desc.height, 0, desc.format, desc.type, nullptr);
     } else {
+        GLenum bindingQuery = 0;
+        if (desc.bufferTarget == GL_ARRAY_BUFFER) bindingQuery = GL_ARRAY_BUFFER_BINDING;
+        else if (desc.bufferTarget == GL_UNIFORM_BUFFER) bindingQuery = GL_UNIFORM_BUFFER_BINDING;
+        else if (desc.bufferTarget == GL_SHADER_STORAGE_BUFFER) bindingQuery = GL_SHADER_STORAGE_BUFFER_BINDING;
+        if (!bindingQuery) return 0;
+        GLint previousBinding = 0;
+        glGetIntegerv(bindingQuery, &previousBinding);
         glGenBuffers(1, &object);
         if (!object) return 0;
         glBindBuffer(desc.bufferTarget, object);
         glBufferData(desc.bufferTarget, desc.bufferSize, nullptr, desc.usage);
+        glBindBuffer(desc.bufferTarget, static_cast<GLuint>(previousBinding));
     }
 
     if (glGetError() != GL_NO_ERROR) {
