@@ -2,6 +2,7 @@
 #include "CpuLowOverheadCapabilities.hpp"
 
 #include <Geode/cocos/include/ccTypes.h>
+#include <Geode/cocos/textures/CCTextureAtlas.h>
 
 #ifdef __ANDROID__
 #include <EGL/egl.h>
@@ -75,6 +76,31 @@ bool CpuLowOverheadAtlasInstancedStream::initialize(GLuint atlasVertexBuffer, GL
 #else
     (void)atlasVertexBuffer;
     (void)maxVertexAttributes;
+    return false;
+#endif
+}
+
+bool CpuLowOverheadAtlasInstancedStream::initializeFromAtlas(cocos2d::CCTextureAtlas* atlas) {
+#ifdef __ANDROID__
+    if (!atlas || atlas->isDirty() || atlas->m_pBuffersVBO[0] == 0) return false;
+    auto const caps = probeCpuLowOverheadCapabilities();
+    if (caps.maxVertexAttributes < 12) return false;
+    return initialize(atlas->m_pBuffersVBO[0], caps.maxVertexAttributes);
+#else
+    (void)atlas;
+    return false;
+#endif
+}
+
+bool CpuLowOverheadAtlasInstancedStream::drawAtlas(cocos2d::CCTextureAtlas* atlas) {
+#ifdef __ANDROID__
+    if (!atlas || atlas->isDirty() || !ready() ||
+        atlas->m_pBuffersVBO[0] != m_atlasVbo) return false;
+    auto const count = atlas->getTotalQuads();
+    if (count == 0) return false;
+    return draw(static_cast<GLsizei>(count));
+#else
+    (void)atlas;
     return false;
 #endif
 }
