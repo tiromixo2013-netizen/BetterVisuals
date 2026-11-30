@@ -19,13 +19,17 @@ bool ArmAsrGlesJobExecutor::execute(
 
     auto const& compute = job.computeJobDescriptor;
     auto const program = m_api.resolveProgram(compute.pipeline, userData);
-    if (!program || !m_api.bindResources(compute, program, userData)) return false;
+    if (!program) return false;
 
     // Ignore errors left by unrelated game rendering before measuring this job.
     while (glGetError() != GL_NO_ERROR) {}
     GLint previousProgram = 0;
     glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
     glUseProgram(program);
+    if (glGetError() != GL_NO_ERROR || !m_api.bindResources(compute, program, userData)) {
+        glUseProgram(static_cast<GLuint>(previousProgram));
+        return false;
+    }
 
     // Zero-sized dispatches are invalid work descriptions, not successful jobs.
     if (!compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2]) {
