@@ -1651,6 +1651,7 @@ namespace {
                 m_writeIndex = 0;
                 m_validFrames = 0;
                 m_interpolator.abandonContext();
+                g_motionVectorSidecar.abandonContext();
                 m_gpuTimer.abandonContext();
                 m_context = context;
                 m_maxTextureSize = 0;
@@ -1761,12 +1762,23 @@ namespace {
             m_previousIndex = previousIndex;
             m_currentIndex = currentIndex;
             if (m_gpuTimer.shouldInterpolate() &&
-                m_interpolator.prepare(m_width, m_height) &&
-                m_interpolator.generate(m_textures[previousIndex], m_textures[currentIndex], factor)) {
-                generated = true;
+                m_interpolator.prepare(m_width, m_height)) {
+                // Build the sprite-motion sidecar after the real swap. Its CPU
+                // vertices are streamed through a triple-buffered, fenced VBO;
+                // unavailable vectors leave the image-based estimator as fallback.
+                GLuint gameMotionTexture = 0;
+                if (g_motionVectorSidecar.render(g_motionVectorHistory, m_width, m_height) &&
+                    g_motionVectorSidecar.valid()) {
+                    gameMotionTexture = g_motionVectorSidecar.texture();
+                }
+                if (m_interpolator.generate(
+                    m_textures[previousIndex], m_textures[currentIndex], factor, gameMotionTexture
+                )) {
+                    generated = true;
                 if (!m_pairLogged) {
                     m_pairLogged = true;
                     log::info("[FrameGeneration] Forward prediction generated after the real-frame swap");
+                }
                 }
             }
             else if (!m_generationWarningLogged) {
@@ -2276,8 +2288,13 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         auto* director = CCDirector::get();
         bool const isRunningScene = director &&
             static_cast<CCNode*>(this) == director->getRunningScene();
+        bool captureForFrameGeneration = false;
+#ifdef GEODE_IS_ANDROID
+        captureForFrameGeneration = g_glesFg2Enabled.load(std::memory_order_relaxed);
+#endif
         bool const captureMotionFrame = isRunningScene &&
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+             captureForFrameGeneration);
         if (captureMotionFrame) {
             g_motionVectorHistory.beginFrame();
             g_depthProxyHistory.beginFrame();
