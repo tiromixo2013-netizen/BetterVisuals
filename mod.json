@@ -169,11 +169,11 @@
         "upscale-method": {
             "type": "string",
             "name": "Upscale Method",
-            "description": "Selects the reconstruction method used to present the internally rendered scene. Available spatial methods are listed first. SGSR 2 is a temporal GLES 3.2 path using motion vectors, an alpha-aware 2D painter-order depth proxy and temporal history; it falls back to spatial scaling if any input is unavailable. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
+            "description": "Selects the reconstruction method used to present the internally rendered scene. SGSR 2 is an experimental temporal GLES 3.2 path using motion vectors, an alpha-aware 2D painter-order depth proxy and temporal history; it falls back to spatial scaling if any input is unavailable. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
             "default": "Bilinear",
             "one-of": [
-                "SGSR 2",
                 "SGSR 1",
+                "SGSR 2",
                 "MWSR",
                 "FSR Lite (6-Tap)",
                 "NVIDIA NIS",
