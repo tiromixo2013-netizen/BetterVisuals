@@ -20,6 +20,7 @@ public:
     bool upload(void const* data, std::size_t bytes);
     void endFrame();
     void reset();
+    void abandonContext();
 
     GLuint currentBuffer() const { return m_buffers[m_current]; }
     std::size_t capacityBytes() const { return m_capacityBytes; }
