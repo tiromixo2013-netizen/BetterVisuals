@@ -1,0 +1,134 @@
+name: Qualcomm Hexagon V66 SDK download
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base:
+        description: "Qualcomm Software Center API base URL (copy the server URL shown by Qualcomm API Try It Out; do not include /tools)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  download-v66-packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Locate and download exact Qualcomm packages
+        env:
+          QUALCOMM_API_KEY: ${{ secrets.QUALCOMM_API_KEY }}
+          QUALCOMM_API_BASE: ${{ inputs.api_base }}
+        run: |
+          set -euo pipefail
+          test -n "$QUALCOMM_API_KEY" || { echo "::error::Missing QUALCOMM_API_KEY repository secret"; exit 1; }
+          python - <<'PY'
+          import json, os, pathlib, sys, urllib.error, urllib.parse, urllib.request
+
+          base = os.environ["QUALCOMM_API_BASE"].rstrip("/")
+          key = os.environ["QUALCOMM_API_KEY"]
+          if not base.startswith("https://"):
+              raise SystemExit("QUALCOMM_API_BASE must be an HTTPS URL")
+
+          headers = {
+              "Authorization": key,
+              "X-QCOM-TokenType": "apikey",
+              "X-QCOM-AppName": "BetterVisuals-SGSR-AI",
+              "X-QCOM-ClientType": "GitHub-Actions",
+              "Accept": "application/json",
+          }
+
+          def get_json(path, params=None):
+              url = base + path
+              if params:
+                  url += "?" + urllib.parse.urlencode(params)
+              req = urllib.request.Request(url, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as exc:
+                  detail = exc.read(1000).decode("utf-8", "replace")
+                  raise SystemExit(f"Qualcomm API returned HTTP {exc.code} for {path}: {detail}")
+
+          def all_tools():
+              found = []
+              page = 0
+              while True:
+                  payload = get_json("/tools", {"pageNumber": page, "pageSize": 100})
+                  rows = payload.get("data", []) if isinstance(payload, dict) else payload
+                  found.extend(rows)
+                  total = payload.get("total", len(found)) if isinstance(payload, dict) else len(found)
+                  if not rows or len(found) >= total:
+                      return found
+                  page += 1
+
+          def find_tool(items, wanted):
+              terms = wanted.lower()
+              matches = [x for x in items if terms in (str(x.get("name", "")) + " " + str(x.get("displayName", ""))).lower()]
+              if not matches:
+                  raise SystemExit(f"Qualcomm catalog did not return a tool matching: {wanted}")
+              if len(matches) > 1:
+                  exact = [x for x in matches if terms in str(x.get("name", "")).lower()]
+                  if exact:
+                      matches = exact
+              return matches[0]
+
+          def get_releases(tool):
+              rows = []
+              page = 0
+              while True:
+                  payload = get_json(f"/tools/{tool['id']}/releases", {
+                      "targetOperatingSystem": "Ubuntu",
+                      "targetArchitecture": "x64",
+                      "pageNumber": page,
+                      "pageSize": 100,
+                  })
+                  batch = payload.get("data", []) if isinstance(payload, dict) else payload
+                  rows.extend(batch)
+                  total = payload.get("total", len(rows)) if isinstance(payload, dict) else len(rows)
+                  if not batch or len(rows) >= total:
+                      return rows
+                  page += 1
+
+          def download_exact(tool, version, filename):
+              releases = get_releases(tool)
+              candidates = [r for r in releases if str(r.get("version", "")) == version]
+              if not candidates:
+                  raise SystemExit(f"Exact {tool.get('displayName', tool.get('name'))} {version} release not found for Ubuntu/x64. No substitute will be used.")
+              release = candidates[0]
+              os_name = release.get("targetOperatingSystem", "Ubuntu")
+              payload = get_json(f"/tools/{tool['id']}/download", {
+                  "version": version,
+                  "targetOperatingSystem": os_name,
+                  "targetArchitecture": release.get("targetArchitecture", "x64"),
+              })
+              url = payload.get("downloadURL") or payload.get("downloadUrl")
+              if not url or not url.startswith("https://"):
+                  raise SystemExit(f"Qualcomm did not return a valid HTTPS download URL for {filename}")
+              req = urllib.request.Request(url, headers={"User-Agent": "BetterVisuals-GitHub-Actions"})
+              out = pathlib.Path("qualcomm-v66") / filename
+              out.parent.mkdir(parents=True, exist_ok=True)
+              with urllib.request.urlopen(req, timeout=300) as response, out.open("wb") as stream:
+                  while True:
+                      chunk = response.read(1024 * 1024)
+                      if not chunk:
+                          break
+                      stream.write(chunk)
+              if out.stat().st_size < 1024:
+                  raise SystemExit(f"Downloaded {filename} is unexpectedly small; refusing to publish it.")
+              print(f"Downloaded {filename}: {out.stat().st_size} bytes")
+
+          catalog = all_tools()
+          sdk = find_tool(catalog, "Hexagon SDK")
+          tools = find_tool(catalog, "Hexagon Tools")
+          download_exact(sdk, "4.1.0", "Hexagon-SDK-4.1.0")
+          download_exact(tools, "8.4.06", "Hexagon-Tools-8.4.06")
+          PY
+      - name: Upload Qualcomm packages as a private workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Qualcomm-Hexagon-V66-SDK-4.1.0-Tools-8.4.06
+          path: qualcomm-v66/
+          if-no-files-found: error
+          retention-days: 3
