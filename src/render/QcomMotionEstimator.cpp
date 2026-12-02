@@ -85,7 +85,7 @@ bool QcomMotionEstimator::prepare(GLsizei width, GLsizei height) {
         m_available = false;
         return false;
     }
-    if (!hasExtension("GL_QCOM_motion_estimation")) {
+    if (!hasExtension("GL_QCOM_motion_estimation") || !hasExtension("GL_EXT_texture_rg")) {
         if (!m_failureLogged) {
             m_failureLogged = true;
             log::info("[QCOM Motion Estimation] GL_QCOM_motion_estimation is not exposed; GLES block matcher remains the fallback");
@@ -234,7 +234,7 @@ bool QcomMotionEstimator::estimate(GLuint previousFrame, GLuint currentFrame) {
     constexpr GLenum colorAttachment = GL_COLOR_ATTACHMENT0;
     for (auto const framebuffer : m_lumaFramebuffers) {
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &colorAttachment);
+        gl::discardFramebufferAttachment(GL_FRAMEBUFFER, colorAttachment);
     }
 
     auto const error = glGetError();
