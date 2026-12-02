@@ -102,6 +102,8 @@ bool ArmAsrGlesFragmentExecutor::execute(
     glDisable(GL_CULL_FACE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     while (glGetError() != GL_NO_ERROR) {}
+    auto const drawBuffersProc = resolveDrawBuffers();
+    if (!drawBuffersProc) return false;
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_framebuffer);
 
     // FFXM job arrays are packed in pipeline-binding order. slotIndex is
