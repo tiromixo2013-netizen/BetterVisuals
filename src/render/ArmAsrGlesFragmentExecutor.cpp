@@ -153,7 +153,7 @@ bool ArmAsrGlesFragmentExecutor::execute(
     }
 
     if (valid) {
-        glDrawBuffers(static_cast<GLsizei>(drawBufferCount), drawBuffers.data());
+        drawBuffersProc(static_cast<GLsizei>(drawBufferCount), drawBuffers.data());
         valid = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
 
