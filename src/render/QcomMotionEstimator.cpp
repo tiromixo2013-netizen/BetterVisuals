@@ -9,6 +9,10 @@
 #include <cstring>
 #include <string_view>
 
+#ifndef GL_R8
+#define GL_R8 0x8229
+#endif
+
 #ifdef __ANDROID__
 #include <EGL/egl.h>
 #endif
