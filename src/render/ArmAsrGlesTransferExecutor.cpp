@@ -1,5 +1,19 @@
 #include "ArmAsrGlesTransferExecutor.hpp"
 #include "GlStateGuard.hpp"
+#include <EGL/egl.h>
+#ifndef GL_COLOR
+#define GL_COLOR 0x1800
+#endif
+namespace {
+using ReadBufferProc = void (GL_APIENTRYP)(GLenum);
+using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
+using BlitFramebufferProc = void (GL_APIENTRYP)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
+using ClearBufferfvProc = void (GL_APIENTRYP)(GLenum, GLint, const GLfloat*);
+ReadBufferProc resolveReadBuffer() { return reinterpret_cast<ReadBufferProc>(eglGetProcAddress("glReadBuffer")); }
+DrawBuffersProc resolveDrawBuffers() { return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers")); }
+BlitFramebufferProc resolveBlitFramebuffer() { return reinterpret_cast<BlitFramebufferProc>(eglGetProcAddress("glBlitFramebuffer")); }
+ClearBufferfvProc resolveClearBufferfv() { return reinterpret_cast<ClearBufferfvProc>(eglGetProcAddress("glClearBufferfv")); }
+}
 
 #ifndef GL_READ_FRAMEBUFFER
 #define GL_READ_FRAMEBUFFER 0x8CA8
@@ -49,6 +63,8 @@ bool ArmAsrGlesTransferExecutor::clear(const arm::FfxmClearFloatJobDescription& 
         return false;
     if (!m_drawFramebuffer) glGenFramebuffers(1, &m_drawFramebuffer);
     if (!m_drawFramebuffer) return false;
+    auto const clearBufferfv = resolveClearBufferfv();
+    if (!clearBufferfv) return false;
 
     GlStateGuard state;
     glDisable(GL_SCISSOR_TEST);
@@ -61,7 +77,7 @@ bool ArmAsrGlesTransferExecutor::clear(const arm::FfxmClearFloatJobDescription& 
         GL_TEXTURE_2D, resource->object, 0);
     const bool complete =
         glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    if (complete) glClearBufferfv(GL_COLOR, 0, job.color);
+    if (complete) clearBufferfv(GL_COLOR, 0, job.color);
     const bool success = complete && glGetError() == GL_NO_ERROR;
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previous));
     return success && glGetError() == GL_NO_ERROR;
@@ -82,6 +98,10 @@ bool ArmAsrGlesTransferExecutor::copy(const arm::FfxmCopyJobDescription& job) {
     if (!m_readFramebuffer) glGenFramebuffers(1, &m_readFramebuffer);
     if (!m_drawFramebuffer) glGenFramebuffers(1, &m_drawFramebuffer);
     if (!m_readFramebuffer || !m_drawFramebuffer) return false;
+    auto const readBuffer = resolveReadBuffer();
+    auto const drawBuffers = resolveDrawBuffers();
+    auto const blitFramebuffer = resolveBlitFramebuffer();
+    if (!readBuffer || !drawBuffers || !blitFramebuffer) return false;
 
     GlStateGuard state;
     glDisable(GL_SCISSOR_TEST);
@@ -93,7 +113,7 @@ bool ArmAsrGlesTransferExecutor::copy(const arm::FfxmCopyJobDescription& job) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFramebuffer);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_TEXTURE_2D, src->object, 0);
-    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    readBuffer(GL_COLOR_ATTACHMENT0);
     bool complete =
         glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 
@@ -101,12 +121,12 @@ bool ArmAsrGlesTransferExecutor::copy(const arm::FfxmCopyJobDescription& job) {
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_TEXTURE_2D, dst->object, 0);
     const GLenum drawBuffer = GL_COLOR_ATTACHMENT0;
-    glDrawBuffers(1, &drawBuffer);
+    drawBuffers(1, &drawBuffer);
     complete = complete &&
         glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 
     if (complete) {
-        glBlitFramebuffer(0, 0, src->desc.width, src->desc.height,
+        blitFramebuffer(0, 0, src->desc.width, src->desc.height,
             0, 0, dst->desc.width, dst->desc.height,
             GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
