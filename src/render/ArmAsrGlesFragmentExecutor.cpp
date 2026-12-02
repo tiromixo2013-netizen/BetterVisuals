@@ -3,6 +3,20 @@
 
 #include <array>
 #include <algorithm>
+#include <EGL/egl.h>
+
+#ifndef GL_MAX_DRAW_BUFFERS
+#define GL_MAX_DRAW_BUFFERS 0x8824
+#endif
+#ifndef GL_MAX_COLOR_ATTACHMENTS
+#define GL_MAX_COLOR_ATTACHMENTS 0x8CDF
+#endif
+namespace {
+using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
+DrawBuffersProc resolveDrawBuffers() {
+    return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers"));
+}
+}
 
 #ifndef GL_DRAW_FRAMEBUFFER
 #define GL_DRAW_FRAMEBUFFER 0x8CA9
