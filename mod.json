@@ -308,15 +308,6 @@
         "Performance",
         "Ultra Performance"
       ]
-    },
-    "cpu-batch-profiler": {
-      "type": "bool",
-      "name": "CPU Batch Profiler (Android)",
-      "description": "Opt-in diagnostic that measures CPU time spent in CCSpriteBatchNode::draw. Reports the average over 120 batch draw calls. Adds timing overhead while enabled and does not skip or modify any rendering.",
-      "default": false,
-      "platforms": [
-        "android"
-      ]
     }
   }
 }
