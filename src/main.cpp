@@ -14,6 +14,9 @@
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCEGLViewProtocol.hpp>
 #include <Geode/modify/CCNode.hpp>
+#ifdef GEODE_IS_ANDROID
+    #include <Geode/modify/CCSpriteBatchNode.hpp>
+#endif
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/platform/cplatform.h>
@@ -137,6 +140,12 @@ namespace {
     std::atomic<bool> g_vhsEnabled = false;
     std::atomic<bool> g_crtEnabled = false;
     std::atomic<bool> g_modEnabled = true;
+#ifdef GEODE_IS_ANDROID
+    // Opt-in diagnostic only: no rendering behavior changes when disabled.
+    std::atomic<bool> g_batchProfilerEnabled = false;
+    std::atomic<std::uint64_t> g_batchProfileCalls = 0;
+    std::atomic<std::uint64_t> g_batchProfileMicros = 0;
+#endif
     std::atomic<bool> g_funEnabled = true;
     std::atomic<bool> g_fullSceneEnabled = false;
     geode::Hook* g_sceneVisitHook = nullptr;
@@ -1288,6 +1297,9 @@ $on_mod(Loaded) {
     installAndroidEglSwapHook();
 #endif
     bindBoolSetting("enabled", g_modEnabled);
+#ifdef GEODE_IS_ANDROID
+    bindBoolSetting("cpu-batch-profiler", g_batchProfilerEnabled);
+#endif
     bindBoolSetting("enable-fun", g_funEnabled);
 #ifdef GEODE_IS_ANDROID
     bindBoolSetting("frame-history-capture", g_frameHistoryEnabled);
@@ -1362,6 +1374,41 @@ class $modify(BetterVisualsEGLViewHook, CCEGLView) {
     void setViewPortInPoints(float x, float y, float w, float h) {
         CCEGLView::setViewPortInPoints(x, y, w, h);
         applyCaptureViewport();
+    }
+};
+#endif
+
+#ifdef GEODE_IS_ANDROID
+// Measures the actual Cocos batch submission path. It is opt-in because
+// steady_clock has measurable overhead in a hot draw function.
+class $modify(BetterVisualsBatchProfiler, CCSpriteBatchNode) {
+    void draw() {
+        if (!g_batchProfilerEnabled.load(std::memory_order_relaxed)) {
+            CCSpriteBatchNode::draw();
+            return;
+        }
+
+        auto const start = std::chrono::steady_clock::now();
+        CCSpriteBatchNode::draw();
+        auto const elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - start
+        ).count();
+        auto const safeElapsed = static_cast<std::uint64_t>(
+            std::max<std::int64_t>(0, elapsed)
+        );
+        auto const calls = g_batchProfileCalls.fetch_add(1, std::memory_order_relaxed) + 1;
+        auto const total = g_batchProfileMicros.fetch_add(
+            safeElapsed, std::memory_order_relaxed
+        ) + safeElapsed;
+
+        if ((calls % 120) == 0) {
+            log::info(
+                "[CPU Batch Profiler] 120 CCSpriteBatchNode::draw calls: avg {} us/call; "
+                "measured total {} us. Diagnostic only; no batches are skipped.",
+                total / 120, total
+            );
+            g_batchProfileMicros.store(0, std::memory_order_relaxed);
+        }
     }
 };
 #endif
