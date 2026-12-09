@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - deep-repair/android-opengl-hooks
+      - cpu-render-profiler/android-safe
   pull_request:
     branches:
       - deep-repair/android-opengl-hooks
+      - cpu-render-profiler/android-safe
   workflow_dispatch:
 
 permissions:
