@@ -169,6 +169,54 @@ namespace bv::render {
         restoreCapability(GL_CULL_FACE, state.cullFace);
     }
 
+    PostProcessStateGuard::PostProcessStateGuard() {
+        glGetIntegerv(GL_CURRENT_PROGRAM, &m_program);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &m_activeTexture);
+        for (std::size_t index = 0; index < m_textures2D.size(); ++index) {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(index));
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_textures2D[index]);
+        }
+        glActiveTexture(static_cast<GLenum>(m_activeTexture));
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &m_arrayBuffer);
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &m_framebuffer);
+        glGetIntegerv(GL_VIEWPORT, m_viewport.data());
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, m_clearColor.data());
+        glGetBooleanv(GL_COLOR_WRITEMASK, m_colorMask.data());
+        glGetIntegerv(GL_BLEND_SRC_RGB, &m_blendSrcRGB);
+        glGetIntegerv(GL_BLEND_DST_RGB, &m_blendDstRGB);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &m_blendSrcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &m_blendDstAlpha);
+        m_blend = glIsEnabled(GL_BLEND);
+        m_depthTest = glIsEnabled(GL_DEPTH_TEST);
+        m_stencilTest = glIsEnabled(GL_STENCIL_TEST);
+        m_scissorTest = glIsEnabled(GL_SCISSOR_TEST);
+        m_cullFace = glIsEnabled(GL_CULL_FACE);
+        m_attributes[0] = captureVertexAttribute(FullscreenQuad::kPositionAttribute);
+        m_attributes[1] = captureVertexAttribute(FullscreenQuad::kTexCoordAttribute);
+    }
+
+    PostProcessStateGuard::~PostProcessStateGuard() {
+        restoreVertexAttribute(FullscreenQuad::kPositionAttribute, m_attributes[0]);
+        restoreVertexAttribute(FullscreenQuad::kTexCoordAttribute, m_attributes[1]);
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(m_arrayBuffer));
+        for (std::size_t index = 0; index < m_textures2D.size(); ++index) {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(index));
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(m_textures2D[index]));
+        }
+        glActiveTexture(static_cast<GLenum>(m_activeTexture));
+        glUseProgram(static_cast<GLuint>(m_program));
+        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(m_framebuffer));
+        glViewport(m_viewport[0], m_viewport[1], m_viewport[2], m_viewport[3]);
+        glClearColor(m_clearColor[0], m_clearColor[1], m_clearColor[2], m_clearColor[3]);
+        glColorMask(m_colorMask[0], m_colorMask[1], m_colorMask[2], m_colorMask[3]);
+        glBlendFuncSeparate(m_blendSrcRGB, m_blendDstRGB, m_blendSrcAlpha, m_blendDstAlpha);
+        restoreCapability(GL_BLEND, m_blend);
+        restoreCapability(GL_DEPTH_TEST, m_depthTest);
+        restoreCapability(GL_STENCIL_TEST, m_stencilTest);
+        restoreCapability(GL_SCISSOR_TEST, m_scissorTest);
+        restoreCapability(GL_CULL_FACE, m_cullFace);
+    }
+
     GlStateGuard::GlStateGuard() : m_state(captureGlState()) {}
 
     GlStateGuard::~GlStateGuard() {

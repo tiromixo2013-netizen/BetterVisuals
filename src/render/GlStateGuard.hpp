@@ -63,6 +63,38 @@ namespace bv::render {
         bool operator==(GlState const&) const = default;
     };
 
+    // Narrow guard for the steady-state post-processing pass. It saves only
+    // state that the post-process renderers actually modify; keep GlStateGuard
+    // for initialization and unknown third-party GL interactions.
+    class PostProcessStateGuard final {
+    public:
+        PostProcessStateGuard();
+        ~PostProcessStateGuard();
+
+        PostProcessStateGuard(PostProcessStateGuard const&) = delete;
+        PostProcessStateGuard& operator=(PostProcessStateGuard const&) = delete;
+
+    private:
+        GLint m_program = 0;
+        GLint m_activeTexture = GL_TEXTURE0;
+        std::array<GLint, 3> m_textures2D = {};
+        GLint m_arrayBuffer = 0;
+        GLint m_framebuffer = 0;
+        std::array<GLint, 4> m_viewport = {};
+        std::array<GLfloat, 4> m_clearColor = {};
+        std::array<GLboolean, 4> m_colorMask = {};
+        GLint m_blendSrcRGB = GL_ONE;
+        GLint m_blendDstRGB = GL_ZERO;
+        GLint m_blendSrcAlpha = GL_ONE;
+        GLint m_blendDstAlpha = GL_ZERO;
+        GLboolean m_blend = GL_FALSE;
+        GLboolean m_depthTest = GL_FALSE;
+        GLboolean m_stencilTest = GL_FALSE;
+        GLboolean m_scissorTest = GL_FALSE;
+        GLboolean m_cullFace = GL_FALSE;
+        std::array<VertexAttributeState, 2> m_attributes = {};
+    };
+
     class GlStateGuard final {
     public:
         GlStateGuard();
