@@ -161,6 +161,8 @@ namespace {
     bv::render::SmaaRenderer g_smaaRenderer;
     std::optional<PostProcessKey> g_preparedPostProcessKey;
     std::optional<PostProcessFailureKey> g_failedPostProcessKey;
+    // GL_MAX_TEXTURE_SIZE is immutable for a live context; cache it between frames.
+    GLint g_cachedMaxTextureSize = 0;
     bool g_isSceneVisitActive = false;
     bool g_isSceneCaptureActive = false;
     GLsizei g_captureWidth = 0;
@@ -186,6 +188,8 @@ namespace {
     }
 
     void resetRenderResources() {
+        // Resource reset is also used on lifecycle/context transitions; refresh the GL limit then.
+        g_cachedMaxTextureSize = 0;
         g_postProcessPipeline.reset();
         g_fxaaRenderer.reset();
         g_ssaaRenderer.reset();
@@ -575,8 +579,10 @@ namespace {
         // SSAA must not override its input size or route it through downsampling.
         auto const aaScale = presetScale > 0.f ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        GLint maxTextureSize = 0;
-        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+        if (g_cachedMaxTextureSize <= 0) {
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &g_cachedMaxTextureSize);
+        }
+        auto const maxTextureSize = g_cachedMaxTextureSize;
         if (maxTextureSize <= 0) {
             visitNext();
             return;
