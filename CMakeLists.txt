@@ -11,12 +11,17 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 project(bettervisuals)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
-# The Vulkan runtime is Android-only; other Geode targets keep their existing SDK requirements.
+# The Vulkan runtime and Falkana ANGLE handoff are Android-only.
+# The Arm ASR GLES bridge also depends on Android EGL and is not part of
+# desktop/iOS builds; keep those targets focused on their existing renderers.
 if (NOT ANDROID)
     list(REMOVE_ITEM SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/render/VulkanRuntime.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/render/VulkanImage.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/angle/FalkanaAngleRuntime.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/render/ArmAsrFfxmResourceBridge.cpp"
     )
+    list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
 endif()
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
