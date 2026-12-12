@@ -1,4 +1,5 @@
 #include "VulkanRuntime.hpp"
+#include "VulkanSwappy.hpp"
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -28,7 +29,7 @@ bool hasDeviceExtension(VkPhysicalDevice device, char const* name) {
 }
 }
 VulkanRuntime::~VulkanRuntime() { shutdown(); }
-bool VulkanRuntime::initialize(std::string& error) {
+bool VulkanRuntime::initialize(std::string& error, VulkanSwappy* swappy) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_device && m_instance) { error.clear(); return true; }
     std::uint32_t loaderVersion = VK_API_VERSION_1_0;
@@ -104,10 +105,21 @@ bool VulkanRuntime::initialize(std::string& error) {
         qc.queueFamilyIndex=compute; qc.queueCount=1; qc.pQueuePriorities=&priority; qinfos.push_back(qc);
     }
     VkPhysicalDeviceFeatures enabled{};
-    std::vector<char const*> deviceExtensions{"VK_KHR_swapchain"};
-    // SwappyVk uses GOOGLE_display_timing when available, and falls back safely otherwise.
-    if (hasDeviceExtension(chosen, "VK_GOOGLE_display_timing"))
-        deviceExtensions.push_back("VK_GOOGLE_display_timing");
+    std::vector<std::string> ownedDeviceExtensions{"VK_KHR_swapchain"};
+    if (swappy && swappy->loaded()) {
+        for (auto const& extension : swappy->requiredDeviceExtensions(chosen)) {
+            if (std::find(ownedDeviceExtensions.begin(), ownedDeviceExtensions.end(), extension) ==
+                ownedDeviceExtensions.end()) ownedDeviceExtensions.push_back(extension);
+        }
+    }
+    // SwappyVk benefits from GOOGLE_display_timing, but its fallback mode works without it.
+    if (hasDeviceExtension(chosen, "VK_GOOGLE_display_timing") &&
+        std::find(ownedDeviceExtensions.begin(), ownedDeviceExtensions.end(), "VK_GOOGLE_display_timing") ==
+            ownedDeviceExtensions.end())
+        ownedDeviceExtensions.emplace_back("VK_GOOGLE_display_timing");
+    std::vector<char const*> deviceExtensions;
+    deviceExtensions.reserve(ownedDeviceExtensions.size());
+    for (auto const& extension : ownedDeviceExtensions) deviceExtensions.push_back(extension.c_str());
     VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     dci.queueCreateInfoCount=static_cast<std::uint32_t>(qinfos.size());
     dci.pQueueCreateInfos=qinfos.data();
