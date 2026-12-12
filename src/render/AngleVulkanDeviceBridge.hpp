@@ -22,6 +22,7 @@ public:
     void reset();
 
     bool ready() const { return m_display != EGL_NO_DISPLAY && m_device != VK_NULL_HANDLE; }
+    const char* failureReason() const { return m_failureReason; }
     EGLDisplay display() const { return m_display; }
     EGLDeviceEXT eglDevice() const { return m_eglDevice; }
     VkInstance instance() const { return m_instance; }
@@ -44,6 +45,7 @@ public:
     void unlockQueue() const;
 
 private:
+    const char* m_failureReason = "not_initialized";
     EGLDisplay m_display = EGL_NO_DISPLAY;
     EGLDeviceEXT m_eglDevice = EGL_NO_DEVICE_EXT;
     VkInstance m_instance = VK_NULL_HANDLE;
