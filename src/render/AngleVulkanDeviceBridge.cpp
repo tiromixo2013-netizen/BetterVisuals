@@ -1,0 +1,151 @@
+#include "AngleVulkanDeviceBridge.hpp"
+
+#if defined(GEODE_IS_ANDROID)
+#include <cstring>
+#include <string>
+#include <vector>
+
+#ifndef EGL_DEVICE_EXT
+#define EGL_DEVICE_EXT 0x322C
+#endif
+#ifndef EGL_VULKAN_VERSION_ANGLE
+#define EGL_VULKAN_VERSION_ANGLE 0x34A8
+#define EGL_VULKAN_INSTANCE_ANGLE 0x34A9
+#define EGL_VULKAN_INSTANCE_EXTENSIONS_ANGLE 0x34AA
+#define EGL_VULKAN_PHYSICAL_DEVICE_ANGLE 0x34AB
+#define EGL_VULKAN_DEVICE_ANGLE 0x34AC
+#define EGL_VULKAN_DEVICE_EXTENSIONS_ANGLE 0x34AD
+#define EGL_VULKAN_FEATURES_ANGLE 0x34AE
+#define EGL_VULKAN_QUEUE_ANGLE 0x34AF
+#define EGL_VULKAN_QUEUE_FAMILIY_INDEX_ANGLE 0x34D0
+#define EGL_VULKAN_GET_INSTANCE_PROC_ADDR 0x34D1
+#endif
+
+namespace bv::render {
+namespace {
+template <class T> T proc(AngleVulkanDeviceBridge::GetProcAddress get, char const* name) {
+    return get ? reinterpret_cast<T>(get(name)) : nullptr;
+}
+bool hasExtension(char const* list, char const* wanted) {
+    if (!list || !wanted || !*wanted) return false;
+    const std::size_t n = std::strlen(wanted);
+    for (auto p = list; (p = std::strstr(p, wanted)); p += n) {
+        const bool left = p == list || p[-1] == ' ';
+        const bool right = p[n] == '\0' || p[n] == ' ';
+        if (left && right) return true;
+    }
+    return false;
+}
+}
+
+bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getProcAddress) {
+    reset();
+    if (display == EGL_NO_DISPLAY || !getProcAddress) return false;
+
+    using QueryDisplayAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLint, EGLAttrib*);
+    using QueryDeviceAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDeviceEXT, EGLint, EGLAttrib*);
+    using QueryDeviceString = const char* (EGLAPIENTRYP)(EGLDeviceEXT, EGLint);
+    auto queryDisplay = proc<QueryDisplayAttrib>(getProcAddress, "eglQueryDisplayAttribEXT");
+    auto queryDevice = proc<QueryDeviceAttrib>(getProcAddress, "eglQueryDeviceAttribEXT");
+    auto queryDeviceString = proc<QueryDeviceString>(getProcAddress, "eglQueryDeviceStringEXT");
+    auto lockQueue = proc<decltype(m_lockQueue)>(getProcAddress, "eglLockVulkanQueueANGLE");
+    auto unlockQueue = proc<decltype(m_unlockQueue)>(getProcAddress, "eglUnlockVulkanQueueANGLE");
+    if (!queryDisplay || !queryDevice || !queryDeviceString || !lockQueue || !unlockQueue)
+        return false;
+
+    EGLAttrib rawDevice = 0;
+    if (queryDisplay(display, EGL_DEVICE_EXT, &rawDevice) != EGL_TRUE || !rawDevice)
+        return false;
+    auto device = reinterpret_cast<EGLDeviceEXT>(rawDevice);
+    const char* extensions = queryDeviceString(device, EGL_EXTENSIONS);
+    if (!hasExtension(extensions, "EGL_ANGLE_device_vulkan") ||
+        !hasExtension(extensions, "EGL_EXT_device_query"))
+        return false;
+
+    auto queryHandle = [&](EGLint attribute, EGLAttrib& value) {
+        value = 0;
+        return queryDevice(device, attribute, &value) == EGL_TRUE && value != 0;
+    };
+    EGLAttrib rawInstance = 0, rawPhysical = 0, rawVkDevice = 0, rawQueue = 0;
+    EGLAttrib rawFamily = 0, rawGetInstanceProc = 0, rawVersion = 0;
+    if (!queryHandle(EGL_VULKAN_VERSION_ANGLE, rawVersion) ||
+        !queryHandle(EGL_VULKAN_INSTANCE_ANGLE, rawInstance) ||
+        !queryHandle(EGL_VULKAN_PHYSICAL_DEVICE_ANGLE, rawPhysical) ||
+        !queryHandle(EGL_VULKAN_DEVICE_ANGLE, rawVkDevice) ||
+        !queryHandle(EGL_VULKAN_QUEUE_ANGLE, rawQueue) ||
+        !queryHandle(EGL_VULKAN_QUEUE_FAMILIY_INDEX_ANGLE, rawFamily) ||
+        !queryHandle(EGL_VULKAN_GET_INSTANCE_PROC_ADDR, rawGetInstanceProc))
+        return false;
+
+    auto instance = reinterpret_cast<VkInstance>(rawInstance);
+    auto physical = reinterpret_cast<VkPhysicalDevice>(rawPhysical);
+    auto vkDevice = reinterpret_cast<VkDevice>(rawVkDevice);
+    auto queue = reinterpret_cast<VkQueue>(rawQueue);
+    auto getInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(rawGetInstanceProc);
+    if (!instance || !physical || !vkDevice || !queue || !getInstanceProcAddr)
+        return false;
+
+    auto getDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(
+        getInstanceProcAddr(instance, "vkGetDeviceProcAddr"));
+    auto getProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
+        getInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties"));
+    auto getQueueFamilies = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
+        getInstanceProcAddr(instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
+    if (!getDeviceProcAddr || !getProperties || !getQueueFamilies)
+        return false;
+
+    VkPhysicalDeviceProperties properties{};
+    getProperties(physical, &properties);
+    if (VK_VERSION_MAJOR(properties.apiVersion) != 1 ||
+        VK_VERSION_MINOR(properties.apiVersion) < 1)
+        return false;
+
+    const auto family = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(rawFamily));
+    std::uint32_t count = 0;
+    getQueueFamilies(physical, &count, nullptr);
+    if (family >= count) return false;
+    std::vector<VkQueueFamilyProperties> families(count);
+    getQueueFamilies(physical, &count, families.data());
+    if (!(families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) ||
+        !(families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT))
+        return false;
+
+    m_display = display;
+    m_eglDevice = device;
+    m_instance = instance;
+    m_physicalDevice = physical;
+    m_device = vkDevice;
+    m_queue = queue;
+    m_queueFamily = family;
+    m_getDeviceProcAddr = getDeviceProcAddr;
+    m_lockQueue = lockQueue;
+    m_unlockQueue = unlockQueue;
+    return true;
+}
+
+void AngleVulkanDeviceBridge::reset() {
+    // All Vulkan handles are borrowed from ANGLE. Never destroy them here.
+    m_display = EGL_NO_DISPLAY;
+    m_eglDevice = EGL_NO_DEVICE_EXT;
+    m_instance = VK_NULL_HANDLE;
+    m_physicalDevice = VK_NULL_HANDLE;
+    m_device = VK_NULL_HANDLE;
+    m_queue = VK_NULL_HANDLE;
+    m_queueFamily = UINT32_MAX;
+    m_getDeviceProcAddr = nullptr;
+    m_lockQueue = nullptr;
+    m_unlockQueue = nullptr;
+}
+
+bool AngleVulkanDeviceBridge::lockQueue() const {
+    if (!ready() || !m_lockQueue) return false;
+    m_lockQueue(m_display);
+    return true;
+}
+
+void AngleVulkanDeviceBridge::unlockQueue() const {
+    if (ready() && m_unlockQueue) m_unlockQueue(m_display);
+}
+
+} // namespace bv::render
+#endif
