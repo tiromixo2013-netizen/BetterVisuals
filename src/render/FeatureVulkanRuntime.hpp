@@ -9,9 +9,9 @@
 
 namespace bv::render {
 
-// Owns a Vulkan 1.1 compute-capable device for native feature work.
-// This is deliberately separate from ANGLE: ANGLE does not expose its VkDevice
-// or VkImage handles to the mod. No game texture is imported by this class yet.
+// Legacy isolated Vulkan device owner. Excluded from the Android mod build:
+// feature work must borrow ANGLE through AngleVulkanDeviceBridge instead.
+// Do not instantiate this class for game rendering or ASR integration.
 class FeatureVulkanRuntime final {
 public:
     FeatureVulkanRuntime() = default;
