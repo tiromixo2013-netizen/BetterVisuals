@@ -15,6 +15,8 @@ public:
     struct Limits {
         GLint maxWorkGroupInvocations = 0;
         GLint maxStorageBufferBindings = 0;
+        GLint maxImageUnits = 0;
+        GLint maxWorkGroupCount[3] = {0, 0, 0};
     };
 
     bool initialize(Limits* limits = nullptr);
@@ -26,6 +28,9 @@ public:
                   GLbitfield barriers);
     GLuint createStorageBuffer(GLsizeiptr size, const void* data, GLenum usage);
     bool bindStorageBuffer(GLuint binding, GLuint buffer);
+    GLuint createStorageTexture2D(GLsizei width, GLsizei height, GLenum internalFormat);
+    bool bindStorageImage(GLuint unit, GLuint texture, GLint level, GLenum access, GLenum format);
+    void destroyStorageTexture(GLuint texture);
     void destroyStorageBuffer(GLuint buffer);
 
 private:
@@ -33,6 +38,8 @@ private:
     using DispatchComputeProc = void (*)(GLuint, GLuint, GLuint);
     using MemoryBarrierProc = void (*)(GLbitfield);
     using BindBufferBaseProc = void (*)(GLenum, GLuint, GLuint);
+    using BindImageTextureProc = void (*)(GLuint, GLuint, GLint, GLboolean, GLint, GLenum, GLenum);
+    using TexStorage2DProc = void (*)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
 
     bool contextIsCurrent() const;
 
@@ -40,8 +47,12 @@ private:
     DispatchComputeProc m_dispatchCompute = nullptr;
     MemoryBarrierProc m_memoryBarrier = nullptr;
     BindBufferBaseProc m_bindBufferBase = nullptr;
+    BindImageTextureProc m_bindImageTexture = nullptr;
+    TexStorage2DProc m_texStorage2D = nullptr;
     GLint m_maxWorkGroupInvocations = 0;
     GLint m_maxStorageBufferBindings = 0;
+    GLint m_maxImageUnits = 0;
+    GLint m_maxWorkGroupCount[3] = {0, 0, 0};
     bool m_ready = false;
 };
 
