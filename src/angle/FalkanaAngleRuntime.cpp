@@ -2116,6 +2116,97 @@ class $modify(FalkanaProbeDirector, CCDirector) {
     }
 };
 
+#if defined(GEODE_IS_ANDROID64)
+namespace bv::render {
+bool dispatchArmAsrFrame(
+    EGLImageKHR colorImage, EGLImageKHR depthImage,
+    EGLImageKHR motionImage, EGLImageKHR outputImage,
+    uint32_t renderWidth, uint32_t renderHeight,
+    uint32_t displayWidth, uint32_t displayHeight, float frameTimeDeltaMs) {
+    if (!gAngleVulkanDeviceBridge.ready() || !gArmAsrVulkanRuntime.ready() ||
+        !gAngleVulkanDeviceBridge.canExportEglImages() ||
+        colorImage == EGL_NO_IMAGE_KHR || depthImage == EGL_NO_IMAGE_KHR ||
+        motionImage == EGL_NO_IMAGE_KHR || outputImage == EGL_NO_IMAGE_KHR ||
+        renderWidth < 16 || renderHeight < 16 ||
+        displayWidth < 16 || displayHeight < 16)
+        return false;
+
+    if (!gArmAsrVulkanRuntime.createEffectContext(
+        renderWidth, renderHeight, displayWidth, displayHeight))
+        return false;
+
+    auto makeDescription = [](arm::FfxmSurfaceFormat format, uint32_t width,
+        uint32_t height, arm::FfxmResourceUsage usage) {
+        arm::FfxmResourceDescription description{};
+        description.type = arm::FFXM_RESOURCE_TYPE_TEXTURE2D;
+        description.format = format;
+        description.width = width;
+        description.height = height;
+        description.depth = 1;
+        description.mipCount = 1;
+        description.flags = arm::FFXM_RESOURCE_FLAGS_NONE;
+        description.usage = usage;
+        return description;
+    };
+
+    arm::FfxmResource color{}, depth{}, motion{}, output{};
+    const auto readOnly = arm::FFXM_RESOURCE_USAGE_READ_ONLY;
+    const auto colorDesc = makeDescription(arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM,
+        renderWidth, renderHeight, readOnly);
+    const auto depthDesc = makeDescription(arm::FFXM_SURFACE_FORMAT_R32_FLOAT,
+        renderWidth, renderHeight, readOnly);
+    const auto motionDesc = makeDescription(arm::FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT,
+        renderWidth, renderHeight, readOnly);
+    const auto outputDesc = makeDescription(arm::FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT,
+        displayWidth, displayHeight, arm::FFXM_RESOURCE_USAGE_UAV);
+
+    if (!gArmAsrVulkanRuntime.importEglImage(colorImage, colorDesc,
+            arm::FFXM_RESOURCE_STATE_COMPUTE_READ, L"Geometry Dash scene color", color) ||
+        !gArmAsrVulkanRuntime.importEglImage(depthImage, depthDesc,
+            arm::FFXM_RESOURCE_STATE_COMPUTE_READ, L"2D orthographic depth plane", depth) ||
+        !gArmAsrVulkanRuntime.importEglImage(motionImage, motionDesc,
+            arm::FFXM_RESOURCE_STATE_COMPUTE_READ, L"Geometry Dash motion vectors", motion) ||
+        !gArmAsrVulkanRuntime.importEglImage(outputImage, outputDesc,
+            arm::FFXM_RESOURCE_STATE_UNORDERED_ACCESS, L"Arm ASR output", output)) {
+        return false;
+    }
+
+    arm::FfxmFsr2DispatchDescription dispatch{};
+    dispatch.color = color;
+    dispatch.depth = depth;
+    dispatch.motionVectors = motion;
+    dispatch.output = output;
+    dispatch.jitterOffset = {0.f, 0.f};
+    // The GLES sidecar stores NDC displacement; convert it to render pixels.
+    dispatch.motionVectorScale = {
+        static_cast<float>(renderWidth) * 0.5f,
+        static_cast<float>(renderHeight) * 0.5f
+    };
+    dispatch.renderSize = {renderWidth, renderHeight};
+    dispatch.enableSharpening = false;
+    dispatch.sharpness = 0.f;
+    dispatch.frameTimeDelta = std::clamp(frameTimeDeltaMs, 1.f, 100.f);
+    dispatch.preExposure = 1.f;
+    dispatch.reset = gArmAsrVulkanRuntime.m_resetHistory;
+    dispatch.cameraNear = 0.1f;
+    dispatch.cameraFar = 1000.f;
+    dispatch.cameraFovAngleVertical = 1.f;
+    dispatch.viewSpaceToMetersFactor = 1.f;
+
+    // The ANGLE EGLImage producer must finish before the borrowed Vulkan queue
+    // consumes the images. dispatch() waits its Vulkan fence before GL samples output.
+    glFinish();
+    const auto result = gArmAsrVulkanRuntime.dispatch(dispatch);
+    if (result == arm::FFXM_OK) {
+        gArmAsrVulkanRuntime.m_resetHistory = false;
+        return true;
+    }
+    log::warn("[Arm ASR] FFXM dispatch failed code={}; keep GLES fallback", static_cast<int>(result));
+    return false;
+}
+} // namespace bv::render
+#endif
+
 $on_mod(Loaded) {
     installPauseSafetyGuard();
     installTouchSafetyGuard();
