@@ -58,6 +58,7 @@ jobs:
         with:
           combine: true
           target: ${{ matrix.config.target }}
+          android-min-sdk: 24
 
   package:
     name: Package builds
