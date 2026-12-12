@@ -3,6 +3,7 @@
 #if defined(GEODE_IS_ANDROID)
 #include <GLES2/gl2ext.h>
 #include <unistd.h>
+#include <dlfcn.h>
 
 #ifndef EGL_NATIVE_BUFFER_ANDROID
 #define EGL_NATIVE_BUFFER_ANDROID 0x3140
@@ -24,6 +25,18 @@ namespace bv::render {
 namespace {
 template <class T> T eglProc(char const* name) {
     return reinterpret_cast<T>(eglGetProcAddress(name));
+}
+using AHardwareBufferAllocateFn = int (*)(const AHardwareBuffer_Desc*, AHardwareBuffer**);
+using AHardwareBufferReleaseFn = void (*)(AHardwareBuffer*);
+AHardwareBufferAllocateFn hardwareBufferAllocate() {
+    static auto fn = reinterpret_cast<AHardwareBufferAllocateFn>(
+        dlsym(RTLD_DEFAULT, "AHardwareBuffer_allocate"));
+    return fn;
+}
+AHardwareBufferReleaseFn hardwareBufferRelease() {
+    static auto fn = reinterpret_cast<AHardwareBufferReleaseFn>(
+        dlsym(RTLD_DEFAULT, "AHardwareBuffer_release"));
+    return fn;
 }
 }
 
@@ -53,7 +66,8 @@ bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, 
     desc.stride = 0;
     desc.rfu0 = 0;
     desc.rfu1 = 0;
-    if (AHardwareBuffer_allocate(&desc, &m_buffer) != 0 || !m_buffer) {
+    auto allocateBuffer = hardwareBufferAllocate();
+    if (!allocateBuffer || allocateBuffer(&desc, &m_buffer) != 0 || !m_buffer) {
         m_buffer = nullptr;
         return false;
     }
@@ -82,6 +96,8 @@ bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, 
         reset();
         return false;
     }
+    m_width = width;
+    m_height = height;
     m_display = display;
     return true;
 }
@@ -98,9 +114,10 @@ void AngleSharedResourceBridge::reset() {
         m_image = EGL_NO_IMAGE_KHR;
     }
     if (m_buffer) {
-        AHardwareBuffer_release(m_buffer);
+        if (auto releaseBuffer = hardwareBufferRelease()) releaseBuffer(m_buffer);
         m_buffer = nullptr;
     }
+    m_width = m_height = 0;
     m_display = EGL_NO_DISPLAY;
 }
 
