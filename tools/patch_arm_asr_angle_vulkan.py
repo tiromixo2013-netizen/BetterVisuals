@@ -30,6 +30,8 @@ new = """typedef struct VkDeviceContext {
     VkPhysicalDevice        vkPhysicalDevice;   /// Borrowed ANGLE physical device
     PFN_vkGetInstanceProcAddr vkInstanceProcAddr;/// ANGLE instance function loader
     PFN_vkGetDeviceProcAddr vkDeviceProcAddr;   /// ANGLE device function loader
+    const char* const* vkEnabledDeviceExtensions;/// ANGLE-enabled device extensions
+    const VkPhysicalDeviceFeatures2* vkEnabledFeatures;/// ANGLE-enabled feature chain
 } VkDeviceContext;"""
 if old not in h:
     if "Borrowed ANGLE Vulkan instance" not in h:
@@ -121,6 +123,82 @@ for old_call, new_call in repls.items():
         c = c.replace(old_call, new_call)
     elif new_call not in c:
         raise SystemExit(f"Expected Vulkan call not found: {old_call}")
+
+# Replace physical-device extension enumeration with the enabled extension list
+# supplied by ANGLE. The scratch allocation reserves 256 entries above.
+old_enabled_enum = """sAngleEnumerateDeviceExtensionProperties(backendContext->physicalDevice, nullptr, &backendContext->numDeviceExtensions, nullptr);
+        sAngleEnumerateDeviceExtensionProperties(backendContext->physicalDevice, nullptr, &backendContext->numDeviceExtensions, backendContext->extensionProperties);"""
+new_enabled_enum = """backendContext->numDeviceExtensions = 0;
+        if (!vkDeviceContext->vkEnabledDeviceExtensions)
+            return FFXM_ERROR_BACKEND_API_ERROR;
+        for (const char* const* extension = vkDeviceContext->vkEnabledDeviceExtensions;
+             *extension; ++extension) {
+            if (backendContext->numDeviceExtensions >= 256)
+                return FFXM_ERROR_OUT_OF_RANGE;
+            auto& property = backendContext->extensionProperties[backendContext->numDeviceExtensions++];
+            std::strncpy(property.extensionName, *extension, VK_MAX_EXTENSION_NAME_SIZE - 1);
+            property.extensionName[VK_MAX_EXTENSION_NAME_SIZE - 1] = '\\0';
+            property.specVersion = 1;
+        }"""
+if old_enabled_enum not in c:
+    raise SystemExit("Could not find patched extension enumeration block")
+c = c.replace(old_enabled_enum, new_enabled_enum, 1)
+
+old_fp16 = """            // check for fp16 support
+            VkPhysicalDeviceShaderFloat16Int8Features shaderFloat18Int8Features = {};
+            shaderFloat18Int8Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES;
+
+            VkPhysicalDeviceFeatures2 physicalDeviceFeatures2 = {};
+            physicalDeviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+            physicalDeviceFeatures2.pNext = &shaderFloat18Int8Features;
+
+            sAngleGetPhysicalDeviceFeatures2(context->physicalDevice, &physicalDeviceFeatures2);
+
+            deviceCapabilities->fp16Supported = (bool)shaderFloat18Int8Features.shaderFloat16;"""
+new_fp16 = """            // Read the feature chain ANGLE actually enabled on its VkDevice.
+            deviceCapabilities->fp16Supported = false;
+            if (sVkDeviceContext.vkEnabledFeatures) {
+                auto feature = reinterpret_cast<const VkBaseInStructure*>(
+                    sVkDeviceContext.vkEnabledFeatures->pNext);
+                while (feature) {
+                    if (feature->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES) {
+                        auto const* fp16 = reinterpret_cast<const VkPhysicalDeviceShaderFloat16Int8Features*>(feature);
+                        deviceCapabilities->fp16Supported = fp16->shaderFloat16 == VK_TRUE;
+                        break;
+                    }
+                    feature = feature->pNext;
+                }
+            }"""
+if old_fp16 not in c:
+    raise SystemExit("Could not find patched FP16 capability query")
+c = c.replace(old_fp16, new_fp16, 1)
+
+old_rt = """            VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatures = {};
+            accelerationStructureFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+
+            VkPhysicalDeviceFeatures2 physicalDeviceFeatures2 = {};
+            physicalDeviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+            physicalDeviceFeatures2.pNext = &accelerationStructureFeatures;
+
+            sAngleGetPhysicalDeviceFeatures2(context->physicalDevice, &physicalDeviceFeatures2);
+
+            deviceCapabilities->raytracingSupported = (bool)accelerationStructureFeatures.accelerationStructure;"""
+new_rt = """            deviceCapabilities->raytracingSupported = false;
+            if (sVkDeviceContext.vkEnabledFeatures) {
+                auto feature = reinterpret_cast<const VkBaseInStructure*>(
+                    sVkDeviceContext.vkEnabledFeatures->pNext);
+                while (feature) {
+                    if (feature->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR) {
+                        auto const* acceleration = reinterpret_cast<const VkPhysicalDeviceAccelerationStructureFeaturesKHR*>(feature);
+                        deviceCapabilities->raytracingSupported = acceleration->accelerationStructure == VK_TRUE;
+                        break;
+                    }
+                    feature = feature->pNext;
+                }
+            }"""
+if old_rt not in c:
+    raise SystemExit("Could not find patched raytracing capability query")
+c = c.replace(old_rt, new_rt, 1)
 
 header.write_text(h)
 source.write_text(c)
