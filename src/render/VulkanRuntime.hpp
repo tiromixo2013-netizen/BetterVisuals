@@ -26,6 +26,9 @@ public:
     VkDevice device() const;
     VkQueue graphicsQueue() const;
     VkQueue computeQueue() const;
+    VkCommandPool graphicsCommandPool() const;
+    VkCommandBuffer immediateCommandBuffer() const;
+    bool executeImmediate(void (*record)(VkCommandBuffer, void*), void* userData, std::string& error);
 private:
     void shutdownUnlocked();
     mutable std::mutex m_mutex;
@@ -33,6 +36,9 @@ private:
     VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
     VkQueue m_graphicsQueue = VK_NULL_HANDLE, m_computeQueue = VK_NULL_HANDLE;
+    VkCommandPool m_graphicsCommandPool = VK_NULL_HANDLE;
+    VkCommandBuffer m_immediateCommandBuffer = VK_NULL_HANDLE;
+    VkFence m_immediateFence = VK_NULL_HANDLE;
     VulkanDeviceInfo m_info{};
 };
 } // namespace bv::render
