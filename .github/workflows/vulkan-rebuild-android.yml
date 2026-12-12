@@ -29,6 +29,8 @@ jobs:
         run: bash tools/stage_angle_runtime.sh
       - name: Run ANGLE Vulkan source checks
         run: python3 tools/check_vulkan_backend.py
+      - name: Validate manual patched ANGLE build script syntax
+        run: bash -n tools/build_patched_angle_android64.sh
       - name: Build Geode Android64
         id: build
         uses: geode-sdk/build-geode-mod@main
