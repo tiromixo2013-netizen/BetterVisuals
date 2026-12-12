@@ -19,6 +19,7 @@ public:
     ArmAsrVulkanRuntime& operator=(const ArmAsrVulkanRuntime&) = delete;
 
     bool initialize(const AngleVulkanDeviceBridge& angle, uint32_t width, uint32_t height);
+    arm::FfxmErrorCode dispatch(const arm::FfxmFsr2DispatchDescription& description);
     void reset();
     bool ready() const { return m_ready; }
     arm::FfxmInterface* interface() { return m_ready ? &m_interface : nullptr; }
@@ -32,6 +33,8 @@ private:
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
     const AngleVulkanDeviceBridge* m_angle = nullptr;
     PFN_vkDestroyCommandPool m_destroyCommandPool = nullptr;
+    VkFence m_fence = VK_NULL_HANDLE;
+    PFN_vkDestroyFence m_destroyFence = nullptr;
     uint32_t m_width = 0;
     uint32_t m_height = 0;
     bool m_contextCreated = false;
