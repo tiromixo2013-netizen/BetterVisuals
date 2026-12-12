@@ -1,53 +1,40 @@
-# BetterVisuals Vulkan Rebuild
+# BetterVisuals ANGLE-owned Arm ASR Vulkan Integration
 
-## Goal
+## Required architecture
 
-Rebuild the Android rendering path of BetterVisuals 2.4.5 around native Vulkan 1.1. Keep the existing Geode UI/settings and port the rendering techniques behind a backend boundary. Do not treat ANGLE's GLES-to-Vulkan translation as a native Vulkan implementation.
+- Geometry Dash continues to issue GLES commands through the validated ANGLE runtime.
+- ANGLE is the sole owner of the Vulkan instance, physical device, logical device, queues, command pools, command buffers, resource tracking, barriers and submissions.
+- Arm ASR must use the official Generic Library Vulkan backend and its original Vulkan/SPIR-V shader permutations. Do not translate the shaders to GLES.
+- The Arm backend must be integrated into ANGLE Vulkan renderer source/build, not linked as a second Vulkan runtime in the Geode mod.
+- SGSR2 remains a separate renderer and feature.
 
-## Baseline
+## Why the previous feature runtime is rejected
 
-- Verified source baseline: `mod.json` reports version `2.4.5` on `rebuild/vulkan-angle-sgsr2-arm-asr` (SGSR2 source is present in this exact baseline).
-- Preserve the SGSR2 experiment, including its depth sidecar, motion conversion, and ping-pong history as source material; it is not considered production-ready until its Vulkan resources, descriptors, synchronization, and shaders are implemented and validated.
-- Preserve the existing feature inventory (render scale, Nearest/Bilinear, FSR1, SGSR1, MWSR, AA, CAS, and optional post-processing) and port each renderer to Vulkan incrementally.
-- Keep frame generation and frame pacing isolated from the upscaler backend so they can be tested independently.
+The former FeatureVulkanRuntime called vkCreateInstance, vkCreateDevice, allocated its own queue/command pool and submitted directly with vkQueueSubmit. That creates a second Vulkan ownership domain beside ANGLE. Its AHardwareBuffer extension probe does not make the two devices interchangeable and does not provide safe ANGLE resource tracking. The mod no longer compiles or initializes that runtime.
 
-## Runtime integration boundary
+The incomplete ArmAsrGlesBackend is also excluded from the build. It returned backend errors for pipeline creation and cannot execute the original Vulkan shader permutations. It is not a fallback implementation.
 
-Falkana v1.0.3 is the proven Android ANGLE/Vulkan bootstrap reference on Geometry Dash 2.2081 / Geode 5.11.2. Reuse only the validated concepts and narrowly scoped runtime integration that BetterVisuals actually needs: runtime library discovery, EGL/GL dispatch diagnostics, lifecycle-safe initialization, and fail-closed fallback behavior. Do not copy Falkana's Geode touch/pause hooks or its whole Cocos GOT patcher into BetterVisuals. ANGLE is a compatibility route for existing GLES calls; it is not the target backend for this rebuild.
+## Required ANGLE-side bridge
 
-The native Vulkan backend must create/use Vulkan instance/device/queues, image and buffer resources, descriptor sets, pipelines, command buffers, barriers, fences/semaphores, and swapchain/intermediate-image integration through a separate renderer interface. Never mix ANGLE-owned EGL/GL handles with native Vulkan objects.
-
-## Arm ASR
-
-Use Arm's Generic Library implementation, not the Unreal-only plugin wrapper. Prefer its supplied Vulkan backend (`ffxm_vk.h` / `ffxmGetInterfaceVK`) and integrate the core API plus Vulkan backend. The algorithm needs per-frame inputs including color, depth, motion vectors, exposure/jitter and correct frame timing; depth/motion sidecars alone do not make ASR operational. Keep ASR disabled until all required inputs and dispatch completion are verified.
-
-## Incremental implementation gates
-
-1. **Inventory and isolation:** identify every GLES call site, render target, shader, and lifecycle hook; freeze the known-good GLES branch.
-2. **Vulkan foundation:** require Android API 24+ and Vulkan 1.1; create the instance/device, graphics and compute queues, graphics command pool, reusable immediate command buffer and fence. Follow with image/buffer allocators and a diagnostic offscreen pass. No feature dispatch yet.
-3. **Common Vulkan post-process layer:** image formats, descriptor/pipeline cache, command recording, synchronization, resize/recreate and safe teardown.
-4. **Spatial feature ports:** Nearest/Bilinear, CAS, FSR1, SGSR1, MWSR, AA and post-effects, one independent build/test gate per family.
-5. **SGSR2 Vulkan:** port shader stages and temporal history using native Vulkan resources and explicit barriers; verify reset conditions and no stale history.
-6. **Arm ASR Vulkan:** integrate official Generic Library Vulkan backend; wire real color/depth/motion/jitter inputs and validate dispatch before exposing the option.
-7. **ANGLE runtime bridge:** integrate only the minimal proven Falkana bootstrap/diagnostic pieces where they help select or validate the ANGLE compatibility path. Keep native Vulkan and ANGLE paths explicitly distinguished.
-8. **Performance and release:** measure GPU/CPU time, memory, frame pacing, device loss and thermal behavior on Mali-G52 and Adreno 610. Do not claim zero-copy or GMEM residency without platform evidence.
-
-## Non-negotiable safety rules
-
-- Keep the existing working GLES build available as fallback until native Vulkan has passed device tests.
-- Never switch the active renderer to Vulkan merely because Vulkan device creation succeeds.
-- Every renderer must have explicit resource ownership, format/feature checks, synchronization and teardown.
-- Fail closed to the known-good path on missing extensions, unsupported formats, shader/pipeline failure or device loss.
-- Do not report a feature as implemented based only on headers, wrappers, shader files, or successful compilation. Require a runtime dispatch and output validation.
+1. Pin an exact ANGLE source revision and build it for Android ARM64 with Vulkan enabled.
+2. Add an internal ANGLE renderer integration point that supplies Arm ASR with ANGLE-owned device/queue context and compatible resource wrappers. Do not export raw Vulkan handles to Geode or let the Arm backend submit independently.
+3. Compile and package the official Arm ASR Vulkan shader permutations as SPIR-V for the target Vulkan version.
+4. Route Arm ASR command recording through ANGLE command-buffer and resource-state machinery. Synchronization must use ANGLE resource access/barrier tracking; no independent queue submission.
+5. Import or wrap color/depth/motion/exposure resources only when formats, usage flags, layouts, ownership and lifetime are compatible. Avoid CPU/RAM readback.
+6. Wire actual per-frame color, depth, motion vectors, jitter/exposure and frame timing. If required inputs are unavailable, ASR remains disabled and the existing renderer remains active.
+7. Verify on Mali-G52 MC2 (Galaxy A05) and Adreno 610 (Galaxy M14): successful ASR dispatch, valid output, no validation errors, stable lifecycle/resize/device-loss handling, and measured performance.
 
 ## Current status
 
-- Verified baseline: BetterVisuals 2.4.5; SGSR2 renderer and Qualcomm shader sources are present.
-- Native Vulkan 1.1 instance/device/queue creation is implemented.
-- Graphics command pool, primary immediate command buffer, fence-backed submission helper are implemented.
-- Added an owned optimal-tiled Vulkan image wrapper with format-feature validation, device-local memory allocation, image binding, image-view creation and safe teardown.
-- Android mod-load now probes/initializes the native Vulkan device and logs its identity; the existing GLES renderer remains active and is not yet replaced.
-- Android builds now target API 24 minimum because Android Vulkan is a public platform API from API 24.
-- Existing GLES renderer is still active; native Vulkan does not yet present game frames or run SGSR2.
-- Arm ASR's Vulkan backend remains deliberately disabled until the core Vulkan renderer and SGSR2 port are validated.
-- SwappyVk provides Android frame pacing; it is not itself a low-latency switch. A separate low-latency Vulkan policy must be measured on the active swapchain (present mode, image count, and frames-in-flight), and must not reuse the existing EGL swap-interval control.
+- The previously working ANGLE GLES-to-Vulkan launch path remains the compatibility baseline.
+- The Geode mod no longer creates a second Vulkan instance/device or submits Vulkan work independently.
+- The incomplete GLES ASR backend is excluded.
+- Arm ASR Vulkan is not yet integrated or running. No claim is made that its SPIR-V shaders are currently dispatched.
+- A verified ANGLE source revision, ANGLE-side backend integration, Android ARM64 build, and device output validation are still required before enabling ASR.
+
+## Acceptance rules
+
+- No vkCreateInstance, vkCreateDevice, vkQueueSubmit or Vulkan command-pool ownership in the Geode feature layer.
+- No GLES shader conversion for Arm ASR.
+- No raw Vulkan-handle bridge exposed to the mod.
+- Build success alone is insufficient: require device-side dispatch/output proof before marking ASR available.
