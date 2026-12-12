@@ -13,7 +13,7 @@ FeatureVulkanRuntime::~FeatureVulkanRuntime() {
 }
 
 bool FeatureVulkanRuntime::initialize() {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     if (m_device != VK_NULL_HANDLE) return true;
 
     std::uint32_t loaderVersion = VK_API_VERSION_1_0;
@@ -133,7 +133,7 @@ bool FeatureVulkanRuntime::initialize() {
 }
 
 void FeatureVulkanRuntime::reset() {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     if (m_device != VK_NULL_HANDLE) vkDeviceWaitIdle(m_device);
     if (m_fence != VK_NULL_HANDLE) vkDestroyFence(m_device, m_fence, nullptr);
     if (m_commandPool != VK_NULL_HANDLE) vkDestroyCommandPool(m_device, m_commandPool, nullptr);
@@ -153,7 +153,7 @@ void FeatureVulkanRuntime::reset() {
 }
 
 bool FeatureVulkanRuntime::beginCommands() {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     if (m_device == VK_NULL_HANDLE || m_recording) return false;
     if (m_submitted) {
         if (vkWaitForFences(m_device, 1, &m_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
@@ -169,7 +169,7 @@ bool FeatureVulkanRuntime::beginCommands() {
 }
 
 bool FeatureVulkanRuntime::submitAndWait() {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     if (m_device == VK_NULL_HANDLE || !m_recording) return false;
     if (vkEndCommandBuffer(m_commandBuffer) != VK_SUCCESS) {
         m_recording = false;
