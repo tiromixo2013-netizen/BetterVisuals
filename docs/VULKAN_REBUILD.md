@@ -44,7 +44,9 @@ Use Arm's Generic Library implementation, not the Unreal-only plugin wrapper. Pr
 
 - Verified baseline: BetterVisuals 2.4.5; SGSR2 renderer and Qualcomm shader sources are present.
 - Native Vulkan 1.1 instance/device/queue creation is implemented.
-- Graphics command pool, primary immediate command buffer, fence-backed submission helper are implemented as the next foundation layer.
+- Graphics command pool, primary immediate command buffer, fence-backed submission helper are implemented.
+- Added an owned optimal-tiled Vulkan image wrapper with format-feature validation, device-local memory allocation, image binding, image-view creation and safe teardown.
+- Android mod-load now probes/initializes the native Vulkan device and logs its identity; the existing GLES renderer remains active and is not yet replaced.
 - Android builds now target API 24 minimum because Android Vulkan is a public platform API from API 24.
 - Existing GLES renderer is still active; native Vulkan does not yet present game frames or run SGSR2.
 - Arm ASR's Vulkan backend remains deliberately disabled until the core Vulkan renderer and SGSR2 port are validated.
