@@ -23,6 +23,8 @@ public:
     void reset();
 
     GLuint texture() const { return m_texture; }
+    uint32_t width() const { return m_width; }
+    uint32_t height() const { return m_height; }
     AHardwareBuffer* hardwareBuffer() const { return m_buffer; }
     bool valid() const { return m_buffer && m_image != EGL_NO_IMAGE_KHR && m_texture != 0; }
 
@@ -47,6 +49,8 @@ private:
     AHardwareBuffer* m_buffer = nullptr;
     EGLImageKHR m_image = EGL_NO_IMAGE_KHR;
     GLuint m_texture = 0;
+    uint32_t m_width = 0;
+    uint32_t m_height = 0;
 };
 
 } // namespace bv::render
