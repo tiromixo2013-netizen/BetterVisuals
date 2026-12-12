@@ -68,6 +68,11 @@ jobs:
         shell: bash
         run: bash tools/stage_angle_runtime.sh
 
+      - name: Ensure Arm ASR shader compiler is executable
+        if: matrix.config.target == 'Android64'
+        shell: bash
+        run: chmod +x third_party/ArmASR/tools/bin/FidelityFX_SC.exe
+
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
         with:
