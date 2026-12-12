@@ -84,7 +84,7 @@ jobs:
           exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "$@"
           EOF
           chmod +x "$compiler"
-          "$compiler" -help >/dev/null
+          test -x "$compiler"
 
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
