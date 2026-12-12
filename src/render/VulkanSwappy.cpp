@@ -97,7 +97,7 @@ void VulkanSwappy::setSwapInterval(VkDevice device, VkSwapchainKHR swapchain,
     if (m_attached && m_setSwapInterval) m_setSwapInterval(device, swapchain, intervalNs);
 }
 
-void VulkanSwappy::destroySwapchain(VkDevice device, VkSwapchainKHR swapchain) const {
+void VulkanSwappy::destroySwapchain(VkDevice device, VkSwapchainKHR swapchain) {
     if (m_attached && m_destroySwapchain) m_destroySwapchain(device, swapchain);
     m_attached = false;
 }
