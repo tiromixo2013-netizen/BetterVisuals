@@ -37,6 +37,7 @@ in highp vec2 v_uv;
 in highp float v_depth;
 in highp float v_alpha;
 layout(location = 0) out vec4 outColor;
+layout(location = 1) out float outAsrDepth;
 void main() {
     float coverage = texture(u_sprite, v_uv).a * v_alpha;
     if (coverage <= 0.01) discard;
@@ -48,6 +49,7 @@ void main() {
     float depthG = mod(floor(packedDepth / 256.0), 256.0);
     float depthB = floor(packedDepth / 65536.0);
     outColor = vec4(depthR, depthG, depthB, reactive) / 255.0;
+    outAsrDepth = clamp(v_depth, 0.0, 1.0);
     gl_FragDepth = clamp(v_depth, 0.0, 1.0);
 }
 )glsl";
@@ -162,6 +164,36 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         GL_TEXTURE_2D, m_colorTexture, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
+    GLenum drawBuffers[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    bool asrDepthReady = false;
+#if defined(GEODE_IS_ANDROID64)
+    auto const* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    if (extensions && std::strstr(extensions, "GL_EXT_color_buffer_float")) {
+        if (m_asrDepthImage.valid()) m_asrDepthImage.reset();
+        if (m_asrDepthTexture) glDeleteTextures(1, &m_asrDepthTexture);
+        m_asrDepthTexture = 0;
+        glGenTextures(1, &m_asrDepthTexture);
+        glBindTexture(GL_TEXTURE_2D, m_asrDepthTexture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, width, height, 0, GL_RED, GL_FLOAT, nullptr);
+        if (glGetError() == GL_NO_ERROR && m_asrDepthTexture) {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+                GL_TEXTURE_2D, m_asrDepthTexture, 0);
+            glDrawBuffers(2, drawBuffers);
+            asrDepthReady = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        }
+        if (!asrDepthReady) {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+            glDrawBuffers(1, drawBuffers);
+            if (m_asrDepthTexture) glDeleteTextures(1, &m_asrDepthTexture);
+            m_asrDepthTexture = 0;
+        }
+    }
+#endif
+    if (!asrDepthReady) glDrawBuffers(1, drawBuffers);
     auto const status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         log::warn("[Depth proxy] D24S8 framebuffer unavailable ({:#x})", status);
@@ -169,6 +201,14 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     }
     m_width = width;
     m_height = height;
+#if defined(GEODE_IS_ANDROID64)
+    if (m_asrDepthTexture) {
+        auto const display = eglGetCurrentDisplay();
+        if (display != EGL_NO_DISPLAY && !m_asrDepthImage.createFromGlTexture(display, m_asrDepthTexture)) {
+            log::warn("[Arm ASR] R32F depth EGLImage export unavailable; Vulkan dispatch will stay disabled");
+        }
+    }
+#endif
     return true;
 }
 
@@ -259,6 +299,13 @@ bool DepthProxyRenderer::render(
     restoreAttribute(kDepthAttribute, previousDepth);
     restoreAttribute(kAlphaAttribute, previousAlpha);
     m_valid = glGetError() == GL_NO_ERROR;
+#if defined(GEODE_IS_ANDROID64)
+    if (m_valid && m_asrDepthTexture && !m_asrDepthImage.valid()) {
+        auto const display = eglGetCurrentDisplay();
+        if (display != EGL_NO_DISPLAY)
+            (void)m_asrDepthImage.createFromGlTexture(display, m_asrDepthTexture);
+    }
+#endif
     return m_valid;
 }
 
@@ -269,6 +316,10 @@ void DepthProxyRenderer::destroy() {
     if (m_vbo) glDeleteBuffers(1, &m_vbo);
     if (m_depthStencilTexture) glDeleteTextures(1, &m_depthStencilTexture);
 #if defined(GEODE_IS_ANDROID)
+    m_asrDepthImage.reset();
+#endif
+    if (m_asrDepthTexture) glDeleteTextures(1, &m_asrDepthTexture);
+#if defined(GEODE_IS_ANDROID)
     if (m_sharedDepthTextureActive) {
         m_sharedDepthTexture.reset();
         m_sharedDepthTextureActive = false;
@@ -277,6 +328,7 @@ void DepthProxyRenderer::destroy() {
     if (m_colorTexture) glDeleteTextures(1, &m_colorTexture);
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
     m_program = m_vbo = m_depthStencilTexture = m_colorTexture = m_framebuffer = 0;
+    m_asrDepthTexture = 0;
     m_spriteUniform = -1;
     m_width = m_height = 0;
     m_valid = false;
