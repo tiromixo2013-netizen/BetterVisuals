@@ -78,6 +78,22 @@
       "type": "title",
       "name": "Rendering"
     },
+    "angle-runtime-title": {
+      "type": "title",
+      "name": "ANGLE Runtime (Android)"
+    },
+    "angle-output-resolution": {
+      "type": "string",
+      "name": "ANGLE Output Resolution",
+      "description": "Auto (Game / EGL) keeps the exact native window and surface dimensions selected by Geometry Dash and the original EGL/Android surface. No forced 720p/1080p scaling; use Render Scale and Upscaling Quality Preset separately for internal render resolution.",
+      "default": "Auto (Game / EGL)",
+      "one-of": [
+        "Auto (Game / EGL)"
+      ],
+      "platforms": [
+        "android"
+      ]
+    },
     "cpu-low-overhead-diagnostics": {
       "type": "bool",
       "name": "CPU Atlas Diagnostics (Android)",
