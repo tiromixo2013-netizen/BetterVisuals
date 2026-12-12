@@ -21,6 +21,9 @@ public:
 
     bool createRgba8(EGLDisplay display, uint32_t width, uint32_t height);
     bool createRgba16f(EGLDisplay display, uint32_t width, uint32_t height);
+    // Wrap an existing GLES texture in an EGLImage for ANGLE Vulkan export.
+    // The texture remains owned by its original renderer.
+    bool createFromGlTexture(EGLDisplay display, GLuint texture);
     void reset();
     // Drop GL names after EGL context loss without issuing GL deletes in the replacement context.
     void abandonContext();
@@ -30,7 +33,7 @@ public:
     uint32_t height() const { return m_height; }
     AHardwareBuffer* hardwareBuffer() const { return m_buffer; }
     EGLImageKHR eglImage() const { return m_image; }
-    bool valid() const { return m_buffer && m_image != EGL_NO_IMAGE_KHR && m_texture != 0; }
+    bool valid() const { return m_image != EGL_NO_IMAGE_KHR && m_texture != 0; }
 
     // Inserts a native fence after prior ANGLE/GLES work and returns an owned FD.
     // Caller must close the returned FD.
@@ -56,6 +59,7 @@ private:
     GLuint m_texture = 0;
     uint32_t m_width = 0;
     uint32_t m_height = 0;
+    bool m_ownsTexture = false;
 };
 
 } // namespace bv::render
