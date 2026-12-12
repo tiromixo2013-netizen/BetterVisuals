@@ -20,6 +20,12 @@
 #ifndef EGL_IMAGE_PRESERVED_KHR
 #define EGL_IMAGE_PRESERVED_KHR 0x30D2
 #endif
+#ifndef EGL_GL_TEXTURE_2D_KHR
+#define EGL_GL_TEXTURE_2D_KHR 0x30B1
+#endif
+#ifndef EGL_GL_TEXTURE_LEVEL_KHR
+#define EGL_GL_TEXTURE_LEVEL_KHR 0x30BC
+#endif
 
 namespace bv::render {
 namespace {
@@ -108,12 +114,40 @@ bool AngleSharedResourceBridge::create(
     }
     m_width = width;
     m_height = height;
+    m_ownsTexture = true;
     m_display = display;
+    return true;
+}
+
+bool AngleSharedResourceBridge::createFromGlTexture(EGLDisplay display, GLuint texture) {
+    reset();
+    EGLContext context = eglGetCurrentContext();
+    if (display == EGL_NO_DISPLAY || context == EGL_NO_CONTEXT ||
+        eglGetCurrentDisplay() != display || texture == 0)
+        return false;
+    auto createImage = eglProc<CreateImageFn>("eglCreateImageKHR");
+    auto destroyImage = eglProc<DestroyImageFn>("eglDestroyImageKHR");
+    if (!createImage || !destroyImage) return false;
+    const EGLint attrs[] = {
+        EGL_GL_TEXTURE_LEVEL_KHR, 0,
+        EGL_IMAGE_PRESERVED_KHR, EGL_TRUE,
+        EGL_NONE
+    };
+    auto clientBuffer = reinterpret_cast<EGLClientBuffer>(
+        static_cast<std::uintptr_t>(texture));
+    EGLImageKHR image = createImage(display, context, EGL_GL_TEXTURE_2D_KHR,
+                                    clientBuffer, attrs);
+    if (image == EGL_NO_IMAGE_KHR) return false;
+    m_display = display;
+    m_image = image;
+    m_texture = texture;
+    m_ownsTexture = false;
     return true;
 }
 
 void AngleSharedResourceBridge::abandonContext() {
     m_texture = 0;
+    m_ownsTexture = false;
     if (m_image != EGL_NO_IMAGE_KHR) {
         auto destroyImage = eglProc<DestroyImageFn>("eglDestroyImageKHR");
         if (destroyImage && m_display != EGL_NO_DISPLAY)
@@ -129,10 +163,9 @@ void AngleSharedResourceBridge::abandonContext() {
 }
 
 void AngleSharedResourceBridge::reset() {
-    if (m_texture) {
-        glDeleteTextures(1, &m_texture);
-        m_texture = 0;
-    }
+    if (m_texture && m_ownsTexture) glDeleteTextures(1, &m_texture);
+    m_texture = 0;
+    m_ownsTexture = false;
     if (m_image != EGL_NO_IMAGE_KHR) {
         auto destroyImage = eglProc<DestroyImageFn>("eglDestroyImageKHR");
         if (destroyImage && m_display != EGL_NO_DISPLAY)
