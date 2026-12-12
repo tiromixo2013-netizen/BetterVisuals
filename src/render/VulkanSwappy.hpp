@@ -28,7 +28,7 @@ public:
     VkResult queuePresent(VkQueue queue, VkPresentInfoKHR const* presentInfo) const;
     void setSwapInterval(VkDevice device, VkSwapchainKHR swapchain,
                          std::uint64_t intervalNs) const;
-    void destroySwapchain(VkDevice device, VkSwapchainKHR swapchain) const;
+    void destroySwapchain(VkDevice device, VkSwapchainKHR swapchain);
     bool loaded() const { return m_library != nullptr; }
     bool attached() const { return m_attached; }
     void unload();
