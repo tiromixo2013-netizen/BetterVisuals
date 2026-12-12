@@ -5,6 +5,7 @@
 #include "../../third_party/ArmASR/include/host/backends/vk/ffxm_vk.h"
 #include "../../third_party/ArmASR/include/host/ffxm_fsr2.h"
 #include <cstddef>
+#include <memory>
 #include <vector>
 
 namespace bv::render {
@@ -21,15 +22,25 @@ public:
     bool initialize(const AngleVulkanDeviceBridge& angle, uint32_t width, uint32_t height);
     bool createEffectContext(uint32_t width, uint32_t height);
     arm::FfxmErrorCode dispatch(const arm::FfxmFsr2DispatchDescription& description);
+    // Export an ANGLE-owned EGLImage as a borrowed VkImage and wrap it for FFXM.
+    // The returned resource is valid while this runtime retains its import record.
+    bool importEglImage(EGLImageKHR image, const arm::FfxmResourceDescription& description,
+        arm::FfxmResourceStates state, wchar_t const* name, arm::FfxmResource& outResource);
     void reset();
     bool ready() const { return m_ready; }
     arm::FfxmInterface* interface() { return m_ready ? &m_interface : nullptr; }
     VkCommandBuffer commandBuffer() const { return m_commandBuffer; }
 
 private:
+    struct ImportedImage {
+        VkImage image = VK_NULL_HANDLE;
+        VkImageCreateInfo createInfo{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        arm::FfxmResource resource{};
+    };
     arm::FfxmInterface m_interface{};
     arm::FfxmFsr2Context m_fsr2Context{};
     std::vector<std::max_align_t> m_scratch;
+    std::vector<std::unique_ptr<ImportedImage>> m_importedImages;
     VkCommandPool m_commandPool = VK_NULL_HANDLE;
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
     const AngleVulkanDeviceBridge* m_angle = nullptr;
