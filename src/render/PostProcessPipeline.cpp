@@ -197,8 +197,10 @@ namespace bv::render {
     void PostProcessPipeline::destroyResources() {
         m_quad.reset();
 #if defined(GEODE_IS_ANDROID)
+        #if defined(GEODE_IS_ANDROID64)
         for (auto& exported : m_exportedTargets) exported.reset();
         m_exportedTextureNames = {};
+        #endif
         if (m_sharedTargetsActive) {
             for (auto& target : m_sharedTargets) target.reset();
             m_textures = {};
