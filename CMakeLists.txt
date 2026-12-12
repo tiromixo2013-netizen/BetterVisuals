@@ -14,9 +14,9 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 
 # Vulkan feature execution belongs inside ANGLE's Vulkan backend. The mod must
 # never create a second VkInstance/VkDevice/VkQueue or submit work independently.
-# Until the private ANGLE bridge is available, keep all feature backends that
-# issue GLES/Vulkan commands out of this build rather than silently using GLES
-# or a second Vulkan device.
+# The compute backend below uses GLES entry points only after the private
+# handshake confirms ANGLE ContextVk owns the current context. No mod-side
+# Vulkan instance, device, queue, command pool or submission path is permitted.
 list(FILTER SOURCES EXCLUDE REGEX "/src/render/FeatureVulkanRuntime\\.cpp$")
 list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
 list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrFfxmResourceBridge\\.cpp$")
