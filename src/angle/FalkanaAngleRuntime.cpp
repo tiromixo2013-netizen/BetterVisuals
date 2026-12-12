@@ -1930,6 +1930,13 @@ $on_mod(Loaded) {
     installPauseSafetyGuard();
     installTouchSafetyGuard();
     modLoadedNs.store(nowNs());
+    const bool angleEnabled = Mod::get()->getSettingValue<bool>("angle-vulkan-enabled");
+    log::info("BETTERVISUALS_ANGLE startup enabled={} minimum_backend=Vulkan-1.1 policy=GLTHREAD_ONLY",
+        angleEnabled ? "yes" : "no");
+    if (!angleEnabled) {
+        log::info("BETTERVISUALS_ANGLE status=DISABLED system_gles=UNCHANGED");
+        return;
+    }
     log::info("FALKANA_PROBE GEODE_MOD_LOADED monotonic_ns={}", modLoadedNs.load());
     log::info("FALKANA_THREAD_DIAGNOSTICS mode=PASSIVE egl_hooks=UNARMED egl_redirect=NONE dispatch=SYSTEM_ONLY policy=GLOBAL_INTERCEPT_SELECTIVE_CONTEXT_ROUTE");
     snapshotAtModLoad();
@@ -1938,11 +1945,8 @@ $on_mod(Loaded) {
     log::info("FALKANA_EGL_ROUTER startup hooks={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
         eglHooksReady ? "armed" : "blocked");
     if (!eglHooksReady) gAngleHandoffEnabled.store(false);
-    // Every EGL entry point retains a system trampoline. Only the identified
-    // GLSurfaceView GLThread receives ANGLE objects; all other threads stay native.
 #if defined(GEODE_IS_ANDROID64)
-    // Separate worker + private pbuffer only. No game surface or Cocos dispatch handoff.
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
 #endif
-    log::info("FALKANA_PROBE v1.0.0 thread-selective ANGLE EGL router; system EGL passthrough for all non-game threads; Cocos GLES relocation handoff after ANGLE MakeCurrent");
+    log::info("FALKANA_PROBE v1.0.3 thread-selective ANGLE EGL router; safe system EGL fallback retained");
 }
