@@ -1,4 +1,5 @@
 #include <Geode/Geode.hpp>
+#include "../render/AngleVulkanDeviceBridge.hpp"
 #include <Geode/utils/AndroidEvent.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/loader/Mod.hpp>
@@ -30,6 +31,10 @@
 #include <thread>
 
 using namespace geode::prelude;
+
+#if defined(GEODE_IS_ANDROID64)
+namespace { bv::render::AngleVulkanDeviceBridge gAngleVulkanDeviceBridge; }
+#endif
 
 namespace {
 using EDisplay = void*;
@@ -804,6 +809,21 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     unsigned n = gAngleEglMakeCurrentCalls.fetch_add(1) + 1;
     if (n <= 4) log::info("FALKANA_ANGLE_EGL_CALL eglMakeCurrent call={} success={} display={} draw={} context={}", n, r == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), static_cast<void*>(draw), static_cast<void*>(c));
     if (r == EGL_TRUE && c != EGL_NO_CONTEXT) {
+        // Borrow ANGLE's existing Vulkan device only when its official EGL
+        // device-query extension is present. No VkDevice or swapchain is created.
+        if (!gAngleVulkanDeviceBridge.ready() ||
+            gAngleVulkanDeviceBridge.display() != d) {
+            gAngleVulkanDeviceBridge.reset();
+            const bool sharedVkReady = gAngleVulkanDeviceBridge.initialize(
+                d, gAngle_eglGetProcAddress);
+            if (sharedVkReady) {
+                log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} owns_device=no owns_queue=no",
+                    gAngleVulkanDeviceBridge.device() != VK_NULL_HANDLE ? "ANGLE" : "none",
+                    gAngleVulkanDeviceBridge.queueFamily());
+            } else {
+                log::warn("FALKANA_ANGLE_SHARED_VULKAN status=UNAVAILABLE reason=ANGLE_DEVICE_QUERY_EXTENSION_OR_COMPUTE_QUEUE_MISSING fallback=EXISTING_GLES_PATH");
+            }
+        }
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
         gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(d));
