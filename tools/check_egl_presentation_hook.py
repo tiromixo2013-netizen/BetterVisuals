@@ -46,7 +46,9 @@ def main() -> None:
     assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
     assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
     assert "Android API 24 or newer" in cmake
-    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
+    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api ${BV_VULKAN_LIBRARY})" in cmake
+    assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" in cmake
+    assert "FeatureVulkanRuntime.cpp" in cmake
 
     print("Android EGL real-first predictive presentation checks passed (static only).")
 
