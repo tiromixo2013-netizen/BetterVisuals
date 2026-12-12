@@ -391,7 +391,7 @@
       "type": "bool",
       "name": "ANGLE Vulkan Backend (Experimental)",
       "description": "Routes the Geometry Dash render thread through the bundled ANGLE Vulkan EGL/GLES runtime. Includes one-shot first-frame presentation diagnostics.",
-      "default": true,
+      "default": false,
       "platforms": [
         "android"
       ]
