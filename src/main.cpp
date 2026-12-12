@@ -33,6 +33,7 @@
 #include <Geode/platform/cplatform.h>
 #include <Geode/ui/PopupManager.hpp>
 #ifdef GEODE_IS_ANDROID
+    #include "render/VulkanRuntime.hpp"
     #include <EGL/egl.h>
     #include <EGL/eglext.h>
 #endif
@@ -196,6 +197,9 @@ namespace {
     std::atomic<bool> g_mwsrChroma444 = false;
     bv::render::SgsrRenderer g_sgsrRenderer;
     bv::render::Sgsr2Renderer g_sgsr2Renderer;
+#ifdef GEODE_IS_ANDROID
+    bv::render::VulkanRuntime g_vulkanRuntime;
+#endif
     bv::render::PostProcessRenderer g_casRenderer;
     bv::render::BloomRenderer g_bloomRenderer;
     bv::render::PostProcessRenderer g_grayscaleRenderer;
@@ -2061,6 +2065,17 @@ namespace {
 
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
+    std::string vulkanError;
+    if (g_vulkanRuntime.initialize(vulkanError)) {
+        auto const info = g_vulkanRuntime.deviceInfo();
+        log::info("[Vulkan 1.1] Native device initialized: {} (driver {}, API {}.{}.{})",
+            info.name, info.driver, VK_VERSION_MAJOR(info.apiVersion),
+            VK_VERSION_MINOR(info.apiVersion), VK_VERSION_PATCH(info.apiVersion));
+        log::info("[Vulkan 1.1] Foundation only: current Cocos/GLES presentation remains active until the native renderer is validated");
+    }
+    else {
+        log::warn("[Vulkan 1.1] Native backend unavailable; keeping existing GLES path: {}", vulkanError);
+    }
     installAndroidEglSwapHook();
 #endif
     bindBoolSetting("enabled", g_modEnabled);
