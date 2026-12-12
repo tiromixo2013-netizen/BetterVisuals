@@ -28,6 +28,8 @@ assert "kGlRgba32f" in renderer and "kGlRgba8" in renderer
 assert "NVScaler(gl_WorkGroupID.xy, gl_LocalInvocationID.x)" in renderer
 assert "textureGather(x, pos" in shader
 assert "textureLod(x, pos, 0)" in shader
+assert "clamp((x), NVF4(0.0f), NVF4(1.0f))" in shader
+assert "clamp((x), NVF4(0.0f), NVF4(12.5f))" in shader
 assert "NISConfig" in config
 assert "NVIDIA NIS" in settings["upscale-method"]["one-of"]
 assert "NVIDIA NIS" in settings["upscale-sharpness"]["description"]
