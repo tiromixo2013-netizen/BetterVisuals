@@ -46,9 +46,24 @@ cd "$WORKSPACE/src"
 
 gn gen out/Android --args='target_os="android" target_cpu="arm64" arm_control_flow_integrity="none" is_component_build=false is_debug=false angle_enable_vulkan=true angle_libs_suffix="_angle" angle_assert_always_on=false'
 
-# Build the documented Android ANGLE aggregate target. Unlike the generic
-# angle target, angle_apk emits libfeature_support_angle.so as well.
-autoninja -C out/Android third_party/angle:angle_apk
+# Build the four shared-library targets directly. The pinned ANGLE revision
+# does not expose the historical angle_apk aggregate target in this GN config.
+# Validate every label first so a missing target fails with useful diagnostics.
+ANGLE_TARGETS=(
+    //third_party/angle:libEGL_angle
+    //third_party/angle:libGLESv2_angle
+    //third_party/angle:libGLESv1_CM_angle
+    //third_party/angle:libfeature_support_angle
+)
+for target in "${ANGLE_TARGETS[@]}"; do
+    if ! gn desc out/Android "$target" >/dev/null 2>&1; then
+        echo "ERROR: required ANGLE target is not generated: $target" >&2
+        echo "Available ANGLE shared-library targets:" >&2
+        gn ls out/Android '//third_party/angle:*' | grep -E 'lib(EGL|GLESv1_CM|GLESv2|feature_support)' >&2 || true
+        exit 4
+    fi
+done
+autoninja -C out/Android "${ANGLE_TARGETS[@]}"
 
 mkdir -p "$OUT"
 for library in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
