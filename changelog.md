@@ -1,3 +1,10 @@
+## 2.4.6
+
+- Package the pinned Android ARM64 ANGLE Vulkan runtime in the standard Android64 build.
+- Fix leading whitespace before explicit GLSL #version directives so SGSR2 shaders compile correctly.
+- Define the missing NIS HLSL compatibility macro for the GLES shader port.
+- Automatically stop frame capture and interpolation on a GL context after repeated GPU budget failures.
+
 ## 2.4.4
 
 - Replaced the experimental AQR-4 custom reconstruction path with the open-source MWSR spatial upscaler.
