@@ -91,6 +91,8 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
 
     m_width = width;
     m_height = height;
+    m_maxRenderWidth = width;
+    m_maxRenderHeight = height;
     m_ready = true;
     return true;
 }
@@ -99,7 +101,7 @@ bool ArmAsrVulkanRuntime::createEffectContext(uint32_t renderWidth, uint32_t ren
     uint32_t displayWidth, uint32_t displayHeight) {
     if (!m_ready || !m_angle || renderWidth < 16 || renderHeight < 16 ||
         displayWidth < 16 || displayHeight < 16 ||
-        renderWidth > m_width || renderHeight > m_height)
+        renderWidth > m_maxRenderWidth || renderHeight > m_maxRenderHeight)
         return false;
     if (m_contextCreated && m_width == renderWidth && m_height == renderHeight &&
         m_displayWidth == displayWidth && m_displayHeight == displayHeight)
@@ -113,7 +115,7 @@ bool ArmAsrVulkanRuntime::createEffectContext(uint32_t renderWidth, uint32_t ren
     arm::FfxmFsr2ContextDescription description{};
     description.qualityMode = arm::FFXM_FSR2_SHADER_QUALITY_MODE_QUALITY;
     description.flags = arm::FFXM_FSR2_ENABLE_AUTO_EXPOSURE;
-    description.maxRenderSize = {m_width, m_height};
+    description.maxRenderSize = {m_maxRenderWidth, m_maxRenderHeight};
     description.displaySize = {displayWidth, displayHeight};
     description.backendInterface = m_interface;
     const auto contextResult = arm::ffxmFsr2ContextCreate(&m_fsr2Context, &description);
@@ -292,6 +294,8 @@ void ArmAsrVulkanRuntime::reset() {
     m_height = 0;
     m_displayWidth = 0;
     m_displayHeight = 0;
+    m_maxRenderWidth = 0;
+    m_maxRenderHeight = 0;
     m_resetHistory = true;
     m_ready = false;
 }
