@@ -5,6 +5,7 @@ This is a source-contract check only. It does not claim that a feature bridge or
 native upscaler has been implemented or executed.
 """
 from pathlib import Path
+import re
 import sys
 
 PINNED_REV = "c760e700bbbb30f92e928f02e30e12e0e0b1876c"
@@ -79,8 +80,12 @@ def main() -> None:
                   "glMapBufferRange", "glUnmapBuffer", "kSelfTestValue"):
         require(feature_backend, token, "FalkanaAngleComputeBackend.cpp")
     require(feature_header, "class FalkanaAngleComputeBackend", "FalkanaAngleComputeBackend.hpp")
+    # Ignore comments: documentation may name forbidden Vulkan handles while
+    # the executable implementation must not reference or submit them.
+    backend_code = re.sub(r"//[^\\n]*|/\\*[\\s\\S]*?\\*/", "", feature_backend)
+    header_code = re.sub(r"//[^\\n]*|/\\*[\\s\\S]*?\\*/", "", feature_header)
     for forbidden in ("VkDevice", "VkQueue", "vkQueueSubmit", "vkCreateInstance", "vkCreateDevice"):
-        if forbidden in feature_backend or forbidden in feature_header:
+        if forbidden in backend_code or forbidden in header_code:
             raise SystemExit(f"mod feature backend must not use native Vulkan symbol {forbidden}")
     print("FEATURE_COMPUTE_BACKEND=IMPLEMENTED_VIA_GLES_TO_ANGLE")
     print("STORAGE_BUFFERS=YES")
