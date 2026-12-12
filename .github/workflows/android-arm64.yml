@@ -62,7 +62,10 @@ jobs:
           exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "$@"
           EOF
           chmod +x "$compiler"
-          "$compiler" -help >/dev/null
+          # Do not pass "-help": FidelityFX_SC treats it as an input shader,
+          # then fails on the unknown ".exe" extension before the real build.
+          test -x "$compiler"
+          test -f "${compiler%.exe}.windows.exe"
 
       - name: Build Android64 Geode mod
         id: build
