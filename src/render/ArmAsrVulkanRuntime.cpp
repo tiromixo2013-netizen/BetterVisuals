@@ -16,6 +16,8 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle) {
     deviceContext.vkPhysicalDevice = angle.physicalDevice();
     deviceContext.vkInstanceProcAddr = angle.instanceProcAddr();
     deviceContext.vkDeviceProcAddr = angle.deviceProcAddr();
+    deviceContext.vkEnabledDeviceExtensions = angle.enabledDeviceExtensions();
+    deviceContext.vkEnabledFeatures = angle.enabledFeatures();
 
     const arm::FfxmDevice device = arm::ffxmGetDeviceVK(&deviceContext);
     if (!device) return false;
