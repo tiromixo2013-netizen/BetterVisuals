@@ -50,10 +50,23 @@ if (ANDROID)
     if (BV_ANDROID_API_LEVEL LESS 24)
         message(FATAL_ERROR "ANGLE Vulkan backend requires Android API 24 or newer")
     endif()
-    set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
-        "Build Arm ASR API without its standalone Vulkan backend" FORCE)
+    if (ANDROID_ABI STREQUAL "arm64-v8a")
+        # Android64 uses the official Arm ASR Vulkan backend on ANGLE's borrowed
+        # VkDevice. The backend never creates its own device or swapchain.
+        set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND OFF CACHE BOOL
+            "Build Arm ASR Vulkan backend for the ANGLE-owned device" FORCE)
+    else()
+        set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
+            "Build Arm ASR API without its standalone Vulkan backend" FORCE)
+    endif()
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
-    target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)
+    target_include_directories(${PROJECT_NAME} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/include/host/backends/vk")
+    if (ANDROID_ABI STREQUAL "arm64-v8a")
+        target_link_libraries(${PROJECT_NAME} EGL android dl vulkan Arm_ASR_api Arm_ASR_backend)
+    else()
+        target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)
+    endif()
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
