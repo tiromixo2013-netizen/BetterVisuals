@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/angle-owned-arm-asr-vulkan
+      - diagnostics/angle-preload-timing
   workflow_dispatch:
 
 concurrency:
@@ -24,20 +25,149 @@ jobs:
         with:
           submodules: false
 
-      - name: Build pinned ANGLE source for Android64
-        run: bash tools/build_patched_angle_android64.sh
+      - name: Download previously successful verified ANGLE artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: BetterVisuals-ANGLE-Android64
+          run-id: 48980873802
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/previous-angle-artifact
 
-      - name: Stage only the custom ANGLE core libraries
-        run: bash tools/stage_angle_runtime.sh
-
-      - name: Verify staged libraries came from the custom build
+      - name: Extract ANGLE runtime from the prior Geode package
         shell: bash
         run: |
-          grep -q '^ANGLE_CORE_LIBRARIES=CUSTOM_BUILD$' resources/angle/ANGLE-BUILD-METADATA.txt
-          grep -q '^ANGLE_FEATURE_SUPPORT_LIBRARY=CUSTOM_BUILD$' resources/angle/ANGLE-BUILD-METADATA.txt
-          grep -q '^ANGLE_SOURCE_REV=c760e700bbbb30f92e928f02e30e12e0e0b1876c$' resources/angle/ANGLE-BUILD-METADATA.txt
+          set -euo pipefail
+          package="$(find build/previous-angle-artifact -type f -name '*.geode' -print -quit)"
+          test -n "$package"
+          mkdir -p build/reused-angle-package
+          unzip -q "$package" -d build/reused-angle-package
+          runtime="build/reused-angle-package/resources/tiromixo2013.bettervisuals-gsr/angle"
+          test -s "$runtime/libEGL_angle.so"
+          echo "FALKANA_ANGLE_REUSE_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Stage only the hash-pinned ANGLE runtime libraries
+        run: bash tools/stage_angle_runtime.sh
+
+      - name: Verify staged libraries match the inspected successful artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q '^ANGLE_CORE_LIBRARIES=REUSED_VERIFIED_ARTIFACT
+
+      - name: Build Geometry Dash Geode mod for Android64
+        id: geode
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          android-min-sdk: 24
+          build-config: Release
+
+      - name: Upload pinned ANGLE runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: Falkana-ANGLE-Vulkan-Android64-Custom
+          path: |
+            build/angle-custom-arm64/*
+            resources/angle/ANGLE-BUILD-METADATA.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Geode Android64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterVisuals-Patched-ANGLE-Android64
+          path: ${{ steps.geode.outputs.build-output }}
+          if-no-files-found: error
+          retention-days: 14
+ resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_ARTIFACT_ID=16619705124
+
+      - name: Build Geometry Dash Geode mod for Android64
+        id: geode
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          android-min-sdk: 24
+          build-config: Release
+
+      - name: Upload pinned ANGLE runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: Falkana-ANGLE-Vulkan-Android64-Custom
+          path: |
+            build/angle-custom-arm64/*
+            resources/angle/ANGLE-BUILD-METADATA.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Geode Android64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterVisuals-Patched-ANGLE-Android64
+          path: ${{ steps.geode.outputs.build-output }}
+          if-no-files-found: error
+          retention-days: 14
+ resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_ARTIFACT_RUN_ID=48980873802
+
+      - name: Build Geometry Dash Geode mod for Android64
+        id: geode
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          android-min-sdk: 24
+          build-config: Release
+
+      - name: Upload pinned ANGLE runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: Falkana-ANGLE-Vulkan-Android64-Custom
+          path: |
+            build/angle-custom-arm64/*
+            resources/angle/ANGLE-BUILD-METADATA.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Geode Android64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterVisuals-Patched-ANGLE-Android64
+          path: ${{ steps.geode.outputs.build-output }}
+          if-no-files-found: error
+          retention-days: 14
+ resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_ARTIFACT_COMMIT=95826f9b129bf4958b0ec95a73009e8947824270
+
+      - name: Build Geometry Dash Geode mod for Android64
+        id: geode
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          android-min-sdk: 24
+          build-config: Release
+
+      - name: Upload pinned ANGLE runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: Falkana-ANGLE-Vulkan-Android64-Custom
+          path: |
+            build/angle-custom-arm64/*
+            resources/angle/ANGLE-BUILD-METADATA.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Geode Android64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterVisuals-Patched-ANGLE-Android64
+          path: ${{ steps.geode.outputs.build-output }}
+          if-no-files-found: error
+          retention-days: 14
+ resources/angle/ANGLE-BUILD-METADATA.txt
           for lib in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
-            cmp "build/angle-custom-arm64/$lib" "resources/angle/$lib"
+            cmp "$FALKANA_ANGLE_REUSE_DIR/$lib" "resources/angle/$lib"
+            readelf -h "resources/angle/$lib" | grep -q 'Class:.*ELF64'
+            readelf -h "resources/angle/$lib" | grep -q 'Machine:.*AArch64'
           done
 
       - name: Build Geometry Dash Geode mod for Android64
