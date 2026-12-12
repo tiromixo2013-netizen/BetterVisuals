@@ -2121,10 +2121,12 @@ namespace {
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
     installAndroidEglSwapHook();
-    // ANGLE is the sole owner of the game's GLES -> Vulkan device, queues,
-    // images, and presentation. Feature passes must use explicitly shared
-    // AHardwareBuffer/EGLImage resources with cross-API synchronization;
-    // never create a second Vulkan device and assume it can see ANGLE images.
+    // The game's GLES imports and EGL context are routed to ANGLE before Cocos
+    // creates its renderer. All feature passes issued through this current GLES
+    // context (textures, FBOs, shaders, draws, and sync) are therefore translated
+    // by ANGLE onto its Vulkan backend; do not create a parallel Vulkan device.
+    // Use native external-memory interop only for a future feature that truly
+    // requires Vulkan-only commands or handles unavailable through GLES.
 #endif
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
