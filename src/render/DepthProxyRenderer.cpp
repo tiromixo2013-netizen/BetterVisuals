@@ -41,7 +41,13 @@ void main() {
     float coverage = texture(u_sprite, v_uv).a * v_alpha;
     if (coverage <= 0.01) discard;
     float reactive = (coverage < 0.99) ? coverage : 0.0;
-    outColor = vec4(reactive, 0.0, 0.0, 1.0);
+    // Preserve the D24 proxy depth exactly in a shareable RGBA8 color target.
+    // RGB is a 24-bit UNORM depth code; alpha carries the reactive mask.
+    float packedDepth = floor(clamp(v_depth, 0.0, 1.0) * 16777215.0 + 0.5);
+    float depthR = mod(packedDepth, 256.0);
+    float depthG = mod(floor(packedDepth / 256.0), 256.0);
+    float depthB = floor(packedDepth / 65536.0);
+    outColor = vec4(depthR, depthG, depthB, reactive) / 255.0;
     gl_FragDepth = clamp(v_depth, 0.0, 1.0);
 }
 )glsl";
@@ -115,9 +121,41 @@ bool DepthProxyRenderer::initialize() {
 bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     if (width == m_width && height == m_height) return true;
 
+#if defined(GEODE_IS_ANDROID)
+    if (m_sharedDepthTextureActive) {
+        m_sharedDepthTexture.reset();
+        m_sharedDepthTextureActive = false;
+        m_colorTexture = 0;
+    }
+#if defined(GEODE_IS_ANDROID)
+    if (m_sharedDepthTextureActive) {
+        m_sharedDepthTexture.reset();
+        m_sharedDepthTextureActive = false;
+    } else
+#endif
+    if (m_colorTexture) glDeleteTextures(1, &m_colorTexture);
+    m_colorTexture = 0;
+    auto const display = eglGetCurrentDisplay();
+    if (display != EGL_NO_DISPLAY &&
+        m_sharedDepthTexture.createRgba8(display, static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
+        m_colorTexture = m_sharedDepthTexture.texture();
+        m_sharedDepthTextureActive = true;
+    } else {
+        glGenTextures(1, &m_colorTexture);
+        if (!m_colorTexture) return false;
+        glBindTexture(GL_TEXTURE_2D, m_colorTexture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+            GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    }
+#else
     glBindTexture(GL_TEXTURE_2D, m_colorTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
         GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+#endif
     if (glGetError() != GL_NO_ERROR) return false;
 
     glBindTexture(GL_TEXTURE_2D, m_depthStencilTexture);
@@ -175,13 +213,18 @@ bool DepthProxyRenderer::render(
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glClearColor(0.f, 0.f, 0.f, 0.f);
+    std::array<GLfloat, 4> previousColorClear{};
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, previousColorClear.data());
+    // Packed far depth (0xFFFFFF) and zero reactive alpha for empty pixels.
+    glClearColor(1.f, 1.f, 1.f, 0.f);
     GLfloat previousDepthClear = 1.f;
     glGetFloatv(GL_DEPTH_CLEAR_VALUE, &previousDepthClear);
     glClearDepthf(1.f);
     glStencilMask(~0u);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glClearDepthf(previousDepthClear);
+    glClearColor(previousColorClear[0], previousColorClear[1],
+        previousColorClear[2], previousColorClear[3]);
 
     // A scene with no textured sprites still has a valid far-depth input.
     // Preserve the cleared depth buffer so SGSR2 can run with zero motion
