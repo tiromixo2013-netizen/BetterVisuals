@@ -277,6 +277,9 @@ void MotionVectorSidecar::destroy() {
     if (m_program) glDeleteProgram(m_program);
     m_stream.reset();
     m_vertices.clear();
+#if defined(GEODE_IS_ANDROID64)
+    m_exportedTexture.reset();
+#endif
 #if defined(GEODE_IS_ANDROID)
     if (m_sharedTextureActive) {
         m_sharedTexture.reset();
