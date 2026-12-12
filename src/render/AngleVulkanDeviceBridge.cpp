@@ -121,7 +121,7 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     m_device = vkDevice;
     m_queue = queue;
     m_queueFamily = family;
-    m_getDeviceProcAddr = getDeviceProcAddr;
+    m_getInstanceProcAddr = getInstanceProcAddr;\n    m_getDeviceProcAddr = getDeviceProcAddr;
     m_lockQueue = lockQueue;
     m_unlockQueue = unlockQueue;
     return true;
@@ -136,7 +136,7 @@ void AngleVulkanDeviceBridge::reset() {
     m_device = VK_NULL_HANDLE;
     m_queue = VK_NULL_HANDLE;
     m_queueFamily = UINT32_MAX;
-    m_getDeviceProcAddr = nullptr;
+    m_getInstanceProcAddr = nullptr;\n    m_getDeviceProcAddr = nullptr;
     m_lockQueue = nullptr;
     m_unlockQueue = nullptr;
 }
