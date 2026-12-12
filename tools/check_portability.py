@@ -18,6 +18,8 @@ ANDROID_VULKAN_FILES = {
     "src/render/VulkanSwapchain.hpp",
     "src/render/VulkanSwappy.cpp",
     "src/render/VulkanSwappy.hpp",
+    "src/render/FeatureVulkanRuntime.cpp",
+    "src/render/FeatureVulkanRuntime.hpp",
 }
 
 OPTIONAL_GLES3_FILES = {
