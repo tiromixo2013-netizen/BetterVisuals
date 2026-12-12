@@ -52,7 +52,7 @@ if (ANDROID)
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
         "Build Arm ASR API only during native Vulkan backend bring-up" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
-    target_link_libraries(${PROJECT_NAME} EGL ${VULKAN_LIBRARY} Arm_ASR_api)
+    target_link_libraries(${PROJECT_NAME} EGL android dl ${VULKAN_LIBRARY} Arm_ASR_api)
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
