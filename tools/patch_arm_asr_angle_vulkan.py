@@ -60,7 +60,7 @@ new = """FfxmDevice ffxmGetDeviceVK(VkDeviceContext* vkDeviceContext)
 {
     if (!vkDeviceContext || !vkDeviceContext->vkInstance ||
         !vkDeviceContext->vkInstanceProcAddr || !vkDeviceContext->vkDeviceProcAddr)
-        return FFXM_NULL_DEVICE;
+        return nullptr;
 
     sVkDeviceContext = *vkDeviceContext;
     sAngleGetInstanceProcAddr = vkDeviceContext->vkInstanceProcAddr;
@@ -81,7 +81,7 @@ new = """FfxmDevice ffxmGetDeviceVK(VkDeviceContext* vkDeviceContext)
         !sAngleGetPhysicalDeviceMemoryProperties ||
         !sAngleGetPhysicalDeviceProperties2 ||
         !sAngleGetPhysicalDeviceFeatures2)
-        return FFXM_NULL_DEVICE;
+        return nullptr;
 
     return reinterpret_cast<FfxmDevice>(&sVkDeviceContext);
 }"""
