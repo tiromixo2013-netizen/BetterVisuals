@@ -20,7 +20,8 @@ public:
     ArmAsrVulkanRuntime& operator=(const ArmAsrVulkanRuntime&) = delete;
 
     bool initialize(const AngleVulkanDeviceBridge& angle, uint32_t width, uint32_t height);
-    bool createEffectContext(uint32_t width, uint32_t height);
+    bool createEffectContext(uint32_t renderWidth, uint32_t renderHeight,
+        uint32_t displayWidth, uint32_t displayHeight);
     arm::FfxmErrorCode dispatch(const arm::FfxmFsr2DispatchDescription& description);
     // Export an ANGLE-owned EGLImage as a borrowed VkImage and wrap it for FFXM.
     // The returned resource is valid while this runtime retains its import record.
@@ -54,7 +55,14 @@ private:
     uint32_t m_height = 0;
     bool m_contextCreated = false;
     bool m_ready = false;
+    bool m_resetHistory = true;
 };
+
+// Called on the ANGLE GL thread after the GLES scene inputs have been rendered.
+bool dispatchArmAsrFrame(EGLImageKHR colorImage, EGLImageKHR depthImage,
+    EGLImageKHR motionImage, EGLImageKHR outputImage,
+    uint32_t renderWidth, uint32_t renderHeight,
+    uint32_t displayWidth, uint32_t displayHeight, float frameTimeDeltaMs);
 
 } // namespace bv::render
 #endif
