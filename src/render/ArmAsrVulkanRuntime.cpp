@@ -41,6 +41,24 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
         return false;
     }
 
+    auto createFence = reinterpret_cast<PFN_vkCreateFence>(
+        angle.deviceProcAddr()(angle.device(), "vkCreateFence"));
+    m_destroyFence = reinterpret_cast<PFN_vkDestroyFence>(
+        angle.deviceProcAddr()(angle.device(), "vkDestroyFence"));
+    if (!createFence || !m_destroyFence) {
+        m_scratch.clear();
+        m_interface = {};
+        return false;
+    }
+    VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    if (createFence(angle.device(), &fenceInfo, nullptr, &m_fence) != VK_SUCCESS ||
+        m_fence == VK_NULL_HANDLE) {
+        m_scratch.clear();
+        m_interface = {};
+        m_destroyFence = nullptr;
+        return false;
+    }
+
     auto createCommandPool = reinterpret_cast<PFN_vkCreateCommandPool>(
         angle.deviceProcAddr()(angle.device(), "vkCreateCommandPool"));
     auto allocateCommandBuffers = reinterpret_cast<PFN_vkAllocateCommandBuffers>(
@@ -95,11 +113,76 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     return true;
 }
 
+arm::FfxmErrorCode ArmAsrVulkanRuntime::dispatch(
+    const arm::FfxmFsr2DispatchDescription& description) {
+    if (!m_ready || !m_contextCreated || !m_angle || !m_commandBuffer ||
+        !m_fence || !m_destroyFence)
+        return arm::FFXM_ERROR_NULL_DEVICE;
+
+    auto get = m_angle->deviceProcAddr();
+    auto begin = reinterpret_cast<PFN_vkBeginCommandBuffer>(
+        get(m_angle->device(), "vkBeginCommandBuffer"));
+    auto end = reinterpret_cast<PFN_vkEndCommandBuffer>(
+        get(m_angle->device(), "vkEndCommandBuffer"));
+    auto resetCommand = reinterpret_cast<PFN_vkResetCommandBuffer>(
+        get(m_angle->device(), "vkResetCommandBuffer"));
+    auto resetFences = reinterpret_cast<PFN_vkResetFences>(
+        get(m_angle->device(), "vkResetFences"));
+    auto waitForFences = reinterpret_cast<PFN_vkWaitForFences>(
+        get(m_angle->device(), "vkWaitForFences"));
+    auto queueSubmit = reinterpret_cast<PFN_vkQueueSubmit>(
+        get(m_angle->device(), "vkQueueSubmit"));
+    if (!begin || !end || !resetCommand || !resetFences ||
+        !waitForFences || !queueSubmit)
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+
+    if (resetCommand(m_commandBuffer, 0) != VK_SUCCESS)
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    VkCommandBufferBeginInfo beginInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (begin(m_commandBuffer, &beginInfo) != VK_SUCCESS)
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+
+    auto dispatchDescription = description;
+    dispatchDescription.commandList = arm::ffxmGetCommandListVK(m_commandBuffer);
+    const auto dispatchResult = arm::ffxmFsr2ContextDispatch(
+        &m_fsr2Context, &dispatchDescription);
+    if (dispatchResult != arm::FFXM_OK) {
+        resetCommand(m_commandBuffer, 0);
+        return dispatchResult;
+    }
+    if (end(m_commandBuffer) != VK_SUCCESS) {
+        resetCommand(m_commandBuffer, 0);
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
+    if (resetFences(m_angle->device(), 1, &m_fence) != VK_SUCCESS) {
+        resetCommand(m_commandBuffer, 0);
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
+
+    VkSubmitInfo submitInfo{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &m_commandBuffer;
+    if (!m_angle->lockQueue())
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    const VkResult submitResult = queueSubmit(m_angle->queue(), 1, &submitInfo, m_fence);
+    m_angle->unlockQueue();
+    if (submitResult != VK_SUCCESS)
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+
+    return waitForFences(m_angle->device(), 1, &m_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS
+        ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
+}
+
 void ArmAsrVulkanRuntime::reset() {
     // No ASR dispatch is submitted until valid Vulkan color/depth/motion inputs
     // are imported. Context destruction therefore has no outstanding ASR work.
     if (m_contextCreated) arm::ffxmFsr2ContextDestroy(&m_fsr2Context);
     m_contextCreated = false;
+    if (m_angle && m_fence && m_destroyFence)
+        m_destroyFence(m_angle->device(), m_fence, nullptr);
+    m_fence = VK_NULL_HANDLE;
+    m_destroyFence = nullptr;
     if (m_angle && m_commandPool && m_destroyCommandPool)
         m_destroyCommandPool(m_angle->device(), m_commandPool, nullptr);
     m_commandPool = VK_NULL_HANDLE;
