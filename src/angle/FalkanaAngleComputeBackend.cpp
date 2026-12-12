@@ -15,6 +15,10 @@ constexpr GLenum kShaderStorageBufferBinding = 0x90D3;
 constexpr GLenum kTexture2D = 0x0DE1;
 constexpr GLenum kTextureBinding2D = 0x8069;
 constexpr GLenum kReadWrite = 0x88BA;
+constexpr GLbitfield kMapReadBit = 0x0001;
+constexpr GLbitfield kShaderStorageBarrierBit = 0x2000;
+constexpr GLbitfield kBufferUpdateBarrierBit = 0x0200;
+constexpr GLuint kSelfTestValue = 0xFA1CA6A;
 constexpr GLenum kCurrentProgram = 0x8B8D;
 constexpr GLenum kComputeShader = 0x91B9;
 constexpr GLenum kCompileStatus = 0x8B81;
@@ -49,14 +53,19 @@ bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
     m_bindImageTexture = reinterpret_cast<BindImageTextureProc>(eglGetProcAddress("glBindImageTexture"));
     m_texStorage2D = reinterpret_cast<TexStorage2DProc>(eglGetProcAddress("glTexStorage2D"));
     m_getIntegeriV = reinterpret_cast<GetIntegeriVProc>(eglGetProcAddress("glGetIntegeri_v"));
+    m_mapBufferRange = reinterpret_cast<MapBufferRangeProc>(eglGetProcAddress("glMapBufferRange"));
+    m_unmapBuffer = reinterpret_cast<UnmapBufferProc>(eglGetProcAddress("glUnmapBuffer"));
     if (!m_dispatchCompute || !m_memoryBarrier || !m_bindBufferBase ||
-        !m_bindImageTexture || !m_texStorage2D || !m_getIntegeriV) {
+        !m_bindImageTexture || !m_texStorage2D || !m_getIntegeriV ||
+        !m_mapBufferRange || !m_unmapBuffer) {
         m_dispatchCompute = nullptr;
         m_memoryBarrier = nullptr;
         m_bindBufferBase = nullptr;
         m_bindImageTexture = nullptr;
         m_texStorage2D = nullptr;
         m_getIntegeriV = nullptr;
+        m_mapBufferRange = nullptr;
+        m_unmapBuffer = nullptr;
         return false;
     }
 
@@ -76,10 +85,17 @@ bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
         m_bindBufferBase = nullptr;
         m_bindImageTexture = nullptr;
         m_texStorage2D = nullptr;
+        m_getIntegeriV = nullptr;
+        m_mapBufferRange = nullptr;
+        m_unmapBuffer = nullptr;
         return false;
     }
 
     m_ready = true;
+    if (!runComputeSelfTest()) {
+        m_ready = false;
+        return false;
+    }
     if (limits) {
         limits->maxWorkGroupInvocations = m_maxWorkGroupInvocations;
         limits->maxStorageBufferBindings = m_maxStorageBufferBindings;
@@ -87,6 +103,45 @@ bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
         for (int i = 0; i < 3; ++i) limits->maxWorkGroupCount[i] = m_maxWorkGroupCount[i];
     }
     return true;
+}
+
+
+bool FalkanaAngleComputeBackend::runComputeSelfTest() {
+    static constexpr char shader[] =
+        "#version 310 es\\n"
+        "layout(local_size_x=1, local_size_y=1, local_size_z=1) in;\\n"
+        "layout(std430, binding=0) buffer Result { uint value; };\\n"
+        "void main() { value = 0x0FA1CA6Au; }\\n";
+
+    GLuint const program = createComputeProgram(shader);
+    if (!program) return false;
+    GLuint const buffer = createStorageBuffer(sizeof(GLuint), nullptr, 0x88E8);
+    if (!buffer) {
+        destroyProgram(program);
+        return false;
+    }
+
+    bool ok = bindStorageBuffer(0, buffer) &&
+        dispatch(program, 1, 1, 1, kShaderStorageBarrierBit | kBufferUpdateBarrierBit);
+    if (ok) {
+        GLint previous = 0;
+        glGetIntegerv(kShaderStorageBufferBinding, &previous);
+        glBindBuffer(kShaderStorageBuffer, buffer);
+        auto* mapped = static_cast<const GLuint*>(
+            m_mapBufferRange(kShaderStorageBuffer, 0, sizeof(GLuint), kMapReadBit));
+        if (!mapped) {
+            ok = false;
+        } else {
+            ok = (*mapped == kSelfTestValue);
+            ok = (m_unmapBuffer(kShaderStorageBuffer) == GL_TRUE) && ok;
+        }
+        glBindBuffer(kShaderStorageBuffer, static_cast<GLuint>(previous));
+        ok = (glGetError() == GL_NO_ERROR) && ok;
+    }
+
+    destroyStorageBuffer(buffer);
+    destroyProgram(program);
+    return ok;
 }
 
 bool FalkanaAngleComputeBackend::isReady() const {
