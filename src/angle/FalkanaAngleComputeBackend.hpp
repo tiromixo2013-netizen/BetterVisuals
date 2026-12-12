@@ -19,6 +19,9 @@ public:
 
     bool initialize(Limits* limits = nullptr);
     bool isReady() const;
+    GLuint createComputeProgram(const char* source, char* logBuffer = nullptr,
+                                GLsizei logCapacity = 0);
+    void destroyProgram(GLuint program);
     bool dispatch(GLuint program, GLuint groupsX, GLuint groupsY, GLuint groupsZ,
                   GLbitfield barriers);
     GLuint createStorageBuffer(GLsizeiptr size, const void* data, GLenum usage);
