@@ -69,7 +69,7 @@ mkdir -p "$OUT"
 for library in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
     source="out/Android/$library"
     if [[ ! -s "$source" ]]; then
-        echo "ERROR: expected ANGLE aggregate target output missing: $source" >&2
+        echo "ERROR: expected ANGLE shared-library output missing: $source" >&2
         exit 3
     fi
     cp "$source" "$OUT/$library"
@@ -79,7 +79,7 @@ done
 
 {
     echo "ANGLE_SOURCE_REV=$ANGLE_REV"
-    echo "ANGLE_BUILD=PINNED_UPSTREAM_ANDROID_ANGLE_APK_TARGET"
+    echo "ANGLE_BUILD=PINNED_UPSTREAM_ANDROID_SHARED_LIBRARY_TARGETS"
     echo "FALKANA_BRIDGE=GEODE_ANDROID_RUNTIME"
     echo "ANGLE_BACKEND=VULKAN"
     echo "ANGLE_ABI=ANDROID_ARM64"
