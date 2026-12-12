@@ -72,13 +72,18 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     };
     EGLAttrib rawInstance = 0, rawPhysical = 0, rawVkDevice = 0, rawQueue = 0;
     EGLAttrib rawFamily = 0, rawGetInstanceProc = 0, rawVersion = 0;
+    EGLAttrib rawEnabledExtensions = 0, rawEnabledFeatures = 0;
     if (queryDevice(device, EGL_VULKAN_QUEUE_FAMILIY_INDEX_ANGLE, &rawFamily) != EGL_TRUE ||
         !queryHandle(EGL_VULKAN_VERSION_ANGLE, rawVersion) ||
         !queryHandle(EGL_VULKAN_INSTANCE_ANGLE, rawInstance) ||
         !queryHandle(EGL_VULKAN_PHYSICAL_DEVICE_ANGLE, rawPhysical) ||
         !queryHandle(EGL_VULKAN_DEVICE_ANGLE, rawVkDevice) ||
         !queryHandle(EGL_VULKAN_QUEUE_ANGLE, rawQueue) ||
-        !queryHandle(EGL_VULKAN_GET_INSTANCE_PROC_ADDR, rawGetInstanceProc))
+        !queryHandle(EGL_VULKAN_GET_INSTANCE_PROC_ADDR, rawGetInstanceProc) ||
+        queryDevice(device, EGL_VULKAN_DEVICE_EXTENSIONS_ANGLE, &rawEnabledExtensions) != EGL_TRUE ||
+        !rawEnabledExtensions ||
+        queryDevice(device, EGL_VULKAN_FEATURES_ANGLE, &rawEnabledFeatures) != EGL_TRUE ||
+        !rawEnabledFeatures)
         return false;
 
     auto instance = reinterpret_cast<VkInstance>(rawInstance);
@@ -123,9 +128,20 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     m_queueFamily = family;
     m_getInstanceProcAddr = getInstanceProcAddr;
     m_getDeviceProcAddr = getDeviceProcAddr;
+    m_enabledDeviceExtensions = reinterpret_cast<const char* const*>(rawEnabledExtensions);
+    m_enabledFeatures = reinterpret_cast<const VkPhysicalDeviceFeatures2*>(rawEnabledFeatures);
     m_lockQueue = lockQueue;
     m_unlockQueue = unlockQueue;
     return true;
+}
+
+bool AngleVulkanDeviceBridge::hasEnabledDeviceExtension(char const* extensionName) const {
+    if (!ready() || !extensionName || !*extensionName || !m_enabledDeviceExtensions)
+        return false;
+    for (auto extension = m_enabledDeviceExtensions; *extension; ++extension) {
+        if (std::strcmp(*extension, extensionName) == 0) return true;
+    }
+    return false;
 }
 
 bool AngleVulkanDeviceBridge::supportsDeviceExtension(char const* extensionName) const {
@@ -158,6 +174,8 @@ void AngleVulkanDeviceBridge::reset() {
     m_queueFamily = UINT32_MAX;
     m_getInstanceProcAddr = nullptr;
     m_getDeviceProcAddr = nullptr;
+    m_enabledDeviceExtensions = nullptr;
+    m_enabledFeatures = nullptr;
     m_lockQueue = nullptr;
     m_unlockQueue = nullptr;
 }
