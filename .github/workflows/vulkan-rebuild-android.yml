@@ -18,6 +18,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Run Vulkan source checks
+        run: python3 tools/check_vulkan_backend.py
       - name: Build Geode Android64
         id: build
         uses: geode-sdk/build-geode-mod@main
