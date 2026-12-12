@@ -48,22 +48,24 @@ bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
         eglGetProcAddress("glBindBufferBase"));
     m_bindImageTexture = reinterpret_cast<BindImageTextureProc>(eglGetProcAddress("glBindImageTexture"));
     m_texStorage2D = reinterpret_cast<TexStorage2DProc>(eglGetProcAddress("glTexStorage2D"));
+    m_getIntegeriV = reinterpret_cast<GetIntegeriVProc>(eglGetProcAddress("glGetIntegeri_v"));
     if (!m_dispatchCompute || !m_memoryBarrier || !m_bindBufferBase ||
-        !m_bindImageTexture || !m_texStorage2D) {
+        !m_bindImageTexture || !m_texStorage2D || !m_getIntegeriV) {
         m_dispatchCompute = nullptr;
         m_memoryBarrier = nullptr;
         m_bindBufferBase = nullptr;
         m_bindImageTexture = nullptr;
         m_texStorage2D = nullptr;
+        m_getIntegeriV = nullptr;
         return false;
     }
 
     glGetIntegerv(kMaxComputeWorkGroupInvocations, &m_maxWorkGroupInvocations);
     glGetIntegerv(kMaxShaderStorageBufferBindings, &m_maxStorageBufferBindings);
     glGetIntegerv(kMaxImageUnits, &m_maxImageUnits);
-    glGetIntegeri_v(kMaxComputeWorkGroupCount, 0, &m_maxWorkGroupCount[0]);
-    glGetIntegeri_v(kMaxComputeWorkGroupCount, 1, &m_maxWorkGroupCount[1]);
-    glGetIntegeri_v(kMaxComputeWorkGroupCount, 2, &m_maxWorkGroupCount[2]);
+    m_getIntegeriV(kMaxComputeWorkGroupCount, 0, &m_maxWorkGroupCount[0]);
+    m_getIntegeriV(kMaxComputeWorkGroupCount, 1, &m_maxWorkGroupCount[1]);
+    m_getIntegeriV(kMaxComputeWorkGroupCount, 2, &m_maxWorkGroupCount[2]);
     if (glGetError() != GL_NO_ERROR ||
         m_maxWorkGroupInvocations <= 0 ||
         m_maxStorageBufferBindings <= 0 || m_maxImageUnits <= 0 ||
