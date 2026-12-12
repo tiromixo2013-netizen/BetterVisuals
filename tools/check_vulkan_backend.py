@@ -34,7 +34,7 @@ def main() -> None:
         "libfeature_support_angle.so",
     ):
         assert name in angle
-        assert name in workflow
+        assert name in stage_script
     assert '"resources/angle"' in mod
     assert "stage_angle_runtime.sh" in workflow
     assert "ANGLE_RUNTIME_REV=5357b786820c7024f1a157c949b27c4d862e1087" in stage_script
