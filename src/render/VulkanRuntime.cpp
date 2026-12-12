@@ -1,0 +1,106 @@
+#include "VulkanRuntime.hpp"
+#include <string>
+#include <vector>
+namespace bv::render {
+namespace {
+std::string versionString(std::uint32_t v) {
+    return std::to_string(VK_VERSION_MAJOR(v)) + "." + std::to_string(VK_VERSION_MINOR(v)) +
+           "." + std::to_string(VK_VERSION_PATCH(v));
+}
+}
+VulkanRuntime::~VulkanRuntime() { shutdown(); }
+bool VulkanRuntime::initialize(std::string& error) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_device && m_instance) { error.clear(); return true; }
+    std::uint32_t loaderVersion = VK_API_VERSION_1_0;
+    auto enumerateVersion = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
+        vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
+    if (enumerateVersion) {
+        VkResult r = enumerateVersion(&loaderVersion);
+        if (r != VK_SUCCESS) { error = "vkEnumerateInstanceVersion failed: " + std::to_string(r); return false; }
+    }
+    if (VK_VERSION_MAJOR(loaderVersion) != 1 || VK_VERSION_MINOR(loaderVersion) < 1) {
+        error = "Vulkan 1.1 loader unavailable; loader=" + versionString(loaderVersion); return false;
+    }
+    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    app.pApplicationName = "BetterVisuals";
+    app.applicationVersion = VK_MAKE_VERSION(2, 4, 5);
+    app.pEngineName = "BetterVisuals Native Vulkan";
+    app.engineVersion = VK_MAKE_VERSION(1, 0, 0);
+    app.apiVersion = VK_API_VERSION_1_1;
+    VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    ici.pApplicationInfo = &app;
+    VkResult result = vkCreateInstance(&ici, nullptr, &m_instance);
+    if (result != VK_SUCCESS) { error = "vkCreateInstance failed: " + std::to_string(result); m_instance = VK_NULL_HANDLE; return false; }
+    std::uint32_t count = 0;
+    result = vkEnumeratePhysicalDevices(m_instance, &count, nullptr);
+    if (result != VK_SUCCESS || !count) {
+        error = result == VK_SUCCESS ? "No Vulkan physical devices found" : "vkEnumeratePhysicalDevices failed: " + std::to_string(result);
+        shutdownUnlocked(); return false;
+    }
+    std::vector<VkPhysicalDevice> devices(count);
+    result = vkEnumeratePhysicalDevices(m_instance, &count, devices.data());
+    if (result != VK_SUCCESS) { error = "Physical-device enumeration failed: " + std::to_string(result); shutdownUnlocked(); return false; }
+    VkPhysicalDevice chosen = VK_NULL_HANDLE;
+    VkPhysicalDeviceProperties chosenProps{};
+    std::uint32_t graphics = UINT32_MAX, compute = UINT32_MAX;
+    int bestScore = -1;
+    for (auto physical : devices) {
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(physical, &props);
+        if (VK_VERSION_MAJOR(props.apiVersion) != 1 || VK_VERSION_MINOR(props.apiVersion) < 1) continue;
+        std::uint32_t n = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(physical, &n, nullptr);
+        std::vector<VkQueueFamilyProperties> q(n);
+        vkGetPhysicalDeviceQueueFamilyProperties(physical, &n, q.data());
+        std::uint32_t g = UINT32_MAX, c = UINT32_MAX;
+        for (std::uint32_t i=0; i<n; ++i) {
+            if (!q[i].queueCount) continue;
+            if (g == UINT32_MAX && (q[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) g=i;
+            if (c == UINT32_MAX && (q[i].queueFlags & VK_QUEUE_COMPUTE_BIT)) c=i;
+        }
+        if (g == UINT32_MAX || c == UINT32_MAX) continue;
+        int score = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 300 :
+                    props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 200 : 100;
+        if (g == c) score += 10;
+        if (score > bestScore) { bestScore=score; chosen=physical; chosenProps=props; graphics=g; compute=c; }
+    }
+    if (!chosen) { error = "No Vulkan 1.1 physical device with graphics and compute queues"; shutdownUnlocked(); return false; }
+    const float priority=1.f;
+    VkDeviceQueueCreateInfo qg{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+    qg.queueFamilyIndex=graphics; qg.queueCount=1; qg.pQueuePriorities=&priority;
+    std::vector<VkDeviceQueueCreateInfo> qinfos{qg};
+    if (compute != graphics) {
+        VkDeviceQueueCreateInfo qc{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+        qc.queueFamilyIndex=compute; qc.queueCount=1; qc.pQueuePriorities=&priority; qinfos.push_back(qc);
+    }
+    VkPhysicalDeviceFeatures enabled{};
+    VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+    dci.queueCreateInfoCount=static_cast<std::uint32_t>(qinfos.size());
+    dci.pQueueCreateInfos=qinfos.data(); dci.pEnabledFeatures=&enabled;
+    result=vkCreateDevice(chosen,&dci,nullptr,&m_device);
+    if (result != VK_SUCCESS) { error="vkCreateDevice failed: "+std::to_string(result); shutdownUnlocked(); return false; }
+    m_physicalDevice=chosen;
+    vkGetDeviceQueue(m_device,graphics,0,&m_graphicsQueue);
+    vkGetDeviceQueue(m_device,compute,0,&m_computeQueue);
+    m_info.name=chosenProps.deviceName; m_info.driver=versionString(chosenProps.driverVersion);
+    m_info.apiVersion=chosenProps.apiVersion; m_info.vendorID=chosenProps.vendorID; m_info.deviceID=chosenProps.deviceID;
+    m_info.graphicsQueueFamily=graphics; m_info.computeQueueFamily=compute;
+    m_info.supportsGraphics=m_graphicsQueue!=VK_NULL_HANDLE; m_info.supportsCompute=m_computeQueue!=VK_NULL_HANDLE;
+    error.clear(); return true;
+}
+void VulkanRuntime::shutdownUnlocked() {
+    if (m_device) { vkDeviceWaitIdle(m_device); vkDestroyDevice(m_device,nullptr); }
+    m_device=VK_NULL_HANDLE; m_graphicsQueue=VK_NULL_HANDLE; m_computeQueue=VK_NULL_HANDLE; m_physicalDevice=VK_NULL_HANDLE;
+    if (m_instance) vkDestroyInstance(m_instance,nullptr);
+    m_instance=VK_NULL_HANDLE; m_info={};
+}
+void VulkanRuntime::shutdown() { std::lock_guard<std::mutex> lock(m_mutex); shutdownUnlocked(); }
+bool VulkanRuntime::ready() const { std::lock_guard<std::mutex> lock(m_mutex); return m_instance && m_device && m_graphicsQueue && m_computeQueue; }
+VulkanDeviceInfo VulkanRuntime::deviceInfo() const { std::lock_guard<std::mutex> lock(m_mutex); return m_info; }
+VkInstance VulkanRuntime::instance() const { std::lock_guard<std::mutex> lock(m_mutex); return m_instance; }
+VkPhysicalDevice VulkanRuntime::physicalDevice() const { std::lock_guard<std::mutex> lock(m_mutex); return m_physicalDevice; }
+VkDevice VulkanRuntime::device() const { std::lock_guard<std::mutex> lock(m_mutex); return m_device; }
+VkQueue VulkanRuntime::graphicsQueue() const { std::lock_guard<std::mutex> lock(m_mutex); return m_graphicsQueue; }
+VkQueue VulkanRuntime::computeQueue() const { std::lock_guard<std::mutex> lock(m_mutex); return m_computeQueue; }
+} // namespace bv::render
