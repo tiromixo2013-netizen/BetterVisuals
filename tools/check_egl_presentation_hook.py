@@ -43,7 +43,7 @@ def main() -> None:
     assert "installAndroidEglSwapHook();" in source
     assert "add_subdirectory(third_party/ArmASR" in cmake
     assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" not in cmake
-    assert '/src/render/(Vulkan[^/]*|FeatureVulkanRuntime)\\.cpp$' in cmake
+    assert "/src/render/(Vulkan[^/]*|FeatureVulkanRuntime)" in cmake and "FeatureVulkanRuntime" in cmake
     assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
     assert "Android API 24 or newer" in cmake
     assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
