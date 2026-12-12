@@ -785,7 +785,8 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
 }
 FWD(EGLBoolean,eglInitialize,(EGLDisplay d,EGLint* a,EGLint* b),(d,a,b),EGL_FALSE)
 EGLBoolean EGLAPIENTRY falkana_eglDestroySurface(EGLDisplay d, EGLSurface s) {
-    const bool angleOwned = isAngleGameThread() || isAngleTrackedGameSurface(d, s);
+    const bool angleOwned = isAngleGameThread() || isAngleTrackedGameSurface(d, s) ||
+        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
     auto fn = angleOwned ? gAngle_eglDestroySurface : gSystem_eglDestroySurface;
     if (!fn) return EGL_FALSE;
     const EGLBoolean result = fn(d, s);
@@ -834,7 +835,8 @@ FWD(EGLBoolean,eglGetConfigAttrib,(EGLDisplay d,EGLConfig c,EGLint a,EGLint* v),
 EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
     EGLDisplay d, const EGLint* attrs, EGLConfig* configs, EGLint capacity, EGLint* count
 ) {
-    const bool angleRoute = isAngleGameThread();
+    const bool angleRoute = isAngleGameThread() ||
+        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
     auto fn = angleRoute ? gAngle_eglChooseConfig : gSystem_eglChooseConfig;
     if (!fn) return EGL_FALSE;
     EGLint found = 0;
@@ -850,7 +852,8 @@ EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
 EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
     EGLDisplay d, EGLConfig config, EGLNativeWindowType window, const EGLint* attrs
 ) {
-    const bool angleRoute = isAngleGameThread();
+    const bool angleRoute = isAngleGameThread() ||
+        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
     auto fn = angleRoute ? gAngle_eglCreateWindowSurface : gSystem_eglCreateWindowSurface;
     if (!fn) return EGL_NO_SURFACE;
     EGLSurface surface = fn(d, config, window, attrs);
