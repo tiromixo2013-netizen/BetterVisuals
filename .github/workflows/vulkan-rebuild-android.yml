@@ -18,6 +18,33 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Download validated Falkana ANGLE Vulkan Geode package
+        uses: actions/download-artifact@v4
+        with:
+          name: Falkana-ANGLE-GLThread-RELRO-Transaction-Android64-v1.0.3
+          repository: tiromixo2013-netizen/Falkana-GD
+          run-id: 48899831577
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/falkana-angle
+      - name: Extract and verify pinned ANGLE runtime libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE="$(find "${{ runner.temp }}/falkana-angle" -maxdepth 1 -type f -name '*.geode' -print -quit)"
+          test -n "$PACKAGE"
+          INNER="${{ runner.temp }}/falkana-angle/inner"
+          mkdir -p "$INNER"
+          unzip -q "$PACKAGE" -d "$INNER"
+          SRC="$INNER/resources/falkana.angle-diagnostics/angle"
+          DEST="resources/angle"
+          mkdir -p "$DEST"
+          cp "$SRC"/libEGL_angle.so "$SRC"/libGLESv2_angle.so "$SRC"/libGLESv1_CM_angle.so "$SRC"/libfeature_support_angle.so "$DEST/"
+          test "$(stat -c %s "$DEST/libEGL_angle.so")" = "309152"
+          test "$(stat -c %s "$DEST/libGLESv2_angle.so")" = "7360472"
+          test "$(stat -c %s "$DEST/libGLESv1_CM_angle.so")" = "297120"
+          test "$(stat -c %s "$DEST/libfeature_support_angle.so")" = "339848"
+          file "$DEST"/*.so
+          echo "FALKANA_ANGLE_RUNTIME_RESOURCES=PASS"
       - name: Run Vulkan source checks
         run: python3 tools/check_vulkan_backend.py
       - name: Build Geode Android64
