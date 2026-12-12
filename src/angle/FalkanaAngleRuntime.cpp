@@ -557,64 +557,6 @@ bool isAngleGameThread() {
     return gAngleGameThreadRouting.load() && tid != 0 && tid == gGlThreadTid.load();
 }
 
-std::atomic<bool> gAngleFirstFramePixelProbeDone{false};
-
-void probeFirstAnglePresentedFrame() {
-    if (gAngleFirstFramePixelProbeDone.exchange(true)) return;
-    if (!gAngle_eglGetCurrentSurface || !gAngle_eglQuerySurface) {
-        log::error("FALKANA_ANGLE_FRAME_PROBE status=FAIL reason=EGL_QUERY_ENTRYPOINT_MISSING");
-        return;
-    }
-    const EGLSurface surface = gAngle_eglGetCurrentSurface(EGL_DRAW);
-    if (surface == EGL_NO_SURFACE) {
-        log::error("FALKANA_ANGLE_FRAME_PROBE status=FAIL reason=NO_DRAW_SURFACE");
-        return;
-    }
-    EGLint width = 0, height = 0;
-    if (gAngle_eglQuerySurface(gAngle_eglGetCurrentDisplay(), surface, EGL_WIDTH, &width) != EGL_TRUE ||
-        gAngle_eglQuerySurface(gAngle_eglGetCurrentDisplay(), surface, EGL_HEIGHT, &height) != EGL_TRUE ||
-        width < 16 || height < 16) {
-        log::error("FALKANA_ANGLE_FRAME_PROBE status=FAIL reason=INVALID_SURFACE_SIZE width={} height={}", width, height);
-        return;
-    }
-
-    using GetIntegervFn = void (*)(GLenum, GLint*);
-    using BindFramebufferFn = void (*)(GLenum, GLuint);
-    using ReadPixelsFn = void (*)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
-    using GetErrorFn = GLenum (*)();
-    auto getInteger = reinterpret_cast<GetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
-    auto bindFramebuffer = reinterpret_cast<BindFramebufferFn>(dlsym(gAngleGlesHandle, "glBindFramebuffer"));
-    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
-    auto getError = reinterpret_cast<GetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
-    if (!getInteger || !bindFramebuffer || !readPixels || !getError) {
-        log::error("FALKANA_ANGLE_FRAME_PROBE status=FAIL reason=ANGLE_GLES_READBACK_ENTRYPOINT_MISSING");
-        return;
-    }
-
-    GLint previousFramebuffer = 0;
-    getInteger(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
-    std::array<GLubyte, 16 * 16 * 4> pixels{};
-    bindFramebuffer(GL_FRAMEBUFFER, 0);
-    while (getError() != GL_NO_ERROR) {}
-    readPixels((width - 16) / 2, (height - 16) / 2, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-    const GLenum readError = getError();
-    bindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
-    if (readError != GL_NO_ERROR) {
-        log::error("FALKANA_ANGLE_FRAME_PROBE status=FAIL reason=READ_PIXELS_ERROR egl_surface={}x{} gl_error=0x{:04x}",
-            width, height, static_cast<unsigned>(readError));
-        return;
-    }
-    unsigned nonBlackPixels = 0;
-    unsigned maxChannel = 0;
-    for (std::size_t i = 0; i < pixels.size(); i += 4) {
-        const unsigned peak = std::max({static_cast<unsigned>(pixels[i]),
-            static_cast<unsigned>(pixels[i + 1]), static_cast<unsigned>(pixels[i + 2])});
-        if (peak > 8) ++nonBlackPixels;
-        maxChannel = std::max(maxChannel, peak);
-    }
-    log::info("FALKANA_ANGLE_FRAME_PROBE status=PASS surface={}x{} sample=16x16 non_black_pixels={} max_rgb={} result={}",
-        width, height, nonBlackPixels, maxChannel, nonBlackPixels ? "FRAMEBUFFER_HAS_IMAGE_DATA" : "FRAMEBUFFER_IS_BLACK");
-}
 using AngleGlGetString = const unsigned char* (*)(unsigned int);
 using AngleGetPlatformDisplay = EGLDisplay (*)(EGLenum, void*, const EGLint*);
 AngleGlGetString gAngleGlGetString = nullptr;
@@ -879,7 +821,6 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     if (!isAngleGameThread()) return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
-    probeFirstAnglePresentedFrame();
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
     if (n == 1 || n % 600 == 0) log::info("FALKANA_ANGLE_EGL_PRESENT swaps={} success={} egl_owner=ANGLE", n, r == EGL_TRUE ? "yes" : "no");
