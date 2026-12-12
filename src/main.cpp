@@ -33,8 +33,6 @@
 #include <Geode/platform/cplatform.h>
 #include <Geode/ui/PopupManager.hpp>
 #ifdef GEODE_IS_ANDROID
-    #include "render/VulkanRuntime.hpp"
-    #include "render/VulkanSwappy.hpp"
     #include <EGL/egl.h>
     #include <EGL/eglext.h>
 #endif
@@ -202,8 +200,6 @@ namespace {
     bv::render::SgsrRenderer g_sgsrRenderer;
     bv::render::Sgsr2Renderer g_sgsr2Renderer;
 #ifdef GEODE_IS_ANDROID
-    bv::render::VulkanRuntime g_vulkanRuntime;
-    bv::render::VulkanSwappy g_vulkanSwappy;
 #endif
     bv::render::PostProcessRenderer g_casRenderer;
     bv::render::BloomRenderer g_bloomRenderer;
@@ -2068,51 +2064,8 @@ namespace {
 }
 #endif
 
-#ifdef GEODE_IS_ANDROID
-void loadAndroidSwappyVulkanRuntime() {
-    auto* mod = Mod::get();
-    if (!mod) return;
-    auto const source = mod->getResourcesDir() / "swappy" / "libswappy.so";
-    if (!std::filesystem::exists(source)) {
-        log::warn("[SwappyVk] Runtime library is not packaged; Vulkan presentation pacing remains unavailable");
-        return;
-    }
-    auto const runtimeDir = mod->getTempDir() / "swappy-vk-runtime";
-    std::error_code ec;
-    std::filesystem::create_directories(runtimeDir, ec);
-    if (ec) {
-        log::warn("[SwappyVk] Cannot create runtime directory: {}", ec.message());
-        return;
-    }
-    auto const staged = runtimeDir / "libswappy.so";
-    std::filesystem::copy_file(source, staged,
-        std::filesystem::copy_options::overwrite_existing, ec);
-    if (ec) {
-        log::warn("[SwappyVk] Cannot stage runtime library: {}", ec.message());
-        return;
-    }
-    std::string error;
-    if (g_vulkanSwappy.load(staged.string(), error))
-        log::info("[SwappyVk] AndroidX Frame Pacing Vulkan runtime loaded; attach waits for a native Vulkan swapchain and JNI activity");
-    else
-        log::warn("[SwappyVk] Runtime load failed; native Vulkan presentation will use direct queue present: {}", error);
-}
-#endif
-
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
-    loadAndroidSwappyVulkanRuntime();
-    std::string vulkanError;
-    if (g_vulkanRuntime.initialize(vulkanError, &g_vulkanSwappy)) {
-        auto const info = g_vulkanRuntime.deviceInfo();
-        log::info("[Vulkan 1.1] Native device initialized: {} (driver {}, API {}.{}.{})",
-            info.name, info.driver, VK_VERSION_MAJOR(info.apiVersion),
-            VK_VERSION_MINOR(info.apiVersion), VK_VERSION_PATCH(info.apiVersion));
-        log::info("[Vulkan 1.1] Device, Android surface extensions and swapchain extension are ready; Cocos/GLES presentation remains active until native renderer validation");
-    }
-    else {
-        log::warn("[Vulkan 1.1] Native backend unavailable; keeping existing GLES path: {}", vulkanError);
-    }
     installAndroidEglSwapHook();
 #endif
     bindBoolSetting("enabled", g_modEnabled);
