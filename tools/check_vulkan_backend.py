@@ -41,6 +41,11 @@ def main() -> None:
     assert "iname '*renderer*'" in angle_source_script
     assert "fetch_angle_source.sh" in workflow
 
+    # Runtime asks the patched ANGLE context for the private, handle-free handshake.
+    assert "eglFalkanaGetBridgeInfo" in angle
+    assert "FALKANA_ANGLE_NATIVE_BRIDGE" in angle
+    assert "gAngleBridgeReported.exchange(true)" in angle
+
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
     assert "FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE" in angle
