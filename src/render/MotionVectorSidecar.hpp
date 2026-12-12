@@ -2,6 +2,9 @@
 
 #include "MotionVectorHistory.hpp"
 #include "CpuLowOverheadInstanceBuffer.hpp"
+#if defined(GEODE_IS_ANDROID)
+#include "AngleSharedResourceBridge.hpp"
+#endif
 
 #include <Geode/cocos/platform/CCGL.h>
 #include <vector>
@@ -31,6 +34,10 @@ private:
     CpuLowOverheadInstanceBuffer m_stream;
     std::vector<MotionVectorHistory::GpuVertex> m_vertices;
     GLuint m_texture = 0;
+#if defined(GEODE_IS_ANDROID)
+    AngleSharedResourceBridge m_sharedTexture;
+    bool m_sharedTextureActive = false;
+#endif
     GLuint m_framebuffer = 0;
     GLint m_positionLocation = -1;
     GLint m_motionLocation = -1;
