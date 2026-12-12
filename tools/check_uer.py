@@ -36,6 +36,7 @@ assert "UltraScale UER" in settings["upscale-method"]["one-of"]
 assert "upscale-sharpness" in settings
 assert "fsr-sharpness" not in settings
 assert "UltraScale UER" in settings["upscale-quality-preset"]["description"]
-assert json.loads(Path("mod.json").read_text(encoding="utf-8"))["version"] == "2.4.5"
+version = tuple(int(part) for part in json.loads(Path("mod.json").read_text(encoding="utf-8"))["version"].split("."))
+assert version >= (2, 4, 5), "UER integration requires the 2.4.5+ mod baseline"
 
 print("UltraScale UER wiring, shared sharpness and version checks passed (static only).")
