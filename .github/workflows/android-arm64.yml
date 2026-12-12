@@ -40,6 +40,13 @@ jobs:
           python3 tools/check_uer_spd.py
           python3 tools/check_vulkan_backend.py
 
+      - name: Select the Arm ASR HLSL compiler backend
+        run: |
+          shader_cmake="third_party/ArmASR/src/backends/vk/CMakeShadersFSR2.txt"
+          grep -q -- '-compiler=dxc' "$shader_cmake" || \
+            sed -i '/set(FSR2_HLSL_BASE_ARGS/a\    -compiler=dxc' "$shader_cmake"
+          grep -q -- '-compiler=dxc' "$shader_cmake"
+
       - name: Run Arm ASR shader compiler through Wine
         shell: bash
         run: |
