@@ -2135,6 +2135,11 @@ bool dispatchArmAsrFrame(
         renderWidth, renderHeight, displayWidth, displayHeight))
         return false;
 
+    static std::array<EGLImageKHR, 4> previousImages{};
+    std::array<EGLImageKHR, 4> currentImages{{colorImage, depthImage, motionImage, outputImage}};
+    if (previousImages[0] != EGL_NO_IMAGE_KHR && previousImages != currentImages)
+        gArmAsrVulkanRuntime.invalidateFrameResources();
+
     auto makeDescription = [](arm::FfxmSurfaceFormat format, uint32_t width,
         uint32_t height, arm::FfxmResourceUsage usage) {
         arm::FfxmResourceDescription description{};
@@ -2198,6 +2203,7 @@ bool dispatchArmAsrFrame(
     glFinish();
     const auto result = gArmAsrVulkanRuntime.dispatch(dispatch);
     if (result == arm::FFXM_OK) {
+        previousImages = currentImages;
         gArmAsrVulkanRuntime.markHistoryValid();
         return true;
     }
