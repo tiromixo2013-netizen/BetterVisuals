@@ -13,6 +13,13 @@ SOURCE_SUFFIXES = {".cpp", ".hpp"}
 
 # Optional implementations that deliberately use core GLES 3.x APIs.
 # The GLES 2 portability rule remains strict for every other source file.
+ANDROID_VULKAN_FILES = {
+    "src/render/VulkanSwapchain.cpp",
+    "src/render/VulkanSwapchain.hpp",
+    "src/render/VulkanSwappy.cpp",
+    "src/render/VulkanSwappy.hpp",
+}
+
 OPTIONAL_GLES3_FILES = {
     "src/render/ArmAsrGlesFragmentExecutor.cpp",
     "src/render/ArmAsrGlesTransferExecutor.cpp",
@@ -151,7 +158,7 @@ def main() -> int:
             allowed = (
                 path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
             ) or (
-                path in {RENDER / "NISRenderer.cpp", RENDER / "UerSpdRenderer.cpp"}
+                path in {RENDER / "NISRenderer.cpp", RENDER / "UerSpdRenderer.cpp"} | {ROOT / p for p in ANDROID_VULKAN_FILES}
                 and match.group(0) == "GEODE_IS_ANDROID"
             )
             if not allowed:
