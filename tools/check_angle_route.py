@@ -3,7 +3,7 @@
 from pathlib import Path
 
 source = Path("src/angle/FalkanaAngleRuntime.cpp").read_text(encoding="utf-8")
-install = source.split("bool installAngleEglHooks()", 1)[1].split("void snapshotAtModLoad()", 1)[0]
+install = source.split("bool installAngleEglHooks()", 1)[1].split("\\n#undef FWD", 1)[0]
 get_display = source.split("EGLDisplay EGLAPIENTRY falkana_eglGetDisplay", 1)[1].split(
     "FWD(EGLBoolean,eglInitialize", 1
 )[0]
