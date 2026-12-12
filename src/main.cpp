@@ -149,6 +149,8 @@ namespace {
     std::atomic<float> g_upscaleQualityScale = 0.f;
     std::atomic<int> g_sgsrOperationMode = 1;
     std::atomic<bool> g_sgsr2FallbackLogged = false;
+    std::atomic<bool> g_sgsr2MotionCaptureFailureLogged = false;
+    std::atomic<bool> g_sgsr2DepthCaptureFailureLogged = false;
     std::atomic<float> g_renderScale = 1.f;
     std::atomic<bool> g_casEnabled = false;
     std::atomic<float> g_casSharpness = 0.f;
@@ -1033,10 +1035,22 @@ namespace {
         // Generate a separate alpha-aware 2D depth proxy only when temporal
         // input capture is active. Motion-vector history is not modified.
         if (g_motionHistoryFrameActive) {
-            g_motionVectorSidecar.render(g_motionVectorHistory, internalWidth, internalHeight);
+            const bool motionCaptured =
+                g_motionVectorSidecar.render(g_motionVectorHistory, internalWidth, internalHeight);
+            if (!motionCaptured &&
+                !g_sgsr2MotionCaptureFailureLogged.exchange(true, std::memory_order_relaxed)) {
+                log::warn("[SGSR2] Motion-vector sidecar capture failed at {}x{}",
+                    internalWidth, internalHeight);
+            }
         }
         if (g_depthProxyFrameActive) {
-            g_depthProxyRenderer.render(g_depthProxyHistory, internalWidth, internalHeight);
+            const bool depthCaptured =
+                g_depthProxyRenderer.render(g_depthProxyHistory, internalWidth, internalHeight);
+            if (!depthCaptured &&
+                !g_sgsr2DepthCaptureFailureLogged.exchange(true, std::memory_order_relaxed)) {
+                log::warn("[SGSR2] Depth-proxy capture failed at {}x{}",
+                    internalWidth, internalHeight);
+            }
         }
 #ifdef GEODE_IS_ANDROID
         g_renderGpuProfiler.endCapture();
@@ -1126,7 +1140,9 @@ namespace {
                     }
                 }
                 else if (config.upscaling == UpscaleMethod::Sgsr2) {
-                    auto const sgsr2Texture = (g_motionVectorSidecar.valid() && g_depthProxyRenderer.valid()) ?
+                    const bool motionReady = g_motionVectorSidecar.valid();
+                    const bool depthReady = g_depthProxyRenderer.valid();
+                    auto const sgsr2Texture = (motionReady && depthReady) ?
                         g_sgsr2Renderer.apply(
                             sourceTexture, g_depthProxyRenderer.depthStencilTexture(),
                             g_motionVectorSidecar.texture(),
@@ -1137,7 +1153,10 @@ namespace {
                     }
                     else {
                         if (!g_sgsr2FallbackLogged.exchange(true, std::memory_order_relaxed)) {
-                            log::warn("[SGSR2] Motion/depth input or temporal pass unavailable; using spatial fallback");
+                            log::warn("[SGSR2] Temporal pass fallback: motion_valid={} depth_valid={} motion_texture={} depth_texture={} input={}x{} output={}x{}",
+                                motionReady, depthReady, g_motionVectorSidecar.texture(),
+                                g_depthProxyRenderer.depthStencilTexture(),
+                                internalWidth, internalHeight, width, height);
                         }
                         g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                     }
