@@ -1,7 +1,7 @@
 #include "VulkanSwapchain.hpp"
 
 #ifdef GEODE_IS_ANDROID
-#include <algorithm>
+#include <algorithm>\n#include <array>
 #include <array>
 #include <limits>
 
@@ -9,6 +9,16 @@ namespace bv::render {
 namespace {
 bool hasPresentMode(std::vector<VkPresentModeKHR> const& modes, VkPresentModeKHR wanted) {
     return std::find(modes.begin(), modes.end(), wanted) != modes.end();
+}
+VkCompositeAlphaFlagBitsKHR chooseCompositeAlpha(VkCompositeAlphaFlagsKHR flags) {
+    constexpr std::array<VkCompositeAlphaFlagBitsKHR, 4> candidates{
+        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+        VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
+        VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR
+    };
+    for (auto candidate : candidates) if (flags & candidate) return candidate;
+    return VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 }
 }
 
@@ -26,6 +36,8 @@ bool VulkanSwapchain::create(VulkanRuntime& runtime, ANativeWindow* window,
     m_device = runtime.device();
     VkAndroidSurfaceCreateInfoKHR surfaceInfo{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
     surfaceInfo.window = window;
+    ANativeWindow_acquire(window);
+    m_window = window;
     VkResult result = vkCreateAndroidSurfaceKHR(m_instance, &surfaceInfo, nullptr, &m_surface);
     if (result != VK_SUCCESS) {
         error = "vkCreateAndroidSurfaceKHR failed: " + std::to_string(result);
@@ -114,6 +126,11 @@ bool VulkanSwapchain::create(VulkanRuntime& runtime, ANativeWindow* window,
 
     auto imageCount = std::max(caps.minImageCount, 2u);
     if (caps.maxImageCount && imageCount > caps.maxImageCount) imageCount = caps.maxImageCount;
+    if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) {
+        error = "Android Vulkan surface does not support color-attachment swapchain images";
+        destroy();
+        return false;
+    }
     VkSwapchainCreateInfoKHR createInfo{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     createInfo.surface = m_surface;
     createInfo.minImageCount = imageCount;
@@ -126,9 +143,7 @@ bool VulkanSwapchain::create(VulkanRuntime& runtime, ANativeWindow* window,
         createInfo.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     createInfo.preTransform = caps.currentTransform;
-    createInfo.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
-        ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
-        : static_cast<VkCompositeAlphaFlagBitsKHR>(1u << __builtin_ctz(caps.supportedCompositeAlpha));
+    createInfo.compositeAlpha = chooseCompositeAlpha(caps.supportedCompositeAlpha);
     createInfo.presentMode = presentMode;
     createInfo.clipped = VK_TRUE;
     result = vkCreateSwapchainKHR(m_device, &createInfo, nullptr, &m_swapchain);
@@ -152,6 +167,23 @@ bool VulkanSwapchain::create(VulkanRuntime& runtime, ANativeWindow* window,
         destroy();
         return false;
     }
+    error.clear();
+    return true;
+}
+
+bool VulkanSwapchain::attachSwappy(VulkanSwappy& swappy, JNIEnv* env, jobject activity,
+                                         std::uint64_t swapIntervalNs, std::string& error) {
+    if (!valid() || !m_window || !m_presentQueue) {
+        error = "Cannot attach SwappyVk before the Android Vulkan swapchain is created";
+        return false;
+    }
+    std::uint64_t refreshDurationNs = 0;
+    if (!swappy.attach(env, activity, VK_NULL_HANDLE, m_device, m_presentQueue,
+                       m_queueFamily, m_swapchain, m_window, refreshDurationNs, error)) {
+        return false;
+    }
+    swappy.setSwapInterval(m_device, m_swapchain,
+        swapIntervalNs ? swapIntervalNs : refreshDurationNs);
     error.clear();
     return true;
 }
@@ -191,6 +223,8 @@ void VulkanSwapchain::destroy(VulkanSwappy* swappy) {
     m_format = VK_FORMAT_UNDEFINED;
     m_extent = {0, 0};
     m_queueFamily = UINT32_MAX;
+    if (m_window) ANativeWindow_release(m_window);
+    m_window = nullptr;
 }
 } // namespace bv::render
 #endif
