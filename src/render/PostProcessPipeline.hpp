@@ -1,6 +1,9 @@
 #pragma once
 
 #include "FullscreenQuad.hpp"
+#if defined(GEODE_IS_ANDROID)
+#include "AngleSharedResourceBridge.hpp"
+#endif
 
 #include <Geode/cocos/platform/CCGL.h>
 #include <array>
@@ -37,6 +40,11 @@ namespace bv::render {
         void destroyResources();
 
         std::array<GLuint, 2> m_textures = {};
+#if defined(GEODE_IS_ANDROID)
+        // Ping-pong scene targets share AHardwareBuffer allocations with ANGLE consumers.
+        std::array<AngleSharedResourceBridge, 2> m_sharedTargets;
+        bool m_sharedTargetsActive = false;
+#endif
         std::array<GLuint, 2> m_framebuffers = {};
         GLuint m_depthStencilRenderbuffer = 0;
         FullscreenQuad m_quad;
