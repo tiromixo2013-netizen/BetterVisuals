@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include "../render/AngleVulkanDeviceBridge.hpp"
+#include "../render/ArmAsrVulkanRuntime.hpp"
 #include <Geode/utils/AndroidEvent.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/loader/Mod.hpp>
@@ -33,7 +34,10 @@
 using namespace geode::prelude;
 
 #if defined(GEODE_IS_ANDROID64)
-namespace { bv::render::AngleVulkanDeviceBridge gAngleVulkanDeviceBridge; }
+namespace {
+ bv::render::AngleVulkanDeviceBridge gAngleVulkanDeviceBridge;
+ bv::render::ArmAsrVulkanRuntime gArmAsrVulkanRuntime;
+}
 #endif
 
 namespace {
@@ -814,6 +818,7 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         // device-query extension is present. No VkDevice or swapchain is created.
         if (!gAngleVulkanDeviceBridge.ready() ||
             gAngleVulkanDeviceBridge.display() != d) {
+            gArmAsrVulkanRuntime.reset();
             gAngleVulkanDeviceBridge.reset();
             const bool sharedVkReady = gAngleVulkanDeviceBridge.initialize(
                 d, gAngle_eglGetProcAddress);
@@ -822,11 +827,18 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
                     "VK_ANDROID_external_memory_android_hardware_buffer");
                 const bool semaphoreFdSupported = gAngleVulkanDeviceBridge.supportsDeviceExtension(
                     "VK_KHR_external_semaphore_fd");
+                const bool asrBackendReady = gArmAsrVulkanRuntime.initialize(
+                    gAngleVulkanDeviceBridge);
                 log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_supported={} semaphore_fd_supported={} owns_device=no owns_queue=no",
                     gAngleVulkanDeviceBridge.device() != VK_NULL_HANDLE ? "ANGLE" : "none",
                     gAngleVulkanDeviceBridge.queueFamily(),
                     ahbImportSupported ? "yes" : "no",
                     semaphoreFdSupported ? "yes" : "no");
+                if (asrBackendReady) {
+                    log::info("FALKANA_ARM_ASR_VULKAN_BACKEND status=READY interface=OFFICIAL_FFXM command_buffer=READY device_owner=ANGLE");
+                } else {
+                    log::warn("FALKANA_ARM_ASR_VULKAN_BACKEND status=UNAVAILABLE reason=FFXM_BACKEND_OR_COMMAND_POOL_INIT_FAILED");
+                }
             } else {
                 log::warn("FALKANA_ANGLE_SHARED_VULKAN status=UNAVAILABLE reason=ANGLE_DEVICE_QUERY_EXTENSION_OR_COMPUTE_QUEUE_MISSING fallback=EXISTING_GLES_PATH");
             }
