@@ -17,7 +17,8 @@ public:
     ~VulkanRuntime();
     VulkanRuntime(const VulkanRuntime&) = delete;
     VulkanRuntime& operator=(const VulkanRuntime&) = delete;
-    // Creates an independent native Vulkan 1.1 device; does not take over Cocos presentation.
+    // Legacy independent Vulkan runtime. Excluded from the Android mod build;
+    // game feature work must use the borrowed ANGLE device bridge.
     bool initialize(std::string& error, VulkanSwappy* swappy = nullptr);
     void shutdown();
     bool ready() const;
