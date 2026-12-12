@@ -2192,7 +2192,7 @@ bool dispatchArmAsrFrame(
     // The GLES sidecar stores NDC displacement; convert it to render pixels.
     dispatch.motionVectorScale = {
         static_cast<float>(renderWidth) * 0.5f,
-        static_cast<float>(renderHeight) * 0.5f
+        -static_cast<float>(renderHeight) * 0.5f
     };
     dispatch.renderSize = {renderWidth, renderHeight};
     dispatch.enableSharpening = false;
