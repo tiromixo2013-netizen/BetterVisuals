@@ -59,6 +59,8 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle) {
         m_interface = {};
         return false;
     }
+    // Set the borrowed-device owner before any later failure can call reset().
+    m_angle = &angle;
 
     VkCommandBufferAllocateInfo commandInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     commandInfo.commandPool = m_commandPool;
