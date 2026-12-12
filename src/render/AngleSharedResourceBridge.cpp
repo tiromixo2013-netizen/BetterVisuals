@@ -1,6 +1,7 @@
 #include "AngleSharedResourceBridge.hpp"
 
 #if defined(GEODE_IS_ANDROID)
+#include <GLES2/gl2ext.h>
 #include <unistd.h>
 
 #ifndef EGL_NATIVE_BUFFER_ANDROID
@@ -41,6 +42,7 @@ bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, 
     auto destroyImage = eglProc<DestroyImageFn>("eglDestroyImageKHR");
     if (!getClientBuffer || !createImage || !imageTarget || !destroyImage) return false;
 
+    m_display = display;
     AHardwareBuffer_Desc desc{};
     desc.width = width;
     desc.height = height;
