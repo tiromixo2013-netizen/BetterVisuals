@@ -77,7 +77,6 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
         !queryHandle(EGL_VULKAN_PHYSICAL_DEVICE_ANGLE, rawPhysical) ||
         !queryHandle(EGL_VULKAN_DEVICE_ANGLE, rawVkDevice) ||
         !queryHandle(EGL_VULKAN_QUEUE_ANGLE, rawQueue) ||
-        !queryHandle(EGL_VULKAN_QUEUE_FAMILIY_INDEX_ANGLE, rawFamily) ||
         !queryHandle(EGL_VULKAN_GET_INSTANCE_PROC_ADDR, rawGetInstanceProc))
         return false;
 
