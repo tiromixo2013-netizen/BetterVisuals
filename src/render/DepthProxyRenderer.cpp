@@ -8,6 +8,11 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#if defined(GEODE_IS_ANDROID64)
+#ifndef GL_COLOR_ATTACHMENT1
+#define GL_COLOR_ATTACHMENT1 0x8CE1
+#endif
+#endif
 #include <string_view>
 
 using namespace geode::prelude;
@@ -168,6 +173,9 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
 #if defined(GEODE_IS_ANDROID64)
+    using DrawBuffersFn = void (GL_APIENTRYP)(GLsizei, const GLenum*);
+    auto drawBuffersFn = reinterpret_cast<DrawBuffersFn>(eglGetProcAddress("glDrawBuffers"));
+    if (!drawBuffersFn) drawBuffersFn = reinterpret_cast<DrawBuffersFn>(eglGetProcAddress("glDrawBuffersEXT"));
     GLenum drawBuffers[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
     bool asrDepthReady = false;
     auto const* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
@@ -182,15 +190,15 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, width, height, 0, GL_RED, GL_FLOAT, nullptr);
-        if (glGetError() == GL_NO_ERROR && m_asrDepthTexture) {
+        if (glGetError() == GL_NO_ERROR && m_asrDepthTexture && drawBuffersFn) {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
                 GL_TEXTURE_2D, m_asrDepthTexture, 0);
-            glDrawBuffers(2, drawBuffers);
+            drawBuffersFn(2, drawBuffers);
             asrDepthReady = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         }
         if (!asrDepthReady) {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
-            glDrawBuffers(1, drawBuffers);
+            drawBuffersFn(1, drawBuffers);
             if (m_asrDepthTexture) glDeleteTextures(1, &m_asrDepthTexture);
             m_asrDepthTexture = 0;
         }
