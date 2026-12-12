@@ -275,6 +275,7 @@ namespace {
 
     void resetRenderResources() {
 #ifdef GEODE_IS_ANDROID64
+        bv::render::resetArmAsrFrameResources();
         g_armAsrOutput.reset();
         g_armAsrOutputWidth = g_armAsrOutputHeight = 0;
         g_armAsrFallbackLogged.store(false, std::memory_order_relaxed);
