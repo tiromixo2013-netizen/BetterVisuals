@@ -1331,8 +1331,12 @@ namespace {
         }
         bool shouldInterpolate() {
             // If timer queries are unavailable, preserve the user-requested
-            // behavior rather than guessing at GPU load.
-            if (!m_supported || m_interpolationAllowed) return true;
+            // behavior rather than guessing at GPU load. A device that fails
+            // two measured probes is disabled for this GL context to avoid
+            // repeatedly spending frames on work that misses its deadline.
+            if (!m_supported) return true;
+            if (m_permanentlyDisabled) return false;
+            if (m_interpolationAllowed) return true;
             if (m_framesUntilProbe > 0) {
                 --m_framesUntilProbe;
                 return false;
@@ -1358,6 +1362,8 @@ namespace {
             m_interpolationAllowed = true;
             m_framesUntilProbe = 0;
             m_probeQuery = -1;
+            m_overBudgetCount = 0;
+            m_permanentlyDisabled = false;
             m_genQueries = nullptr;
             m_deleteQueries = nullptr;
             m_beginQuery = nullptr;
@@ -1424,12 +1430,22 @@ namespace {
                     if (static_cast<int>(i) == m_probeQuery) {
                         m_probeQuery = -1;
                         if (elapsedNs > 4'000'000ULL) {
+                            ++m_overBudgetCount;
                             m_interpolationAllowed = false;
-                            m_framesUntilProbe = 120;
-                            log::warn("[FrameGeneration][GPU] interpolation paused for 120 frames after a {} us probe",
-                                elapsedNs / 1000);
+                            if (m_overBudgetCount >= 2) {
+                                m_permanentlyDisabled = true;
+                                m_framesUntilProbe = 0;
+                                log::warn("[FrameGeneration][GPU] disabled for this GL context after repeated over-budget probes ({} us)",
+                                    elapsedNs / 1000);
+                            }
+                            else {
+                                m_framesUntilProbe = 120;
+                                log::warn("[FrameGeneration][GPU] over budget at {} us; one final probe after 120 frames",
+                                    elapsedNs / 1000);
+                            }
                         }
                         else {
+                            m_overBudgetCount = 0;
                             m_totalNs = elapsedNs;
                             m_windowSamples = 1;
                         }
@@ -1439,14 +1455,27 @@ namespace {
                         ++m_windowSamples;
                         if (m_windowSamples >= 30) {
                             m_lastAverageNs = m_totalNs / m_windowSamples;
-                            // Pause if the rolling interpolation workload exceeds
-                            // 4 ms. Resume only through a single measured probe
-                            // after a 120-frame cooldown, avoiding on/off oscillation.
+                            // A sustained over-budget average pauses interpolation.
+                            // The next probe is allowed once; a second failure
+                            // disables this expensive path until the GL context
+                            // is recreated, preventing repeated GPU stalls.
                             if (m_lastAverageNs > 4'000'000ULL) {
+                                ++m_overBudgetCount;
                                 m_interpolationAllowed = false;
-                                m_framesUntilProbe = 120;
-                                log::warn("[FrameGeneration][GPU] interpolation paused for 120 frames: average cost {} us",
-                                    m_lastAverageNs / 1000);
+                                if (m_overBudgetCount >= 2) {
+                                    m_permanentlyDisabled = true;
+                                    m_framesUntilProbe = 0;
+                                    log::warn("[FrameGeneration][GPU] disabled for this GL context after repeated over-budget averages ({} us)",
+                                        m_lastAverageNs / 1000);
+                                }
+                                else {
+                                    m_framesUntilProbe = 120;
+                                    log::warn("[FrameGeneration][GPU] over budget at {} us; one final probe after 120 frames",
+                                        m_lastAverageNs / 1000);
+                                }
+                            }
+                            else {
+                                m_overBudgetCount = 0;
                             }
                             m_totalNs = 0;
                             m_windowSamples = 0;
@@ -1475,6 +1504,8 @@ namespace {
         std::uint32_t m_framesUntilProbe = 0;
         int m_probeQuery = -1;
         bool m_interpolationAllowed = true;
+        std::uint32_t m_overBudgetCount = 0;
+        bool m_permanentlyDisabled = false;
         GenQueries m_genQueries = nullptr;
         DeleteQueries m_deleteQueries = nullptr;
         BeginQuery m_beginQuery = nullptr;
