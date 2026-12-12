@@ -19,7 +19,6 @@ if (NOT ANDROID)
     list(REMOVE_ITEM SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/angle/FalkanaAngleRuntime.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/render/ArmAsrFfxmResourceBridge.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/render/FeatureVulkanRuntime.cpp"
     )
     list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
 endif()
@@ -54,8 +53,7 @@ if (ANDROID)
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
         "Build Arm ASR API without its standalone Vulkan backend" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
-    find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)
-    target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api ${BV_VULKAN_LIBRARY})
+    target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
