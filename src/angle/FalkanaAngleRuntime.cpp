@@ -2187,7 +2187,7 @@ bool dispatchArmAsrFrame(
     dispatch.sharpness = 0.f;
     dispatch.frameTimeDelta = std::clamp(frameTimeDeltaMs, 1.f, 100.f);
     dispatch.preExposure = 1.f;
-    dispatch.reset = gArmAsrVulkanRuntime.m_resetHistory;
+    dispatch.reset = gArmAsrVulkanRuntime.historyNeedsReset();
     dispatch.cameraNear = 0.1f;
     dispatch.cameraFar = 1000.f;
     dispatch.cameraFovAngleVertical = 1.f;
@@ -2198,7 +2198,7 @@ bool dispatchArmAsrFrame(
     glFinish();
     const auto result = gArmAsrVulkanRuntime.dispatch(dispatch);
     if (result == arm::FFXM_OK) {
-        gArmAsrVulkanRuntime.m_resetHistory = false;
+        gArmAsrVulkanRuntime.markHistoryValid();
         return true;
     }
     log::warn("[Arm ASR] FFXM dispatch failed code={}; keep GLES fallback", static_cast<int>(result));
