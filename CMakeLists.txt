@@ -63,6 +63,10 @@ if (ANDROID)
     target_include_directories(${PROJECT_NAME} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/include/host/backends/vk")
     if (ANDROID_ABI STREQUAL "arm64-v8a")
+        # Arm ASR headers include <Volk/volk.h>; expose the pinned Volk root
+        # to the main mod target as well as the Arm_ASR_backend target.
+        target_include_directories(${PROJECT_NAME} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/Khronos")
         target_link_libraries(${PROJECT_NAME} EGL android dl vulkan Arm_ASR_api Arm_ASR_backend)
     else()
         target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)
