@@ -4,6 +4,7 @@
 #include <mutex>
 #include <string>
 namespace bv::render {
+class VulkanSwappy;
 struct VulkanDeviceInfo {
     std::string name, driver;
     std::uint32_t apiVersion = 0, vendorID = 0, deviceID = 0;
@@ -17,7 +18,7 @@ public:
     VulkanRuntime(const VulkanRuntime&) = delete;
     VulkanRuntime& operator=(const VulkanRuntime&) = delete;
     // Creates an independent native Vulkan 1.1 device; does not take over Cocos presentation.
-    bool initialize(std::string& error);
+    bool initialize(std::string& error, VulkanSwappy* swappy = nullptr);
     void shutdown();
     bool ready() const;
     VulkanDeviceInfo deviceInfo() const;
