@@ -11,6 +11,10 @@ constexpr GLenum kMaxShaderStorageBufferBindings = 0x90DD;
 constexpr GLenum kShaderStorageBuffer = 0x90D2;
 constexpr GLenum kShaderStorageBufferBinding = 0x90D3;
 constexpr GLenum kCurrentProgram = 0x8B8D;
+constexpr GLenum kComputeShader = 0x91B9;
+constexpr GLenum kCompileStatus = 0x8B81;
+constexpr GLenum kLinkStatus = 0x8B82;
+constexpr GLenum kInfoLogLength = 0x8B84;
 }
 
 bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
@@ -70,6 +74,57 @@ bool FalkanaAngleComputeBackend::isReady() const {
 
 bool FalkanaAngleComputeBackend::contextIsCurrent() const {
     return m_context != EGL_NO_CONTEXT && eglGetCurrentContext() == m_context;
+}
+
+
+GLuint FalkanaAngleComputeBackend::createComputeProgram(
+    const char* source, char* logBuffer, GLsizei logCapacity
+) {
+    if (!isReady() || !source || !*source) return 0;
+    if (logBuffer && logCapacity > 0) logBuffer[0] = '\\0';
+
+    GLuint shader = glCreateShader(kComputeShader);
+    if (!shader) return 0;
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+
+    GLint compiled = GL_FALSE;
+    glGetShaderiv(shader, kCompileStatus, &compiled);
+    if (compiled != GL_TRUE) {
+        if (logBuffer && logCapacity > 0) {
+            GLsizei written = 0;
+            glGetShaderInfoLog(shader, logCapacity - 1, &written, logBuffer);
+            logBuffer[written < logCapacity ? written : logCapacity - 1] = '\\0';
+        }
+        glDeleteShader(shader);
+        return 0;
+    }
+
+    GLuint program = glCreateProgram();
+    if (!program) {
+        glDeleteShader(shader);
+        return 0;
+    }
+    glAttachShader(program, shader);
+    glLinkProgram(program);
+    glDeleteShader(shader);
+
+    GLint linked = GL_FALSE;
+    glGetProgramiv(program, kLinkStatus, &linked);
+    if (linked != GL_TRUE) {
+        if (logBuffer && logCapacity > 0) {
+            GLsizei written = 0;
+            glGetProgramInfoLog(program, logCapacity - 1, &written, logBuffer);
+            logBuffer[written < logCapacity ? written : logCapacity - 1] = '\\0';
+        }
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
+}
+
+void FalkanaAngleComputeBackend::destroyProgram(GLuint program) {
+    if (program && contextIsCurrent()) glDeleteProgram(program);
 }
 
 bool FalkanaAngleComputeBackend::dispatch(
