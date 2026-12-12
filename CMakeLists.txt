@@ -13,7 +13,10 @@ project(bettervisuals)
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 # The Vulkan runtime is Android-only; other Geode targets keep their existing SDK requirements.
 if (NOT ANDROID)
-    list(REMOVE_ITEM SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/render/VulkanRuntime.cpp")
+    list(REMOVE_ITEM SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/render/VulkanRuntime.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/render/VulkanImage.cpp"
+    )
 endif()
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
