@@ -40,6 +40,7 @@ private:
     using BindBufferBaseProc = void (*)(GLenum, GLuint, GLuint);
     using BindImageTextureProc = void (*)(GLuint, GLuint, GLint, GLboolean, GLint, GLenum, GLenum);
     using TexStorage2DProc = void (*)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
+    using GetIntegeriVProc = void (*)(GLenum, GLuint, GLint*);
 
     bool contextIsCurrent() const;
 
@@ -49,6 +50,7 @@ private:
     BindBufferBaseProc m_bindBufferBase = nullptr;
     BindImageTextureProc m_bindImageTexture = nullptr;
     TexStorage2DProc m_texStorage2D = nullptr;
+    GetIntegeriVProc m_getIntegeriV = nullptr;
     GLint m_maxWorkGroupInvocations = 0;
     GLint m_maxStorageBufferBindings = 0;
     GLint m_maxImageUnits = 0;
