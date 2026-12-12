@@ -25,23 +25,29 @@ public:
 
     bool create(VulkanRuntime& runtime, ANativeWindow* window,
                 bool preferLowLatency, std::string& error);
-    bool attachSwappy(VulkanSwappy& swappy, JNIEnv* env, jobject activity,\n                      std::uint64_t swapIntervalNs, std::string& error);\n    VkResult acquire(std::uint64_t timeoutNs, VkSemaphore signalSemaphore,
+    bool attachSwappy(VulkanSwappy& swappy, JNIEnv* env, jobject activity,
+                      std::uint64_t swapIntervalNs, std::string& error);
+    VkResult acquire(std::uint64_t timeoutNs, VkSemaphore signalSemaphore,
                      std::uint32_t& imageIndex) const;
     VkResult present(VkQueue queue, std::uint32_t imageIndex,
                      VkSemaphore waitSemaphore, VulkanSwappy* swappy = nullptr) const;
     void destroy(VulkanSwappy* swappy = nullptr);
     VkSurfaceKHR surface() const { return m_surface; }
     VkSwapchainKHR handle() const { return m_swapchain; }
-    VkFormat format() const { return m_format; }\n    VkQueue presentQueue() const { return m_presentQueue; }\n    std::uint32_t queueFamily() const { return m_queueFamily; }
+    VkFormat format() const { return m_format; }
+    VkQueue presentQueue() const { return m_presentQueue; }
+    std::uint32_t queueFamily() const { return m_queueFamily; }
     VkExtent2D extent() const { return m_extent; }
     std::vector<VkImage> const& images() const { return m_images; }
     std::uint32_t imageCount() const { return static_cast<std::uint32_t>(m_images.size()); }
     bool valid() const { return m_surface && m_swapchain && !m_images.empty(); }
 
 private:
-    VkInstance m_instance = VK_NULL_HANDLE;\n    VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
+    VkInstance m_instance = VK_NULL_HANDLE;
+    VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
-    VkQueue m_presentQueue = VK_NULL_HANDLE;\n    ANativeWindow* m_window = nullptr;
+    VkQueue m_presentQueue = VK_NULL_HANDLE;
+    ANativeWindow* m_window = nullptr;
     VkSurfaceKHR m_surface = VK_NULL_HANDLE;
     VkSwapchainKHR m_swapchain = VK_NULL_HANDLE;
     VkFormat m_format = VK_FORMAT_UNDEFINED;
