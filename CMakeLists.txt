@@ -11,10 +11,17 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 project(bettervisuals)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
-# ANGLE is the sole Vulkan backend for the Android GLES renderer. Do not build
-# a second native Vulkan device/queue/swapchain path into the mod.
+
+# Vulkan feature execution belongs inside ANGLE's Vulkan backend. The mod must
+# never create a second VkInstance/VkDevice/VkQueue or submit work independently.
+# Until the private ANGLE bridge is available, keep all feature backends that
+# issue GLES/Vulkan commands out of this build rather than silently using GLES
+# or a second Vulkan device.
+list(FILTER SOURCES EXCLUDE REGEX "/src/render/FeatureVulkanRuntime\\.cpp$")
+list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
+list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrFfxmResourceBridge\\.cpp$")
 list(FILTER SOURCES EXCLUDE REGEX "/src/render/Vulkan[^/]*\\.cpp$")
-# Falkana's EGL router and Arm ASR GLES bridge use Android-only APIs.
+# Falkana's EGL router uses Android-only APIs.
 if (NOT ANDROID)
     list(REMOVE_ITEM SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/angle/FalkanaAngleRuntime.cpp"
@@ -25,7 +32,8 @@ if (NOT ANDROID)
 endif()
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
-# Arm ASR public headers are consumed by the GLES tight-integration backend.
+# Arm ASR public API headers are retained for the upcoming ANGLE-owned Vulkan
+# tight-integration backend. No GLES ASR backend is compiled.
 target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/include"
 )
@@ -54,8 +62,7 @@ if (ANDROID)
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
         "Build Arm ASR API without its standalone Vulkan backend" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
-    find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)
-    target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api ${BV_VULKAN_LIBRARY})
+    target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
