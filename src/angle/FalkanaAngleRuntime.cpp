@@ -2118,6 +2118,13 @@ class $modify(FalkanaProbeDirector, CCDirector) {
 
 #if defined(GEODE_IS_ANDROID64)
 namespace bv::render {
+namespace { std::array<EGLImageKHR, 4> gArmAsrPreviousImages{}; }
+
+void resetArmAsrFrameResources() {
+    gArmAsrVulkanRuntime.invalidateFrameResources();
+    gArmAsrPreviousImages = {};
+}
+
 bool dispatchArmAsrFrame(
     EGLImageKHR colorImage, EGLImageKHR depthImage,
     EGLImageKHR motionImage, EGLImageKHR outputImage,
@@ -2135,11 +2142,10 @@ bool dispatchArmAsrFrame(
         renderWidth, renderHeight, displayWidth, displayHeight))
         return false;
 
-    static std::array<EGLImageKHR, 4> previousImages{};
     std::array<EGLImageKHR, 4> currentImages{{colorImage, depthImage, motionImage, outputImage}};
-    if (previousImages[0] != EGL_NO_IMAGE_KHR && previousImages != currentImages)
+    if (gArmAsrPreviousImages[0] != EGL_NO_IMAGE_KHR && gArmAsrPreviousImages != currentImages)
         gArmAsrVulkanRuntime.invalidateFrameResources();
-    previousImages = currentImages;
+    gArmAsrPreviousImages = currentImages;
 
     auto makeDescription = [](arm::FfxmSurfaceFormat format, uint32_t width,
         uint32_t height, arm::FfxmResourceUsage usage) {
