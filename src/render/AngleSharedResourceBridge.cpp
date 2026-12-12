@@ -45,6 +45,21 @@ AngleSharedResourceBridge::~AngleSharedResourceBridge() {
 }
 
 bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, uint32_t height) {
+    return create(display, width, height, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM);
+}
+
+bool AngleSharedResourceBridge::createRgba16f(EGLDisplay display, uint32_t width, uint32_t height) {
+#ifdef AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT
+    return create(display, width, height, AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT);
+#else
+    (void)display; (void)width; (void)height;
+    return false;
+#endif
+}
+
+bool AngleSharedResourceBridge::create(
+    EGLDisplay display, uint32_t width, uint32_t height, uint32_t format
+) {
     reset();
     if (display == EGL_NO_DISPLAY || !width || !height ||
         !eglGetCurrentContext() || eglGetCurrentDisplay() != display) return false;
@@ -60,7 +75,7 @@ bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, 
     desc.width = width;
     desc.height = height;
     desc.layers = 1;
-    desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+    desc.format = format;
     desc.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                  AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
     desc.stride = 0;
