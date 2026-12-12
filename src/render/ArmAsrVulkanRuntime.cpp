@@ -89,6 +89,22 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
 
     m_angle = &angle;
 
+    m_width = width;
+    m_height = height;
+    m_ready = true;
+    return true;
+}
+
+bool ArmAsrVulkanRuntime::createEffectContext(uint32_t width, uint32_t height) {
+    if (!m_ready || !m_angle || width < 16 || height < 16)
+        return false;
+    if (m_contextCreated && m_width == width && m_height == height)
+        return true;
+    if (m_contextCreated) {
+        arm::ffxmFsr2ContextDestroy(&m_fsr2Context);
+        m_contextCreated = false;
+    }
+
     arm::FfxmFsr2ContextDescription description{};
     description.qualityMode = arm::FFXM_FSR2_SHADER_QUALITY_MODE_QUALITY;
     description.flags = arm::FFXM_FSR2_ENABLE_AUTO_EXPOSURE;
@@ -96,14 +112,11 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     description.displaySize = {width, height};
     description.backendInterface = m_interface;
     const auto contextResult = arm::ffxmFsr2ContextCreate(&m_fsr2Context, &description);
-    if (contextResult != arm::FFXM_OK) {
-        reset();
+    if (contextResult != arm::FFXM_OK)
         return false;
-    }
-    m_contextCreated = true;
     m_width = width;
     m_height = height;
-    m_ready = true;
+    m_contextCreated = true;
     return true;
 }
 
