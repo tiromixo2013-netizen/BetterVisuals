@@ -50,7 +50,9 @@ void main() {
     float depthG = mod(floor(packedDepth / 256.0), 256.0);
     float depthB = floor(packedDepth / 65536.0);
     outColor = vec4(depthR, depthG, depthB, reactive) / 255.0;
-    outAsrDepth = clamp(v_depth, 0.0, 1.0);
+    // Geometry Dash is a 2D orthographic scene. Use a single sprite plane
+    // (0.5) and far background (1.0); never feed painter-order depth as camera depth.
+    outAsrDepth = 0.5;
     gl_FragDepth = clamp(v_depth, 0.0, 1.0);
 }
 )glsl";
