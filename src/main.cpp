@@ -14,9 +14,6 @@
 #include "render/MotionVectorSidecar.hpp"
 #include "render/DepthProxyHistory.hpp"
 #include "render/DepthProxyRenderer.hpp"
-#ifdef GEODE_IS_ANDROID
-    #include "render/FeatureVulkanRuntime.hpp"
-#endif
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
 
@@ -177,9 +174,6 @@ namespace {
     // Retain capacity across frames; SGSR2 batch traversal can contain many sprites.
     std::vector<CCSprite*> g_depthSpritesScratch;
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
-#ifdef GEODE_IS_ANDROID
-    bv::render::FeatureVulkanRuntime g_featureVulkanRuntime;
-#endif
     // Keep CPU motion capture dormant until SGSR2 or Android frame generation consumes it.
     // This avoids per-sprite map/projection work in ordinary spatial-only rendering.
     bool g_motionHistoryFrameActive = false;
@@ -2127,12 +2121,10 @@ namespace {
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
     installAndroidEglSwapHook();
-    // ANGLE remains the sole owner of the game's GLES -> Vulkan device,
-    // queue, images, and presentation path. A separately-created VkDevice
-    // cannot access ANGLE's private VkImage/VkDevice resources, so do not
-    // initialize the old standalone feature device here. Feature work must
-    // use an explicit shared-resource bridge (AHardwareBuffer/EGLImage plus
-    // cross-API synchronization) before it can be enabled safely.
+    // ANGLE is the sole owner of the game's GLES -> Vulkan device, queues,
+    // images, and presentation. Feature passes must use explicitly shared
+    // AHardwareBuffer/EGLImage resources with cross-API synchronization;
+    // never create a second Vulkan device and assume it can see ANGLE images.
 #endif
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
