@@ -15,6 +15,7 @@
 #include "render/DepthProxyHistory.hpp"
 #include "render/DepthProxyRenderer.hpp"
 #ifdef GEODE_IS_ANDROID
+#include "angle/FalkanaAngleComputeBackend.hpp"
 #endif
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
@@ -177,6 +178,8 @@ namespace {
     std::vector<CCSprite*> g_depthSpritesScratch;
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
 #ifdef GEODE_IS_ANDROID
+    bv::angle::FalkanaAngleComputeBackend g_angleComputeBackend;
+    std::atomic<bool> g_angleComputeBackendChecked{false};
 #endif
     // Keep CPU motion capture dormant until SGSR2 or Android frame generation consumes it.
     // This avoids per-sprite map/projection work in ordinary spatial-only rendering.
@@ -929,6 +932,20 @@ namespace {
 #endif
 
     void renderSceneWithPostProcessing(auto&& visitNext) {
+#ifdef GEODE_IS_ANDROID
+        // Initialize lazily on the render thread, after Cocos has made its EGL
+        // context current. This backend refuses to run unless the private ANGLE
+        // handshake confirms ContextVk owns the current context.
+        if (!g_angleComputeBackendChecked.exchange(true, std::memory_order_acq_rel)) {
+            bv::angle::FalkanaAngleComputeBackend::Limits limits;
+            if (g_angleComputeBackend.initialize(&limits)) {
+                log::info("[FalkanaANGLE] compute backend ready: max invocations={} SSBO bindings={}",
+                    limits.maxWorkGroupInvocations, limits.maxStorageBufferBindings);
+            } else {
+                log::info("[FalkanaANGLE] compute backend unavailable; patched ANGLE Vulkan context not confirmed");
+            }
+        }
+#endif
         auto const config = selectedPostProcessConfig();
         GLint callerFramebuffer = 0;
         std::array<GLint, 4> callerViewport = {};
