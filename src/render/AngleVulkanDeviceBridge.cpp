@@ -72,7 +72,7 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     };
     EGLAttrib rawInstance = 0, rawPhysical = 0, rawVkDevice = 0, rawQueue = 0;
     EGLAttrib rawFamily = 0, rawGetInstanceProc = 0, rawVersion = 0;
-    if (!queryHandle(EGL_VULKAN_VERSION_ANGLE, rawVersion) ||
+    if (queryDevice(device, EGL_VULKAN_QUEUE_FAMILIY_INDEX_ANGLE, &rawFamily) != EGL_TRUE ||\n        !queryHandle(EGL_VULKAN_VERSION_ANGLE, rawVersion) ||
         !queryHandle(EGL_VULKAN_INSTANCE_ANGLE, rawInstance) ||
         !queryHandle(EGL_VULKAN_PHYSICAL_DEVICE_ANGLE, rawPhysical) ||
         !queryHandle(EGL_VULKAN_DEVICE_ANGLE, rawVkDevice) ||
@@ -104,7 +104,7 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
         VK_VERSION_MINOR(properties.apiVersion) < 1)
         return false;
 
-    const auto family = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(rawFamily));
+    const auto family = static_cast<std::uint32_t>(rawFamily);
     std::uint32_t count = 0;
     getQueueFamilies(physical, &count, nullptr);
     if (family >= count) return false;
