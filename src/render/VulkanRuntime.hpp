@@ -1,0 +1,38 @@
+#pragma once
+#include <vulkan/vulkan.h>
+#include <cstdint>
+#include <mutex>
+#include <string>
+namespace bv::render {
+struct VulkanDeviceInfo {
+    std::string name, driver;
+    std::uint32_t apiVersion = 0, vendorID = 0, deviceID = 0;
+    std::uint32_t graphicsQueueFamily = UINT32_MAX, computeQueueFamily = UINT32_MAX;
+    bool supportsGraphics = false, supportsCompute = false;
+};
+class VulkanRuntime final {
+public:
+    VulkanRuntime() = default;
+    ~VulkanRuntime();
+    VulkanRuntime(const VulkanRuntime&) = delete;
+    VulkanRuntime& operator=(const VulkanRuntime&) = delete;
+    // Creates an independent native Vulkan 1.1 device; does not take over Cocos presentation.
+    bool initialize(std::string& error);
+    void shutdown();
+    bool ready() const;
+    VulkanDeviceInfo deviceInfo() const;
+    VkInstance instance() const;
+    VkPhysicalDevice physicalDevice() const;
+    VkDevice device() const;
+    VkQueue graphicsQueue() const;
+    VkQueue computeQueue() const;
+private:
+    void shutdownUnlocked();
+    mutable std::mutex m_mutex;
+    VkInstance m_instance = VK_NULL_HANDLE;
+    VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
+    VkDevice m_device = VK_NULL_HANDLE;
+    VkQueue m_graphicsQueue = VK_NULL_HANDLE, m_computeQueue = VK_NULL_HANDLE;
+    VulkanDeviceInfo m_info{};
+};
+} // namespace bv::render
