@@ -562,6 +562,9 @@ AngleGetPlatformDisplay gAngleGetPlatformDisplayExt = nullptr;
 constexpr EGLenum FALKANA_EGL_PLATFORM_ANGLE = 0x3202;
 constexpr EGLint FALKANA_EGL_PLATFORM_ANGLE_TYPE = 0x3203;
 constexpr EGLint FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN = 0x3450;
+constexpr EGLint FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE = 0x3209;
+constexpr EGLint FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE = 0x320A;
+constexpr EGLint FALKANA_EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED = 0x3451;
 
 bool isPinnedArm64Elf(const geode::ByteVector& bytes) {
     if (bytes.size() < sizeof(Elf64_Ehdr)) return false;
@@ -727,7 +730,12 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                 gAngleGlesDispatchReady.store(true);
                 log::info("FALKANA_ANGLE_GLES_PATCH status=COMMITTED slots=85");
             }
-            const EGLint attrs[] = {FALKANA_EGL_PLATFORM_ANGLE_TYPE, FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN, EGL_NONE};
+            const EGLint attrs[] = {
+                FALKANA_EGL_PLATFORM_ANGLE_TYPE, FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN,
+                FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE, FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE,
+                FALKANA_EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED, EGL_FALSE,
+                EGL_NONE
+            };
             EGLDisplay angleDisplay = gAngleGetPlatformDisplayExt(FALKANA_EGL_PLATFORM_ANGLE, reinterpret_cast<void*>(d), attrs);
             if (angleDisplay != EGL_NO_DISPLAY) {
                 gAngleGameThreadRouting.store(true);
@@ -875,6 +883,8 @@ void runAnglePrivateVulkanProbe() {
 
     const EGLint displayAttrs[] = {
         FALKANA_EGL_PLATFORM_ANGLE_TYPE, FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN,
+        FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE, FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE,
+        FALKANA_EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED, EGL_FALSE,
         EGL_NONE
     };
     EGLDisplay display = gAngleGetPlatformDisplayExt(
