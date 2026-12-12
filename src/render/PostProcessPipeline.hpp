@@ -33,6 +33,9 @@ namespace bv::render {
         void reset();
 
         GLuint currentTexture() const;
+#if defined(GEODE_IS_ANDROID64)
+        EGLImageKHR currentEglImage();
+#endif
 
     private:
         bool initialize();
@@ -44,6 +47,10 @@ namespace bv::render {
         // Ping-pong scene targets share AHardwareBuffer allocations with ANGLE consumers.
         std::array<AngleSharedResourceBridge, 2> m_sharedTargets;
         bool m_sharedTargetsActive = false;
+#if defined(GEODE_IS_ANDROID64)
+        std::array<AngleSharedResourceBridge, 2> m_exportedTargets;
+        std::array<GLuint, 2> m_exportedTextureNames = {};
+#endif
 #endif
         std::array<GLuint, 2> m_framebuffers = {};
         GLuint m_depthStencilRenderbuffer = 0;
