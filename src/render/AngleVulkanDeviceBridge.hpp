@@ -17,8 +17,9 @@ namespace bv::render {
 class AngleVulkanDeviceBridge final {
 public:
     using GetProcAddress = __eglMustCastToProperFunctionPointerType (EGLAPIENTRYP)(const char*);
+    using QueryString = const char* (EGLAPIENTRYP)(EGLDisplay, EGLint);
 
-    bool initialize(EGLDisplay display, GetProcAddress getProcAddress);
+    bool initialize(EGLDisplay display, GetProcAddress getProcAddress, QueryString queryString);
     void reset();
 
     bool ready() const { return m_display != EGL_NO_DISPLAY && m_device != VK_NULL_HANDLE; }
