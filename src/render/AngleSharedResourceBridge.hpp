@@ -21,6 +21,7 @@ public:
 
     bool createRgba8(EGLDisplay display, uint32_t width, uint32_t height);
     bool createRgba16f(EGLDisplay display, uint32_t width, uint32_t height);
+    bool createRgba16fCompute(EGLDisplay display, uint32_t width, uint32_t height);
     // Wrap an existing GLES texture in an EGLImage for ANGLE Vulkan export.
     // The texture remains owned by its original renderer.
     bool createFromGlTexture(EGLDisplay display, GLuint texture);
@@ -43,7 +44,7 @@ public:
     bool waitNativeFenceFd(int fd) const;
 
 private:
-    bool create(EGLDisplay display, uint32_t width, uint32_t height, uint32_t format);
+    bool create(EGLDisplay display, uint32_t width, uint32_t height, uint32_t format, bool compute = false);
     using GetNativeClientBufferFn = EGLClientBuffer (EGLAPIENTRYP)(const AHardwareBuffer*);
     using CreateImageFn = EGLImageKHR (EGLAPIENTRYP)(EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint*);
     using DestroyImageFn = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLImageKHR);
