@@ -54,7 +54,9 @@ def main() -> None:
     assert "stage_angle_runtime.sh" in workflow
     assert 'ANGLE_REV="c760e700bbbb30f92e928f02e30e12e0e0b1876c"' in stage_script
     assert 'ANGLE_CORE_LIBRARIES=CUSTOM_BUILD' in stage_script
-    assert "Refusing to substitute stock Android ANGLE binaries." in stage_script
+    assert "CUSTOM_BUILD" in stage_script
+    assert "curl " not in stage_script
+    assert "CUSTOM_LIBS=(" in stage_script
     assert "readelf -h" in stage_script
     assert "resources/swappy" not in mod
     assert "Swappy" not in workflow
