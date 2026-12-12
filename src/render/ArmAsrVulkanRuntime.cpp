@@ -101,6 +101,7 @@ bool ArmAsrVulkanRuntime::createEffectContext(uint32_t width, uint32_t height) {
     if (m_contextCreated && m_width == width && m_height == height)
         return true;
     if (m_contextCreated) {
+        m_importedImages.clear();
         arm::ffxmFsr2ContextDestroy(&m_fsr2Context);
         m_contextCreated = false;
     }
@@ -117,6 +118,87 @@ bool ArmAsrVulkanRuntime::createEffectContext(uint32_t width, uint32_t height) {
     m_width = width;
     m_height = height;
     m_contextCreated = true;
+    return true;
+}
+
+bool ArmAsrVulkanRuntime::importEglImage(
+    EGLImageKHR image,
+    const arm::FfxmResourceDescription& description,
+    arm::FfxmResourceStates state,
+    wchar_t const* name,
+    arm::FfxmResource& outResource) {
+    outResource = {};
+    if (!m_ready || !m_angle || !m_angle->canExportEglImages() ||
+        image == EGL_NO_IMAGE_KHR ||
+        description.type != arm::FFXM_RESOURCE_TYPE_TEXTURE2D ||
+        !description.width || !description.height)
+        return false;
+
+    for (auto const& existing : m_importedImages) {
+        if (existing && existing->eglImage == image &&
+            existing->description.width == description.width &&
+            existing->description.height == description.height &&
+            existing->description.format == description.format &&
+            existing->description.usage == description.usage &&
+            existing->state == state) {
+            outResource = existing->resource;
+            return outResource.resource != nullptr;
+        }
+    }
+
+    auto imported = std::make_unique<ImportedImage>();
+    imported->eglImage = image;
+    imported->description = description;
+    imported->state = state;
+    if (!m_angle->exportEglImage(image, imported->image, imported->createInfo))
+        return false;
+
+    const auto& info = imported->createInfo;
+    if (info.imageType != VK_IMAGE_TYPE_2D ||
+        info.extent.width != description.width ||
+        info.extent.height != description.height ||
+        info.extent.depth != 1 || info.arrayLayers != 1 ||
+        info.samples != VK_SAMPLE_COUNT_1_BIT)
+        return false;
+
+    VkFormat expectedFormat = VK_FORMAT_UNDEFINED;
+    switch (description.format) {
+        case arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM:
+            expectedFormat = VK_FORMAT_R8G8B8A8_UNORM; break;
+        case arm::FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT:
+            expectedFormat = VK_FORMAT_R16G16B16A16_SFLOAT; break;
+        case arm::FFXM_SURFACE_FORMAT_R16G16_FLOAT:
+            expectedFormat = VK_FORMAT_R16G16_SFLOAT; break;
+        case arm::FFXM_SURFACE_FORMAT_R32G32_FLOAT:
+            expectedFormat = VK_FORMAT_R32G32_SFLOAT; break;
+        case arm::FFXM_SURFACE_FORMAT_R32_FLOAT:
+            expectedFormat = VK_FORMAT_R32_SFLOAT; break;
+        default:
+            return false;
+    }
+    if (info.format != expectedFormat)
+        return false;
+
+    VkImageUsageFlags requiredUsage = 0;
+    if (description.usage & arm::FFXM_RESOURCE_USAGE_UAV)
+        requiredUsage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    if (description.usage & arm::FFXM_RESOURCE_USAGE_RENDERTARGET)
+        requiredUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (description.usage & arm::FFXM_RESOURCE_USAGE_DEPTHTARGET)
+        requiredUsage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    if (description.usage == arm::FFXM_RESOURCE_USAGE_READ_ONLY)
+        requiredUsage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    if ((info.usage & requiredUsage) != requiredUsage)
+        return false;
+
+    imported->resource = arm::ffxmGetResourceVK(
+        &imported->image, description,
+        const_cast<wchar_t*>(name ? name : L"ANGLE shared image"), state);
+    if (!imported->resource.resource)
+        return false;
+
+    outResource = imported->resource;
+    m_importedImages.push_back(std::move(imported));
     return true;
 }
 
@@ -186,6 +268,7 @@ void ArmAsrVulkanRuntime::reset() {
     // are imported. Context destruction therefore has no outstanding ASR work.
     if (m_contextCreated) arm::ffxmFsr2ContextDestroy(&m_fsr2Context);
     m_contextCreated = false;
+    m_importedImages.clear();
     if (m_angle && m_fence && m_destroyFence)
         m_destroyFence(m_angle->device(), m_fence, nullptr);
     m_fence = VK_NULL_HANDLE;
