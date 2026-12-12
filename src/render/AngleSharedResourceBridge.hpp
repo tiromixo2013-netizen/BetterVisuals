@@ -29,6 +29,7 @@ public:
     uint32_t width() const { return m_width; }
     uint32_t height() const { return m_height; }
     AHardwareBuffer* hardwareBuffer() const { return m_buffer; }
+    EGLImageKHR eglImage() const { return m_image; }
     bool valid() const { return m_buffer && m_image != EGL_NO_IMAGE_KHR && m_texture != 0; }
 
     // Inserts a native fence after prior ANGLE/GLES work and returns an owned FD.
