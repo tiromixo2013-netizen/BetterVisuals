@@ -223,7 +223,7 @@ namespace bv::shaders::nis {
 #define NVTEX_SAMPLE_GREEN(x, sampler, pos) textureGather(x, pos, 1)
 #define NVTEX_SAMPLE_BLUE(x, sampler, pos) textureGather(x, pos, 2)
 #define NVTEX_STORE(x, pos, v) imageStore(x, NVI2(pos), v)
-#define saturate(x) clamp(x, 0, 1)
+#define saturate(x) clamp((x), NVF(0.0), NVF(1.0))
 #define lerp(a, b, x) mix(a, b, x)
 #define GroupMemoryBarrierWithGroupSync() groupMemoryBarrier(); barrier()
 #ifndef NIS_UNROLL
