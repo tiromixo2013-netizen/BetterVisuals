@@ -130,6 +130,13 @@ bool ArmAsrVulkanRuntime::createEffectContext(uint32_t renderWidth, uint32_t ren
     return true;
 }
 
+void ArmAsrVulkanRuntime::invalidateFrameResources() {
+    if (m_contextCreated) arm::ffxmFsr2ContextDestroy(&m_fsr2Context);
+    m_contextCreated = false;
+    m_importedImages.clear();
+    m_resetHistory = true;
+}
+
 bool ArmAsrVulkanRuntime::importEglImage(
     EGLImageKHR image,
     const arm::FfxmResourceDescription& description,
