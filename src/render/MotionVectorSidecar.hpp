@@ -20,6 +20,9 @@ public:
 
     bool render(MotionVectorHistory const& history, GLsizei width, GLsizei height);
     GLuint texture() const { return m_texture; }
+#if defined(GEODE_IS_ANDROID64)
+    EGLImageKHR asrEglImage();
+#endif
     bool valid() const { return m_valid; }
     void discardTransientOutput();
     void reset();
@@ -37,6 +40,9 @@ private:
 #if defined(GEODE_IS_ANDROID)
     AngleSharedResourceBridge m_sharedTexture;
     bool m_sharedTextureActive = false;
+#if defined(GEODE_IS_ANDROID64)
+    AngleSharedResourceBridge m_exportedTexture;
+#endif
 #endif
     GLuint m_framebuffer = 0;
     GLint m_positionLocation = -1;
