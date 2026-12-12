@@ -1023,21 +1023,21 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     }
     return r;
 }
-// Read a tiny center patch from ANGLE's game backbuffer before presentation.
-// This is intentionally limited to the first three swaps and does not alter GL state.
-void probeAngleBackbufferBeforeSwap(EGLDisplay display, EGLSurface surface) {
+// Snapshot ANGLE's active draw state immediately before presentation.
+// Query-only: no framebuffer readback, resource mutation, or GL state changes.
+void inspectAnglePresentationState(EGLDisplay display, EGLSurface surface) {
     static std::atomic<unsigned> probeCount{0};
     const unsigned probe = probeCount.fetch_add(1) + 1;
     if (probe > 3) return;
 
     using GetIntegervFn = void (*)(unsigned int, int*);
-    using ReadPixelsFn = void (*)(int, int, int, int, unsigned int, unsigned int, void*);
+    using IsEnabledFn = unsigned char (*)(unsigned int);
     auto getIntegerv = reinterpret_cast<GetIntegervFn>(
         gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glGetIntegerv") : nullptr);
-    auto readPixels = reinterpret_cast<ReadPixelsFn>(
-        gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glReadPixels") : nullptr);
-    if (!getIntegerv || !readPixels || !gAngle_eglQuerySurface) {
-        log::warn("FALKANA_ANGLE_BACKBUFFER_PROBE probe={} status=SKIPPED reason=GL_READBACK_ENTRYPOINT_UNAVAILABLE",
+    auto isEnabled = reinterpret_cast<IsEnabledFn>(
+        gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glIsEnabled") : nullptr);
+    if (!getIntegerv || !isEnabled || !gAngle_eglQuerySurface) {
+        log::warn("FALKANA_ANGLE_PRESENT_STATE probe={} status=SKIPPED reason=GL_QUERY_ENTRYPOINT_UNAVAILABLE",
             probe);
         return;
     }
@@ -1048,46 +1048,28 @@ void probeAngleBackbufferBeforeSwap(EGLDisplay display, EGLSurface surface) {
         gAngle_eglQuerySurface(display, surface, EGL_HEIGHT, &height) == EGL_TRUE &&
         width > 0 && height > 0;
     if (!sizeOk) {
-        log::warn("FALKANA_ANGLE_BACKBUFFER_PROBE probe={} status=SKIPPED reason=SURFACE_SIZE_UNAVAILABLE",
+        log::warn("FALKANA_ANGLE_PRESENT_STATE probe={} status=SKIPPED reason=SURFACE_SIZE_UNAVAILABLE",
             probe);
         return;
     }
 
-    int framebuffer = -1;
-    int viewport[4]{};
+    int framebuffer = -1, program = -1, arrayBuffer = -1, elementBuffer = -1;
+    int viewport[4]{}, scissor[4]{};
     getIntegerv(0x8CA6u, &framebuffer); // GL_FRAMEBUFFER_BINDING
+    getIntegerv(0x8B8Du, &program);     // GL_CURRENT_PROGRAM
+    getIntegerv(0x8894u, &arrayBuffer); // GL_ARRAY_BUFFER_BINDING
+    getIntegerv(0x8895u, &elementBuffer); // GL_ELEMENT_ARRAY_BUFFER_BINDING
     getIntegerv(0x0BA2u, viewport);     // GL_VIEWPORT
+    getIntegerv(0x0C10u, scissor);      // GL_SCISSOR_BOX
 
-    constexpr int kPatch = 16;
-    const int patchWidth = std::min(kPatch, width);
-    const int patchHeight = std::min(kPatch, height);
-    const int x = std::max(0, (width - patchWidth) / 2);
-    const int y = std::max(0, (height - patchHeight) / 2);
-    std::array<std::uint8_t, kPatch * kPatch * 4> pixels{};
-    readPixels(x, y, patchWidth, patchHeight, 0x1908u, 0x1401u, pixels.data()); // RGBA/UNSIGNED_BYTE
-
-    unsigned nonBlack = 0, alphaNonZero = 0;
-    unsigned minRgb = 255, maxRgb = 0;
-    std::uint64_t hash = 1469598103934665603ull;
-    const unsigned pixelCount = static_cast<unsigned>(patchWidth * patchHeight);
-    for (unsigned i = 0; i < pixelCount; ++i) {
-        const unsigned offset = i * 4;
-        const unsigned r = pixels[offset], g = pixels[offset + 1], b = pixels[offset + 2];
-        const unsigned a = pixels[offset + 3];
-        if (r || g || b) ++nonBlack;
-        if (a) ++alphaNonZero;
-        minRgb = std::min(minRgb, std::min(r, std::min(g, b)));
-        maxRgb = std::max(maxRgb, std::max(r, std::max(g, b)));
-        for (unsigned c = 0; c < 4; ++c) {
-            hash ^= pixels[offset + c];
-            hash *= 1099511628211ull;
-        }
-    }
-
-    log::info("FALKANA_ANGLE_BACKBUFFER_PROBE probe={} status=READ pixels={}x{} surface={}x{} framebuffer={} viewport={},{},{},{} non_black={} alpha_nonzero={} rgb_range={}-{} hash=0x{:016x}",
-        probe, patchWidth, patchHeight, width, height, framebuffer,
+    log::info("FALKANA_ANGLE_PRESENT_STATE probe={} status=QUERY surface={}x{} framebuffer={} program={} array_buffer={} element_buffer={} viewport={},{},{},{} scissor={},{},{},{} blend={} scissor_test={} depth_test={} stencil_test={}",
+        probe, width, height, framebuffer, program, arrayBuffer, elementBuffer,
         viewport[0], viewport[1], viewport[2], viewport[3],
-        nonBlack, alphaNonZero, minRgb, maxRgb, hash);
+        scissor[0], scissor[1], scissor[2], scissor[3],
+        isEnabled(0x0BE2u) ? "yes" : "no", // GL_BLEND
+        isEnabled(0x0C11u) ? "yes" : "no", // GL_SCISSOR_TEST
+        isEnabled(0x0B71u) ? "yes" : "no", // GL_DEPTH_TEST
+        isEnabled(0x0B90u) ? "yes" : "no"); // GL_STENCIL_TEST
 }
 
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
@@ -1097,7 +1079,7 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
-    probeAngleBackbufferBeforeSwap(d, s);
+    inspectAnglePresentationState(d, s);
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
     if (n == 1 || n % 120 == 0) {
