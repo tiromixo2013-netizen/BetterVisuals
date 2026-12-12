@@ -50,10 +50,10 @@ gn gen out/Android --args='target_os="android" target_cpu="arm64" arm_control_fl
 # does not expose the historical angle_apk aggregate target in this GN config.
 # Validate every label first so a missing target fails with useful diagnostics.
 ANGLE_TARGETS=(
-    //third_party/angle:libEGL_angle
-    //third_party/angle:libGLESv2_angle
-    //third_party/angle:libGLESv1_CM_angle
-    //third_party/angle:libfeature_support_angle
+    //:libEGL
+    //:libGLESv2
+    //:libGLESv1_CM
+    //:libfeature_support
 )
 for target in "${ANGLE_TARGETS[@]}"; do
     if ! gn desc out/Android "$target" >/dev/null 2>&1; then
