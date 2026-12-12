@@ -29,6 +29,8 @@ ANDROID_EGL_INTEROP_FILES = {
     "src/render/PostProcessPipeline.hpp",
     "src/render/MotionVectorSidecar.cpp",
     "src/render/MotionVectorSidecar.hpp",
+    "src/render/DepthProxyRenderer.cpp",
+    "src/render/DepthProxyRenderer.hpp",
 }
 
 OPTIONAL_GLES3_FILES = {
