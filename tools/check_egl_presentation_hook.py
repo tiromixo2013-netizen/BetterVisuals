@@ -41,14 +41,17 @@ def main() -> None:
     assert "Mod::get()->hook(" in source
     assert "tulip::hook::TulipConvention::Cdecl" in source
     assert "installAndroidEglSwapHook();" in source
-    assert "add_subdirectory(third_party/ArmASR" in cmake
-    assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" not in cmake
-    assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
-    assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
-    assert "Android API 24 or newer" in cmake
-    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api ${BV_VULKAN_LIBRARY})" in cmake
-    assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" in cmake
-    assert "FeatureVulkanRuntime.cpp" in cmake
+    # Feature execution is disabled at the Geode layer until ANGLE's internal
+    # Vulkan bridge exists. No private Vulkan device or GLES ASR backend.
+    assert "FeatureVulkanRuntime.cpp" not in cmake
+    assert "ArmAsrGlesBackend.cpp" not in cmake
+    assert "ArmAsrFfxmResourceBridge.cpp" not in cmake
+    assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
+    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
+    assert "g_featureVulkanRuntime" not in source
+    assert "vkCreateInstance" not in source
+    assert "vkCreateDevice" not in source
+    assert "vkQueueSubmit" not in source
 
     print("Android EGL real-first predictive presentation checks passed (static only).")
 
