@@ -83,6 +83,30 @@ bool VulkanRuntime::initialize(std::string& error) {
     m_physicalDevice=chosen;
     vkGetDeviceQueue(m_device,graphics,0,&m_graphicsQueue);
     vkGetDeviceQueue(m_device,compute,0,&m_computeQueue);
+    VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    poolInfo.queueFamilyIndex = graphics;
+    poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT |
+                     VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    result = vkCreateCommandPool(m_device, &poolInfo, nullptr, &m_graphicsCommandPool);
+    if (result != VK_SUCCESS) {
+        error = "vkCreateCommandPool failed: " + std::to_string(result);
+        shutdownUnlocked(); return false;
+    }
+    VkCommandBufferAllocateInfo commandInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    commandInfo.commandPool = m_graphicsCommandPool;
+    commandInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    commandInfo.commandBufferCount = 1;
+    result = vkAllocateCommandBuffers(m_device, &commandInfo, &m_immediateCommandBuffer);
+    if (result != VK_SUCCESS) {
+        error = "vkAllocateCommandBuffers failed: " + std::to_string(result);
+        shutdownUnlocked(); return false;
+    }
+    VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    result = vkCreateFence(m_device, &fenceInfo, nullptr, &m_immediateFence);
+    if (result != VK_SUCCESS) {
+        error = "vkCreateFence failed: " + std::to_string(result);
+        shutdownUnlocked(); return false;
+    }
     m_info.name=chosenProps.deviceName; m_info.driver=versionString(chosenProps.driverVersion);
     m_info.apiVersion=chosenProps.apiVersion; m_info.vendorID=chosenProps.vendorID; m_info.deviceID=chosenProps.deviceID;
     m_info.graphicsQueueFamily=graphics; m_info.computeQueueFamily=compute;
@@ -90,8 +114,17 @@ bool VulkanRuntime::initialize(std::string& error) {
     error.clear(); return true;
 }
 void VulkanRuntime::shutdownUnlocked() {
-    if (m_device) { vkDeviceWaitIdle(m_device); vkDestroyDevice(m_device,nullptr); }
+    if (m_device) {
+        vkDeviceWaitIdle(m_device);
+        if (m_immediateFence) vkDestroyFence(m_device, m_immediateFence, nullptr);
+        m_immediateFence = VK_NULL_HANDLE;
+        m_immediateCommandBuffer = VK_NULL_HANDLE;
+        if (m_graphicsCommandPool) vkDestroyCommandPool(m_device, m_graphicsCommandPool, nullptr);
+        m_graphicsCommandPool = VK_NULL_HANDLE;
+        vkDestroyDevice(m_device,nullptr);
+    }
     m_device=VK_NULL_HANDLE; m_graphicsQueue=VK_NULL_HANDLE; m_computeQueue=VK_NULL_HANDLE; m_physicalDevice=VK_NULL_HANDLE;
+    m_graphicsCommandPool = VK_NULL_HANDLE; m_immediateCommandBuffer = VK_NULL_HANDLE; m_immediateFence = VK_NULL_HANDLE;
     if (m_instance) vkDestroyInstance(m_instance,nullptr);
     m_instance=VK_NULL_HANDLE; m_info={};
 }
@@ -103,4 +136,33 @@ VkPhysicalDevice VulkanRuntime::physicalDevice() const { std::lock_guard<std::mu
 VkDevice VulkanRuntime::device() const { std::lock_guard<std::mutex> lock(m_mutex); return m_device; }
 VkQueue VulkanRuntime::graphicsQueue() const { std::lock_guard<std::mutex> lock(m_mutex); return m_graphicsQueue; }
 VkQueue VulkanRuntime::computeQueue() const { std::lock_guard<std::mutex> lock(m_mutex); return m_computeQueue; }
+VkCommandPool VulkanRuntime::graphicsCommandPool() const { std::lock_guard<std::mutex> lock(m_mutex); return m_graphicsCommandPool; }
+VkCommandBuffer VulkanRuntime::immediateCommandBuffer() const { std::lock_guard<std::mutex> lock(m_mutex); return m_immediateCommandBuffer; }
+bool VulkanRuntime::executeImmediate(void (*record)(VkCommandBuffer, void*), void* userData, std::string& error) {
+    if (!record) { error = "Immediate command callback is null"; return false; }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_device || !m_graphicsQueue || !m_graphicsCommandPool || !m_immediateCommandBuffer || !m_immediateFence) {
+        error = "Vulkan runtime is not ready"; return false;
+    }
+    VkResult result = vkWaitForFences(m_device, 1, &m_immediateFence, VK_TRUE, UINT64_MAX);
+    if (result != VK_SUCCESS && result != VK_TIMEOUT) { error = "vkWaitForFences failed: " + std::to_string(result); return false; }
+    result = vkResetFences(m_device, 1, &m_immediateFence);
+    if (result != VK_SUCCESS) { error = "vkResetFences failed: " + std::to_string(result); return false; }
+    result = vkResetCommandBuffer(m_immediateCommandBuffer, 0);
+    if (result != VK_SUCCESS) { error = "vkResetCommandBuffer failed: " + std::to_string(result); return false; }
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    result = vkBeginCommandBuffer(m_immediateCommandBuffer, &begin);
+    if (result != VK_SUCCESS) { error = "vkBeginCommandBuffer failed: " + std::to_string(result); return false; }
+    record(m_immediateCommandBuffer, userData);
+    result = vkEndCommandBuffer(m_immediateCommandBuffer);
+    if (result != VK_SUCCESS) { error = "vkEndCommandBuffer failed: " + std::to_string(result); return false; }
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1; submit.pCommandBuffers = &m_immediateCommandBuffer;
+    result = vkQueueSubmit(m_graphicsQueue, 1, &submit, m_immediateFence);
+    if (result != VK_SUCCESS) { error = "vkQueueSubmit failed: " + std::to_string(result); return false; }
+    result = vkWaitForFences(m_device, 1, &m_immediateFence, VK_TRUE, UINT64_MAX);
+    if (result != VK_SUCCESS) { error = "Immediate Vulkan submission did not complete: " + std::to_string(result); return false; }
+    error.clear(); return true;
+}
 } // namespace bv::render
