@@ -1,8 +1,9 @@
 #pragma once
 
 #include <Geode/cocos/platform/CCGL.h>
-#if defined(GEODE_IS_ANDROID)
+#if __has_include(<EGL/egl.h>)
 #include <EGL/egl.h>
+#define BV_GL_HAS_EGL_GET_PROC_ADDRESS 1
 #endif
 
 namespace bv::render::gl {
@@ -10,7 +11,7 @@ namespace bv::render::gl {
     // GLES2 headers do not declare the GLES3 core invalidation entrypoint.
     // Resolve the GLES3 core symbol at runtime; silently skip on GLES2 devices.
     inline void discardFramebufferAttachment(GLenum target, GLenum attachment) {
-#if defined(GEODE_IS_ANDROID)
+#if defined(BV_GL_HAS_EGL_GET_PROC_ADDRESS)
         using DiscardProc = void (*)(GLenum, GLsizei, GLenum const*);
         static auto invalidate = reinterpret_cast<DiscardProc>(
             eglGetProcAddress("glInvalidateFramebuffer")
