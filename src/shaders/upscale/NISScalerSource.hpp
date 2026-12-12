@@ -291,15 +291,15 @@ NVF4 GetEdgeMap(NVF p[4][4], NVI i, NVI j)
 NVF4 GetEdgeMap(NVF p[5][5], NVI i, NVI j)
 #endif
 {
-    const NVF g_0 = abs(p[0 + i][0 + j] + p[0 + i][1 + j] + p[0 + i][2 + j] - p[2 + i][0 + j] - p[2 + i][1 + j] - p[2 + i][2 + j]);
-    const NVF g_45 = abs(p[1 + i][0 + j] + p[0 + i][0 + j] + p[0 + i][1 + j] - p[2 + i][1 + j] - p[2 + i][2 + j] - p[1 + i][2 + j]);
-    const NVF g_90 = abs(p[0 + i][0 + j] + p[1 + i][0 + j] + p[2 + i][0 + j] - p[0 + i][2 + j] - p[1 + i][2 + j] - p[2 + i][2 + j]);
-    const NVF g_135 = abs(p[1 + i][0 + j] + p[2 + i][0 + j] + p[2 + i][1 + j] - p[0 + i][1 + j] - p[0 + i][2 + j] - p[1 + i][2 + j]);
+    NVF g_0 = abs(p[0 + i][0 + j] + p[0 + i][1 + j] + p[0 + i][2 + j] - p[2 + i][0 + j] - p[2 + i][1 + j] - p[2 + i][2 + j]);
+    NVF g_45 = abs(p[1 + i][0 + j] + p[0 + i][0 + j] + p[0 + i][1 + j] - p[2 + i][1 + j] - p[2 + i][2 + j] - p[1 + i][2 + j]);
+    NVF g_90 = abs(p[0 + i][0 + j] + p[1 + i][0 + j] + p[2 + i][0 + j] - p[0 + i][2 + j] - p[1 + i][2 + j] - p[2 + i][2 + j]);
+    NVF g_135 = abs(p[1 + i][0 + j] + p[2 + i][0 + j] + p[2 + i][1 + j] - p[0 + i][1 + j] - p[0 + i][2 + j] - p[1 + i][2 + j]);
 
-    const NVF g_0_90_max = max(g_0, g_90);
-    const NVF g_0_90_min = min(g_0, g_90);
-    const NVF g_45_135_max = max(g_45, g_135);
-    const NVF g_45_135_min = min(g_45, g_135);
+    NVF g_0_90_max = max(g_0, g_90);
+    NVF g_0_90_min = min(g_0, g_90);
+    NVF g_45_135_max = max(g_45, g_135);
+    NVF g_45_135_min = min(g_45, g_135);
 
     NVF e_0_90 = 0;
     NVF e_45_135 = 0;
@@ -396,29 +396,29 @@ void LoadFilterBanksSh(NVI i0) {
 
 NVF CalcLTI(NVF p0, NVF p1, NVF p2, NVF p3, NVF p4, NVF p5, NVI phase_index)
 {
-    const NVB selector = (phase_index <= kPhaseCount / 2);
+    NVB selector = (phase_index <= kPhaseCount / 2);
     NVF sel = selector ? p0 : p3;
-    const NVF a_min = min(min(p1, p2), sel);
-    const NVF a_max = max(max(p1, p2), sel);
+    NVF a_min = min(min(p1, p2), sel);
+    NVF a_max = max(max(p1, p2), sel);
     sel = selector ? p2 : p5;
-    const NVF b_min = min(min(p3, p4), sel);
-    const NVF b_max = max(max(p3, p4), sel);
+    NVF b_min = min(min(p3, p4), sel);
+    NVF b_max = max(max(p3, p4), sel);
 
-    const NVF a_cont = a_max - a_min;
-    const NVF b_cont = b_max - b_min;
+    NVF a_cont = a_max - a_min;
+    NVF b_cont = b_max - b_min;
 
-    const NVF cont_ratio = max(a_cont, b_cont) / (min(a_cont, b_cont) + kEps);
+    NVF cont_ratio = max(a_cont, b_cont) / (min(a_cont, b_cont) + kEps);
     return (1.0f - saturate((cont_ratio - kMinContrastRatio) * kRatioNorm)) * kContrastBoost;
 }
 
-NVF4 GetInterpEdgeMap(const NVF4 edge[2][2], NVF phase_frac_x, NVF phase_frac_y)
+NVF4 GetInterpEdgeMap(NVF4 edge[2][2], NVF phase_frac_x, NVF phase_frac_y)
 {
     NVF4 h0 = lerp(edge[0][0], edge[0][1], phase_frac_x);
     NVF4 h1 = lerp(edge[1][0], edge[1][1], phase_frac_x);
     return lerp(h0, h1, phase_frac_y);
 }
 
-NVF EvalPoly6(const NVF pxl[6], NVI phase_int)
+NVF EvalPoly6(NVF pxl[6], NVI phase_int)
 {
     NVF y = 0.f;
     {
@@ -438,15 +438,15 @@ NVF EvalPoly6(const NVF pxl[6], NVI phase_int)
     }
 
     // let's compute a piece-wise ramp based on luma
-    const NVF y_scale = 1.0f - saturate((y * (1.0f / NIS_SCALE_FLOAT) - kSharpStartY) * kSharpScaleY);
+    NVF y_scale = 1.0f - saturate((y * (1.0f / NIS_SCALE_FLOAT) - kSharpStartY) * kSharpScaleY);
 
     // scale the ramp to sharpen as a function of luma
-    const NVF y_sharpness = y_scale * kSharpStrengthScale + kSharpStrengthMin;
+    NVF y_sharpness = y_scale * kSharpStrengthScale + kSharpStrengthMin;
 
     y_usm *= y_sharpness;
 
     // scale the ramp to limit USM as a function of luma
-    const NVF y_sharpness_limit = (y_scale * kSharpLimitScale + kSharpLimitMin) * y;
+    NVF y_sharpness_limit = (y_scale * kSharpLimitScale + kSharpLimitMin) * y;
 
     y_usm = min(y_sharpness_limit, max(-y_sharpness_limit, y_usm));
     // reduce ringing
@@ -455,7 +455,7 @@ NVF EvalPoly6(const NVF pxl[6], NVI phase_int)
     return y + y_usm;
 }
 
-NVF FilterNormal(const NVF p[6][6], NVI phase_x_frac_int, NVI phase_y_frac_int)
+NVF FilterNormal(NVF p[6][6], NVI phase_x_frac_int, NVI phase_y_frac_int)
 {
     NVF h_acc = 0.0f;
     NIS_UNROLL
@@ -603,10 +603,10 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
     NVI dstBlockX = NVI(NIS_BLOCK_WIDTH * blockIdx.x);
     NVI dstBlockY = NVI(NIS_BLOCK_HEIGHT * blockIdx.y);
 
-    const NVI srcBlockStartX = NVI(floor((dstBlockX + 0.5f) * kScaleX - 0.5f));
-    const NVI srcBlockStartY = NVI(floor((dstBlockY + 0.5f) * kScaleY - 0.5f));
-    const NVI srcBlockEndX = NVI(ceil((dstBlockX + NIS_BLOCK_WIDTH + 0.5f) * kScaleX - 0.5f));
-    const NVI srcBlockEndY = NVI(ceil((dstBlockY + NIS_BLOCK_HEIGHT + 0.5f) * kScaleY - 0.5f));
+    NVI srcBlockStartX = NVI(floor((dstBlockX + 0.5f) * kScaleX - 0.5f));
+    NVI srcBlockStartY = NVI(floor((dstBlockY + 0.5f) * kScaleY - 0.5f));
+    NVI srcBlockEndX = NVI(ceil((dstBlockX + NIS_BLOCK_WIDTH + 0.5f) * kScaleX - 0.5f));
+    NVI srcBlockEndY = NVI(ceil((dstBlockY + NIS_BLOCK_HEIGHT + 0.5f) * kScaleY - 0.5f));
 
     NVI numTilePixelsX = srcBlockEndX - srcBlockStartX + kSupportSize - 1;
     NVI numTilePixelsY = srcBlockEndY - srcBlockStartY + kSupportSize - 1;
@@ -614,12 +614,12 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
     // round-up load region to even size since we're loading in 2x2 batches
     numTilePixelsX += numTilePixelsX & 0x1;
     numTilePixelsY += numTilePixelsY & 0x1;
-    const NVI numTilePixels = numTilePixelsX * numTilePixelsY;
+    NVI numTilePixels = numTilePixelsX * numTilePixelsY;
 
     // calculate the equivalent values for the edge map
-    const NVI numEdgeMapPixelsX = numTilePixelsX - kSupportSize + 2;
-    const NVI numEdgeMapPixelsY = numTilePixelsY - kSupportSize + 2;
-    const NVI numEdgeMapPixels = numEdgeMapPixelsX * numEdgeMapPixelsY;
+    NVI numEdgeMapPixelsX = numTilePixelsX - kSupportSize + 2;
+    NVI numEdgeMapPixelsY = numTilePixelsY - kSupportSize + 2;
+    NVI numEdgeMapPixels = numEdgeMapPixelsX * numEdgeMapPixelsY;
 
     // fill in input luma tile (shPixelsY) in batches of 2x2 pixels
     // we use texture gather to get extra support necessary
@@ -634,18 +634,18 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
             // - (kSupportSize - 1) / 2 to shift by the kernel support size
             NVF kShift = 0.5f - (kSupportSize - 1) / 2;
 #if NIS_VIEWPORT_SUPPORT
-            const NVF tx = (srcBlockStartX + px + kInputViewportOriginX + kShift) * kSrcNormX;
-            const NVF ty = (srcBlockStartY + py + kInputViewportOriginY + kShift) * kSrcNormY;
+            NVF tx = (srcBlockStartX + px + kInputViewportOriginX + kShift) * kSrcNormX;
+            NVF ty = (srcBlockStartY + py + kInputViewportOriginY + kShift) * kSrcNormY;
 #else
-            const NVF tx = (srcBlockStartX + px + kShift) * kSrcNormX;
-            const NVF ty = (srcBlockStartY + py + kShift) * kSrcNormY;
+            NVF tx = (srcBlockStartX + px + kShift) * kSrcNormX;
+            NVF ty = (srcBlockStartY + py + kShift) * kSrcNormY;
 #endif
             NVF p[2][2];
 #if NIS_TEXTURE_GATHER
             {
-                const NVF4 sr = NVTEX_SAMPLE_RED(in_texture, samplerLinearClamp, NVF2(tx, ty));
-                const NVF4 sg = NVTEX_SAMPLE_GREEN(in_texture, samplerLinearClamp, NVF2(tx, ty));
-                const NVF4 sb = NVTEX_SAMPLE_BLUE(in_texture, samplerLinearClamp, NVF2(tx, ty));
+                NVF4 sr = NVTEX_SAMPLE_RED(in_texture, samplerLinearClamp, NVF2(tx, ty));
+                NVF4 sg = NVTEX_SAMPLE_GREEN(in_texture, samplerLinearClamp, NVF2(tx, ty));
+                NVF4 sb = NVTEX_SAMPLE_BLUE(in_texture, samplerLinearClamp, NVF2(tx, ty));
 
                 p[0][0] = getY(NVF3(sr.w, sg.w, sb.w));
                 p[0][1] = getY(NVF3(sr.z, sg.z, sb.z));
@@ -662,7 +662,7 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
 #if NIS_NV12_SUPPORT
                     p[j][k] = NVTEX_SAMPLE(in_texture_y, samplerLinearClamp, NVF2(tx + k * kSrcNormX, ty + j * kSrcNormY));
 #else
-                    const NVF4 px = NVTEX_SAMPLE(in_texture, samplerLinearClamp, NVF2(tx + k * kSrcNormX, ty + j * kSrcNormY));
+                    NVF4 px = NVTEX_SAMPLE(in_texture, samplerLinearClamp, NVF2(tx + k * kSrcNormX, ty + j * kSrcNormY));
                     p[j][k] = getY(px.xyz);
 #endif
                 }
@@ -707,17 +707,17 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
     GroupMemoryBarrierWithGroupSync();
 
     // output coord within a tile
-    const NVI2 pos = NVI2(NVU(threadIdx) % NVU(NIS_BLOCK_WIDTH), NVU(threadIdx) / NVU(NIS_BLOCK_WIDTH));
+    NVI2 pos = NVI2(NVU(threadIdx) % NVU(NIS_BLOCK_WIDTH), NVU(threadIdx) / NVU(NIS_BLOCK_WIDTH));
     // x coord inside the output image
-    const NVI dstX = dstBlockX + pos.x;
+    NVI dstX = dstBlockX + pos.x;
     // x coord inside the input image
-    const NVF srcX = (0.5f + dstX) * kScaleX - 0.5f;
+    NVF srcX = (0.5f + dstX) * kScaleX - 0.5f;
     // nearest integer part
-    const NVI px = NVI(floor(srcX) - srcBlockStartX);
+    NVI px = NVI(floor(srcX) - srcBlockStartX);
     // fractional part
-    const NVF fx = srcX - floor(srcX);
+    NVF fx = srcX - floor(srcX);
     // discretized phase
-    const NVI fx_int = NVI(fx * kPhaseCount);
+    NVI fx_int = NVI(fx * kPhaseCount);
 #if NIS_VIEWPORT_SUPPORT
     if (NVU(srcX) > kInputViewportWidth || NVU(dstX) > kOutputViewportWidth)
     {
@@ -727,22 +727,22 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
     for (NVI k = 0; k < NIS_BLOCK_WIDTH * NIS_BLOCK_HEIGHT / NIS_THREAD_GROUP_SIZE; ++k)
     {
         // y coord inside the output image
-        const NVI dstY = dstBlockY + pos.y + k * (NIS_THREAD_GROUP_SIZE / NIS_BLOCK_WIDTH);
+        NVI dstY = dstBlockY + pos.y + k * (NIS_THREAD_GROUP_SIZE / NIS_BLOCK_WIDTH);
         // y coord inside the input image
-        const NVF srcY = (0.5f + dstY) * kScaleY - 0.5f;
+        NVF srcY = (0.5f + dstY) * kScaleY - 0.5f;
 #if NIS_VIEWPORT_SUPPORT
         if (!(NVU(srcY) > kInputViewportHeight || NVU(dstY) > kOutputViewportHeight))
 #endif
         {
             // nearest integer part
-            const NVI py = NVI(floor(srcY) - srcBlockStartY);
+            NVI py = NVI(floor(srcY) - srcBlockStartY);
             // fractional part
-            const NVF fy = srcY - floor(srcY);
+            NVF fy = srcY - floor(srcY);
             // discretized phase
-            const NVI fy_int = NVI(fy * kPhaseCount);
+            NVI fy_int = NVI(fy * kPhaseCount);
 
             // generate weights for directional filters
-            const NVI startEdgeMapIdx = py * kEdgeMapPitch + px;
+            NVI startEdgeMapIdx = py * kEdgeMapPitch + px;
             NVF4 edge[2][2];
             NIS_UNROLL
             for (NVI i = 0; i < 2; i++)
@@ -754,10 +754,10 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
                     edge[i][j] = shEdgeMap[startEdgeMapIdx + (i * kEdgeMapPitch) + j];
                 }
             }
-            const NVF4 w = GetInterpEdgeMap(edge, fx, fy) * NIS_SCALE_INT;
+            NVF4 w = GetInterpEdgeMap(edge, fx, fy) * NIS_SCALE_INT;
 
             // load 6x6 support to regs
-            const NVI startTileIdx = py * kTilePitch + px;
+            NVI startTileIdx = py * kTilePitch + px;
             NVF p[6][6];
             {
                 NIS_UNROLL
@@ -772,7 +772,7 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
             }
 
             // weigth for luma
-            const NVF baseWeight = NIS_SCALE_FLOAT - w.x - w.y - w.z - w.w;
+            NVF baseWeight = NIS_SCALE_FLOAT - w.x - w.y - w.z - w.w;
 
             // final luma is a weighted product of directional & normal filters
             NVF opY = 0;
@@ -801,15 +801,15 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
 #endif
 
 #if NIS_HDR_MODE == NIS_HDR_MODE_LINEAR
-            const NVF kEps = 1e-4f;
-            const NVF kNorm = 1.0f / (NIS_SCALE_FLOAT * kHDRCompressionFactor);
-            const NVF opYN = max(opY, 0.0f) * kNorm;
-            const NVF corr = (opYN * opYN + kEps) / (max(getYLinear(NVF3(op.x, op.y, op.z)), 0.0f) + kEps);
+            NVF kEps = 1e-4f;
+            NVF kNorm = 1.0f / (NIS_SCALE_FLOAT * kHDRCompressionFactor);
+            NVF opYN = max(opY, 0.0f) * kNorm;
+            NVF corr = (opYN * opYN + kEps) / (max(getYLinear(NVF3(op.x, op.y, op.z)), 0.0f) + kEps);
             op.x *= corr;
             op.y *= corr;
             op.z *= corr;
 #else
-            const NVF corr = opY * (1.0f / NIS_SCALE_FLOAT) - y;
+            NVF corr = opY * (1.0f / NIS_SCALE_FLOAT) - y;
             op.x += corr;
             op.y += corr;
             op.z += corr;
@@ -837,22 +837,22 @@ void NVScaler(NVU2 blockIdx, NVU threadIdx)
 
 NVSHARED NVF shPixelsY[kNumPixelsY][kNumPixelsX];
 
-NVF CalcLTIFast(const NVF y[5])
+NVF CalcLTIFast(NVF y[5])
 {
-    const NVF a_min = min(min(y[0], y[1]), y[2]);
-    const NVF a_max = max(max(y[0], y[1]), y[2]);
+    NVF a_min = min(min(y[0], y[1]), y[2]);
+    NVF a_max = max(max(y[0], y[1]), y[2]);
 
-    const NVF b_min = min(min(y[2], y[3]), y[4]);
-    const NVF b_max = max(max(y[2], y[3]), y[4]);
+    NVF b_min = min(min(y[2], y[3]), y[4]);
+    NVF b_max = max(max(y[2], y[3]), y[4]);
 
-    const NVF a_cont = a_max - a_min;
-    const NVF b_cont = b_max - b_min;
+    NVF a_cont = a_max - a_min;
+    NVF b_cont = b_max - b_min;
 
-    const NVF cont_ratio = max(a_cont, b_cont) / (min(a_cont, b_cont) + kEps);
+    NVF cont_ratio = max(a_cont, b_cont) / (min(a_cont, b_cont) + kEps);
     return (1.0f - saturate((cont_ratio - kMinContrastRatio) * kRatioNorm)) * kContrastBoost;
 }
 
-NVF EvalUSM(const NVF pxl[5], const NVF sharpnessStrength, const NVF sharpnessLimit)
+NVF EvalUSM(NVF pxl[5], NVF sharpnessStrength, NVF sharpnessLimit)
 {
     // USM profile
     NVF y_usm = -0.6001f * pxl[1] + 1.2002f * pxl[2] - 0.6001f * pxl[3];
@@ -866,14 +866,14 @@ NVF EvalUSM(const NVF pxl[5], const NVF sharpnessStrength, const NVF sharpnessLi
     return y_usm;
 }
 
-NVF4 GetDirUSM(const NVF p[5][5])
+NVF4 GetDirUSM(NVF p[5][5])
 {
     // sharpness boost & limit are the same for all directions
-    const NVF scaleY = 1.0f - saturate((p[2][2] - kSharpStartY) * kSharpScaleY);
+    NVF scaleY = 1.0f - saturate((p[2][2] - kSharpStartY) * kSharpScaleY);
     // scale the ramp to sharpen as a function of luma
-    const NVF sharpnessStrength = scaleY * kSharpStrengthScale + kSharpStrengthMin;
+    NVF sharpnessStrength = scaleY * kSharpStrengthScale + kSharpStrengthMin;
     // scale the ramp to limit USM as a function of luma
-    const NVF sharpnessLimit = (scaleY * kSharpLimitScale + kSharpLimitMin) * p[2][2];
+    NVF sharpnessLimit = (scaleY * kSharpLimitScale + kSharpLimitMin) * p[2][2];
 
     NVF4 rval;
     // 0 deg filter
@@ -925,13 +925,13 @@ NVF4 GetDirUSM(const NVF p[5][5])
 //-----------------------------------------------------------------------------------------------
 void NVSharpen(NVU2 blockIdx, NVU threadIdx)
 {
-    const NVI dstBlockX = NVI(NIS_BLOCK_WIDTH * blockIdx.x);
-    const NVI dstBlockY = NVI(NIS_BLOCK_HEIGHT * blockIdx.y);
+    NVI dstBlockX = NVI(NIS_BLOCK_WIDTH * blockIdx.x);
+    NVI dstBlockY = NVI(NIS_BLOCK_HEIGHT * blockIdx.y);
 
     // fill in input luma tile in batches of 2x2 pixels
     // we use texture gather to get extra support necessary
     // to compute 2x2 edge map outputs too
-    const NVF kShift = 0.5f - kSupportSize / 2;
+    NVF kShift = 0.5f - kSupportSize / 2;
 
     for (NVI i = NVI(threadIdx) * 2; i < kNumPixelsX * kNumPixelsY / 2; i += NIS_THREAD_GROUP_SIZE * 2)
     {
@@ -943,16 +943,16 @@ void NVSharpen(NVU2 blockIdx, NVU threadIdx)
             for (NVI dx = 0; dx < 2; dx++)
             {
 #if NIS_VIEWPORT_SUPPORT
-                const NVF tx = (dstBlockX + pos.x + kInputViewportOriginX + dx + kShift) * kSrcNormX;
-                const NVF ty = (dstBlockY + pos.y + kInputViewportOriginY + dy + kShift) * kSrcNormY;
+                NVF tx = (dstBlockX + pos.x + kInputViewportOriginX + dx + kShift) * kSrcNormX;
+                NVF ty = (dstBlockY + pos.y + kInputViewportOriginY + dy + kShift) * kSrcNormY;
 #else
-                const NVF tx = (dstBlockX + pos.x + dx + kShift) * kSrcNormX;
-                const NVF ty = (dstBlockY + pos.y + dy + kShift) * kSrcNormY;
+                NVF tx = (dstBlockX + pos.x + dx + kShift) * kSrcNormX;
+                NVF ty = (dstBlockY + pos.y + dy + kShift) * kSrcNormY;
 #endif
 #if NIS_NV12_SUPPORT
                 shPixelsY[pos.y + dy][pos.x + dx] = NVTEX_SAMPLE(in_texture_y, samplerLinearClamp, NVF2(tx, ty));
 #else
-                const NVF4 px = NVTEX_SAMPLE(in_texture, samplerLinearClamp, NVF2(tx, ty));
+                NVF4 px = NVTEX_SAMPLE(in_texture, samplerLinearClamp, NVF2(tx, ty));
                 shPixelsY[pos.y + dy][pos.x + dx] = getY(px.xyz);
 #endif
             }
@@ -963,7 +963,7 @@ void NVSharpen(NVU2 blockIdx, NVU threadIdx)
 
     for (NVI k = NVI(threadIdx); k < NIS_BLOCK_WIDTH * NIS_BLOCK_HEIGHT; k += NIS_THREAD_GROUP_SIZE)
     {
-        const NVI2 pos = NVI2(NVU(k) % NVU(NIS_BLOCK_WIDTH), NVU(k) / NVU(NIS_BLOCK_WIDTH));
+        NVI2 pos = NVI2(NVU(k) % NVU(NIS_BLOCK_WIDTH), NVU(k) / NVU(NIS_BLOCK_WIDTH));
 
         // load 5x5 support to regs
         NVF p[5][5];
@@ -984,11 +984,11 @@ void NVSharpen(NVU2 blockIdx, NVU threadIdx)
         NVF4 w = GetEdgeMap(p, kSupportSize / 2 - 1, kSupportSize / 2 - 1);
 
         // final USM is a weighted sum filter outputs
-        const NVF usmY = (dirUSM.x * w.x + dirUSM.y * w.y + dirUSM.z * w.z + dirUSM.w * w.w);
+        NVF usmY = (dirUSM.x * w.x + dirUSM.y * w.y + dirUSM.z * w.z + dirUSM.w * w.w);
 
         // do bilinear tap and correct rgb texel so it produces new sharpened luma
-        const NVI dstX = dstBlockX + pos.x;
-        const NVI dstY = dstBlockY + pos.y;
+        NVI dstX = dstBlockX + pos.x;
+        NVI dstY = dstBlockY + pos.y;
 
 #if NIS_VIEWPORT_SUPPORT
         NVF2 coord = NVF2((dstX + kInputViewportOriginX + 0.5f) * kSrcNormX, (dstY + kInputViewportOriginY + 0.5f) * kSrcNormY);
@@ -1007,11 +1007,11 @@ void NVSharpen(NVU2 blockIdx, NVU threadIdx)
             NVF4 op = NVTEX_SAMPLE(in_texture, samplerLinearClamp, coord);
 #endif
 #if NIS_HDR_MODE == NIS_HDR_MODE_LINEAR
-            const NVF kEps = 1e-4f * kHDRCompressionFactor * kHDRCompressionFactor;
+            NVF kEps = 1e-4f * kHDRCompressionFactor * kHDRCompressionFactor;
             NVF newY = p[2][2] + usmY;
             newY = max(newY, 0.0f);
-            const NVF oldY = p[2][2];
-            const NVF corr = (newY * newY + kEps) / (oldY * oldY + kEps);
+            NVF oldY = p[2][2];
+            NVF corr = (newY * newY + kEps) / (oldY * oldY + kEps);
             op.x *= corr;
             op.y *= corr;
             op.z *= corr;
