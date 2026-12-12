@@ -24,6 +24,7 @@ jobs:
         with:
           target: Android64
           sdk: 5.9.0
+          android-min-sdk: 24
           build-config: Release
       - name: Upload Android64 Geode artifact
         uses: actions/upload-artifact@v4
