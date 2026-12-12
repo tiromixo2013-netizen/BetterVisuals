@@ -21,6 +21,8 @@ public:
 
     bool createRgba8(EGLDisplay display, uint32_t width, uint32_t height);
     void reset();
+    // Drop GL names after EGL context loss without issuing GL deletes in the replacement context.
+    void abandonContext();
 
     GLuint texture() const { return m_texture; }
     uint32_t width() const { return m_width; }
