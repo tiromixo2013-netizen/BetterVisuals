@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/vulkan-angle-sgsr2-arm-asr
+      - integration/angle-shared-resource-bridge
   workflow_dispatch:
 
 permissions:
