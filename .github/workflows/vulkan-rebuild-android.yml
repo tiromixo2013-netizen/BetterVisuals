@@ -21,6 +21,8 @@ jobs:
           submodules: recursive
       - name: Fetch pinned upstream ANGLE source for Vulkan integration
         run: bash tools/fetch_angle_source.sh
+      - name: Apply Falkana ANGLE context ownership bridge
+        run: python3 tools/apply_angle_falkana_bridge.py build/angle-source
       - name: Verify ANGLE native compute integration points
         run: python3 tools/check_angle_compute_api.py build/angle-source
       - name: Stage pinned upstream ANGLE Vulkan runtime (ARM64)
