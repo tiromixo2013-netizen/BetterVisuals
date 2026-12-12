@@ -29,7 +29,7 @@ public:
     VkDevice device() const { return m_device; }
     VkQueue queue() const { return m_queue; }
     std::uint32_t queueFamily() const { return m_queueFamily; }
-    PFN_vkGetDeviceProcAddr deviceProcAddr() const { return m_getDeviceProcAddr; }
+    PFN_vkGetInstanceProcAddr instanceProcAddr() const { return m_getInstanceProcAddr; }\n    PFN_vkGetDeviceProcAddr deviceProcAddr() const { return m_getDeviceProcAddr; }
 
     // ANGLE protects its own queue with these paired calls. Call on the same
     // thread around submissions that use the borrowed ANGLE queue.
@@ -44,7 +44,7 @@ private:
     VkDevice m_device = VK_NULL_HANDLE;
     VkQueue m_queue = VK_NULL_HANDLE;
     std::uint32_t m_queueFamily = UINT32_MAX;
-    PFN_vkGetDeviceProcAddr m_getDeviceProcAddr = nullptr;
+    PFN_vkGetInstanceProcAddr m_getInstanceProcAddr = nullptr;\n    PFN_vkGetDeviceProcAddr m_getDeviceProcAddr = nullptr;
     void (EGLAPIENTRYP m_lockQueue)(EGLDisplay) = nullptr;
     void (EGLAPIENTRYP m_unlockQueue)(EGLDisplay) = nullptr;
 };
