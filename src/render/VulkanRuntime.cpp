@@ -1,11 +1,30 @@
 #include "VulkanRuntime.hpp"
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <array>
+#include <cstring>
 namespace bv::render {
 namespace {
 std::string versionString(std::uint32_t v) {
     return std::to_string(VK_VERSION_MAJOR(v)) + "." + std::to_string(VK_VERSION_MINOR(v)) +
            "." + std::to_string(VK_VERSION_PATCH(v));
+}
+bool hasInstanceExtension(char const* name) {
+    std::uint32_t count = 0;
+    if (vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr) != VK_SUCCESS) return false;
+    std::vector<VkExtensionProperties> properties(count);
+    if (vkEnumerateInstanceExtensionProperties(nullptr, &count, properties.data()) != VK_SUCCESS) return false;
+    return std::any_of(properties.begin(), properties.end(),
+        [name](VkExtensionProperties const& p) { return std::strcmp(p.extensionName, name) == 0; });
+}
+bool hasDeviceExtension(VkPhysicalDevice device, char const* name) {
+    std::uint32_t count = 0;
+    if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr) != VK_SUCCESS) return false;
+    std::vector<VkExtensionProperties> properties(count);
+    if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count, properties.data()) != VK_SUCCESS) return false;
+    return std::any_of(properties.begin(), properties.end(),
+        [name](VkExtensionProperties const& p) { return std::strcmp(p.extensionName, name) == 0; });
 }
 }
 VulkanRuntime::~VulkanRuntime() { shutdown(); }
@@ -28,8 +47,17 @@ bool VulkanRuntime::initialize(std::string& error) {
     app.pEngineName = "BetterVisuals Native Vulkan";
     app.engineVersion = VK_MAKE_VERSION(1, 0, 0);
     app.apiVersion = VK_API_VERSION_1_1;
+    constexpr char const* kSurfaceExt = "VK_KHR_surface";
+    constexpr char const* kAndroidSurfaceExt = "VK_KHR_android_surface";
+    if (!hasInstanceExtension(kSurfaceExt) || !hasInstanceExtension(kAndroidSurfaceExt)) {
+        error = "Android Vulkan surface extensions are unavailable";
+        return false;
+    }
+    std::array<char const*, 2> instanceExtensions{kSurfaceExt, kAndroidSurfaceExt};
     VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ici.pApplicationInfo = &app;
+    ici.enabledExtensionCount = static_cast<std::uint32_t>(instanceExtensions.size());
+    ici.ppEnabledExtensionNames = instanceExtensions.data();
     VkResult result = vkCreateInstance(&ici, nullptr, &m_instance);
     if (result != VK_SUCCESS) { error = "vkCreateInstance failed: " + std::to_string(result); m_instance = VK_NULL_HANDLE; return false; }
     std::uint32_t count = 0;
@@ -49,6 +77,7 @@ bool VulkanRuntime::initialize(std::string& error) {
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(physical, &props);
         if (VK_VERSION_MAJOR(props.apiVersion) != 1 || VK_VERSION_MINOR(props.apiVersion) < 1) continue;
+        if (!hasDeviceExtension(physical, "VK_KHR_swapchain")) continue;
         std::uint32_t n = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(physical, &n, nullptr);
         std::vector<VkQueueFamilyProperties> q(n);
@@ -75,9 +104,16 @@ bool VulkanRuntime::initialize(std::string& error) {
         qc.queueFamilyIndex=compute; qc.queueCount=1; qc.pQueuePriorities=&priority; qinfos.push_back(qc);
     }
     VkPhysicalDeviceFeatures enabled{};
+    std::vector<char const*> deviceExtensions{"VK_KHR_swapchain"};
+    // SwappyVk uses GOOGLE_display_timing when available, and falls back safely otherwise.
+    if (hasDeviceExtension(chosen, "VK_GOOGLE_display_timing"))
+        deviceExtensions.push_back("VK_GOOGLE_display_timing");
     VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     dci.queueCreateInfoCount=static_cast<std::uint32_t>(qinfos.size());
-    dci.pQueueCreateInfos=qinfos.data(); dci.pEnabledFeatures=&enabled;
+    dci.pQueueCreateInfos=qinfos.data();
+    dci.enabledExtensionCount=static_cast<std::uint32_t>(deviceExtensions.size());
+    dci.ppEnabledExtensionNames=deviceExtensions.data();
+    dci.pEnabledFeatures=&enabled;
     result=vkCreateDevice(chosen,&dci,nullptr,&m_device);
     if (result != VK_SUCCESS) { error="vkCreateDevice failed: "+std::to_string(result); shutdownUnlocked(); return false; }
     m_physicalDevice=chosen;
