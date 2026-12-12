@@ -6,7 +6,7 @@ Rebuild the Android rendering path of BetterVisuals 2.4.5 around native Vulkan 1
 
 ## Baseline
 
-- Source baseline: `feature/gles-fg-2-smart-frame-pacing`.
+- Verified source baseline: `mod.json` reports version `2.4.5` on `rebuild/vulkan-angle-sgsr2-arm-asr` (SGSR2 source is present in this exact baseline).
 - Preserve the SGSR2 experiment, including its depth sidecar, motion conversion, and ping-pong history as source material; it is not considered production-ready until its Vulkan resources, descriptors, synchronization, and shaders are implemented and validated.
 - Preserve the existing feature inventory (render scale, Nearest/Bilinear, FSR1, SGSR1, MWSR, AA, CAS, and optional post-processing) and port each renderer to Vulkan incrementally.
 - Keep frame generation and frame pacing isolated from the upscaler backend so they can be tested independently.
@@ -24,7 +24,7 @@ Use Arm's Generic Library implementation, not the Unreal-only plugin wrapper. Pr
 ## Incremental implementation gates
 
 1. **Inventory and isolation:** identify every GLES call site, render target, shader, and lifecycle hook; freeze the known-good GLES branch.
-2. **Vulkan foundation:** add a Vulkan 1.1 capability probe and device/queue/resource lifecycle with a no-op diagnostic pass. No feature dispatch yet.
+2. **Vulkan foundation:** require Android API 24+ and Vulkan 1.1; create the instance/device, graphics and compute queues, graphics command pool, reusable immediate command buffer and fence. Follow with image/buffer allocators and a diagnostic offscreen pass. No feature dispatch yet.
 3. **Common Vulkan post-process layer:** image formats, descriptor/pipeline cache, command recording, synchronization, resize/recreate and safe teardown.
 4. **Spatial feature ports:** Nearest/Bilinear, CAS, FSR1, SGSR1, MWSR, AA and post-effects, one independent build/test gate per family.
 5. **SGSR2 Vulkan:** port shader stages and temporal history using native Vulkan resources and explicit barriers; verify reset conditions and no stale history.
@@ -42,5 +42,9 @@ Use Arm's Generic Library implementation, not the Unreal-only plugin wrapper. Pr
 
 ## Current status
 
-- Branch created for the Vulkan rebuild.
-- No native Vulkan renderer or Arm ASR dispatch is claimed by this planning commit. The next code change must implement and compile the Vulkan foundation independently of the existing GLES renderers.
+- Verified baseline: BetterVisuals 2.4.5; SGSR2 renderer and Qualcomm shader sources are present.
+- Native Vulkan 1.1 instance/device/queue creation is implemented.
+- Graphics command pool, primary immediate command buffer, fence-backed submission helper are implemented as the next foundation layer.
+- Android builds now target API 24 minimum because Android Vulkan is a public platform API from API 24.
+- Existing GLES renderer is still active; native Vulkan does not yet present game frames or run SGSR2.
+- Arm ASR's Vulkan backend remains deliberately disabled until the core Vulkan renderer and SGSR2 port are validated.
