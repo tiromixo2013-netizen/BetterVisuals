@@ -57,13 +57,24 @@ namespace {
         std::vector<GLint> sourceLengths;
         sourceData.reserve(sources.size() + 1);
         sourceLengths.reserve(sources.size() + 1);
+        auto const firstNonWhitespace = sources.empty()
+            ? std::string_view::npos
+            : sources.front().find_first_not_of(" \t\r\n");
         bool const hasExplicitVersion =
-            !sources.empty() && sources.front().starts_with("#version");
+            firstNonWhitespace != std::string_view::npos &&
+            sources.front().substr(firstNonWhitespace).starts_with("#version");
         if (!hasExplicitVersion) {
             sourceData.push_back(kShaderPrelude.data());
             sourceLengths.push_back(static_cast<GLint>(kShaderPrelude.size()));
         }
-        for (auto const& source : sources) {
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            auto source = sources[i];
+            // Raw GLSL literals often begin with a formatting newline. When
+            // the first source carries its own #version, strip only that
+            // leading whitespace so the driver sees #version at line 1.
+            if (i == 0 && hasExplicitVersion) {
+                source.remove_prefix(firstNonWhitespace);
+            }
             sourceData.push_back(source.data());
             sourceLengths.push_back(static_cast<GLint>(source.size()));
         }
