@@ -55,6 +55,8 @@ private:
     uint32_t m_height = 0;
     uint32_t m_displayWidth = 0;
     uint32_t m_displayHeight = 0;
+    uint32_t m_maxRenderWidth = 0;
+    uint32_t m_maxRenderHeight = 0;
     bool m_contextCreated = false;
     bool m_ready = false;
     bool m_resetHistory = true;
