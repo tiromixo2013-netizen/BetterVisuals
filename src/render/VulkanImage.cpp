@@ -43,11 +43,13 @@ VulkanImage::VulkanImage(VulkanImage&& other) noexcept {
 VulkanImage& VulkanImage::operator=(VulkanImage&& other) noexcept {
     if (this == &other) return *this;
     reset();
-    m_device = std::exchange(other.m_device, VK_NULL_HANDLE);
-    m_image = std::exchange(other.m_image, VK_NULL_HANDLE);
-    m_memory = std::exchange(other.m_memory, VK_NULL_HANDLE);
-    m_view = std::exchange(other.m_view, VK_NULL_HANDLE);
-    m_format = std::exchange(other.m_format, VK_FORMAT_UNDEFINED);
+    // Use each Vulkan handle's own null value. VK_NULL_HANDLE can expand to
+    // an unsigned 64-bit integer on 32-bit Android while VkDevice is a pointer.
+    m_device = std::exchange(other.m_device, VkDevice{});
+    m_image = std::exchange(other.m_image, VkImage{});
+    m_memory = std::exchange(other.m_memory, VkDeviceMemory{});
+    m_view = std::exchange(other.m_view, VkImageView{});
+    m_format = std::exchange(other.m_format, VkFormat{});
     m_extent = std::exchange(other.m_extent, VkExtent2D{0, 0});
     return *this;
 }
@@ -139,7 +141,6 @@ bool VulkanImage::create(
         return false;
     }
 
-    m_device = device;
     m_format = format;
     m_extent = extent;
     error.clear();
@@ -147,15 +148,14 @@ bool VulkanImage::create(
 }
 
 void VulkanImage::reset() {
-    if (m_device) {
-        if (m_view) vkDestroyImageView(m_device, m_view, nullptr);
-        if (m_image) vkDestroyImage(m_device, m_image, nullptr);
-        if (m_memory) vkFreeMemory(m_device, m_memory, nullptr);
-    }
-    m_device = VK_NULL_HANDLE;
-    m_image = VK_NULL_HANDLE;
-    m_memory = VK_NULL_HANDLE;
-    m_view = VK_NULL_HANDLE;
+    if (!m_device) return;
+    if (m_view) vkDestroyImageView(m_device, m_view, nullptr);
+    if (m_image) vkDestroyImage(m_device, m_image, nullptr);
+    if (m_memory) vkFreeMemory(m_device, m_memory, nullptr);
+    m_view = VkImageView{};
+    m_image = VkImage{};
+    m_memory = VkDeviceMemory{};
+    m_device = VkDevice{};
     m_format = VK_FORMAT_UNDEFINED;
     m_extent = {0, 0};
 }
