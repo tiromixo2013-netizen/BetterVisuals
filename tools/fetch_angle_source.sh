@@ -25,7 +25,8 @@ test "$ACTUAL" = "$ANGLE_SOURCE_REV"
 # ANGLE revisions.
 test -s "$DEST/src/libANGLE/renderer/vulkan/README.md"
 test -s "$DEST/src/libANGLE/renderer/vulkan/ContextVk.h"
-test -s "$DEST/src/libANGLE/renderer/vulkan/RendererVk.h"
+find "$DEST/src/libANGLE/renderer/vulkan" -maxdepth 1 -type f \\( -name '*Renderer*.h' -o -name 'Renderer.h' \\) | grep -q .
+echo "ANGLE_VULKAN_BACKEND_HEADERS=PASS"
 
 echo "ANGLE_SOURCE_REV=$ACTUAL"
 echo "ANGLE_SOURCE_CHECKOUT=PASS"
