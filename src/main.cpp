@@ -1329,6 +1329,7 @@ namespace {
             m_beginQuery(0x88BF, m_queries[index]);
             m_active = static_cast<int>(index);
         }
+        bool permanentlyDisabled() const { return m_permanentlyDisabled; }
         bool shouldInterpolate() {
             // If timer queries are unavailable, preserve the user-requested
             // behavior rather than guessing at GPU load. A device that fails
@@ -1664,9 +1665,10 @@ namespace {
     class AndroidFrameHistory final {
     public:
         bool shouldGenerateOnThisInterval() const {
-            // Each successful real-frame swap may be followed by the full
-            // requested synthetic count (x2=1, x3=2, x4=3).
-            return true;
+            // Stop frame capture as well as interpolation after repeated
+            // over-budget probes; real-frame presentation then returns to the
+            // ordinary EGL path with no extra copy workload.
+            return !m_gpuTimer.permanentlyDisabled();
         }
         // Capture is intentionally limited to a GPU texture copy before the
         // real swap. Motion estimation and reconstruction run only afterwards.
@@ -1987,9 +1989,11 @@ namespace {
         bool const frameGenerationRequested =
             isGamePresentationContext &&
             (afmeRequested || glesRequested);
+        bool const presentationTimeAvailable = supportsAndroidPresentationTime(display);
         bool const frameGenerationEnabled =
-            frameGenerationRequested && supportsAndroidPresentationTime(display);
-        if (frameGenerationRequested && !frameGenerationEnabled &&
+            frameGenerationRequested && presentationTimeAvailable &&
+            g_androidFrameHistory.shouldGenerateOnThisInterval();
+        if (frameGenerationRequested && !presentationTimeAvailable &&
             !g_eglPresentationTimeUnavailableLogged.exchange(true, std::memory_order_relaxed)) {
             log::error("[FrameGeneration] Cannot insert generated frames: EGL_ANDROID_presentation_time is unavailable on this display");
         }
