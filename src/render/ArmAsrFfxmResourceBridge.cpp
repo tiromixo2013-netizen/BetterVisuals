@@ -131,7 +131,8 @@ bool ArmAsrFfxmResourceBridge::registerSharedTexture(
     arm::FfxmResourceInternal& outResource
 ) {
     if (!shared.valid() || description.type != arm::FFXM_RESOURCE_TYPE_TEXTURE2D ||
-        description.format != arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM ||
+        (description.format != arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM &&
+         description.format != arm::FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT) ||
         description.width == 0 || description.height == 0 ||
         description.width != shared.width() || description.height != shared.height()) return false;
 
