@@ -68,6 +68,7 @@ bool VulkanImage::create(
         return false;
     }
 
+    m_device = device;
     VkFormatProperties formatProperties{};
     vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &formatProperties);
     const auto required = requiredFormatFeatures(usage);
@@ -145,8 +146,6 @@ bool VulkanImage::create(
 }
 
 void VulkanImage::reset() {
-    // During create(), m_device is assigned only after the view exists. Keep the
-    // local device handle available for partial-construction cleanup instead.
     if (m_device) {
         if (m_view) vkDestroyImageView(m_device, m_view, nullptr);
         if (m_image) vkDestroyImage(m_device, m_image, nullptr);
