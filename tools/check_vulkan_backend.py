@@ -9,6 +9,8 @@ def main() -> None:
     mod = (root / "mod.json").read_text(encoding="utf-8")
     workflow = (root / ".github/workflows/vulkan-rebuild-android.yml").read_text(encoding="utf-8")
     stage_script = (root / "tools/stage_angle_runtime.sh").read_text(encoding="utf-8")
+    custom_angle_script = (root / "tools/build_patched_angle_android64.sh").read_text(encoding="utf-8")
+    custom_angle_workflow = (root / ".github/workflows/build-patched-angle-android64.yml").read_text(encoding="utf-8")
     angle_source_script = (root / "tools/fetch_angle_source.sh").read_text(encoding="utf-8")
 
     # The mod must not create or submit work on a private Vulkan device.
@@ -45,6 +47,13 @@ def main() -> None:
     assert "eglFalkanaGetBridgeInfo" in angle
     assert "FALKANA_ANGLE_NATIVE_BRIDGE" in angle
     assert "gAngleBridgeReported.exchange(true)" in angle
+
+    # A separate manual workflow builds the patched ANGLE binaries from source; the regular
+    # Geode build must not pretend that staged AOSP prebuilts contain the private bridge.
+    assert "ANGLE_FALKANA_BRIDGE=PATCHED_AND_COMPILED" in custom_angle_script
+    assert "autoninja -C out/Android angle" in custom_angle_script
+    assert "workflow_dispatch" in custom_angle_workflow
+    assert "Falkana-ANGLE-Vulkan-Android64-Custom" in custom_angle_workflow
 
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
