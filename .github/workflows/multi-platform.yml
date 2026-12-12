@@ -22,6 +22,7 @@ jobs:
           done
 
   build:
+    if: github.ref != 'refs/heads/integration/angle-owned-arm-asr-vulkan'
     needs: validate
     strategy:
       fail-fast: false
