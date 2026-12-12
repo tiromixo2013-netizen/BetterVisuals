@@ -65,7 +65,17 @@ jobs:
           set -euo pipefail
           script_dir="$(cd "$(dirname "$0")" && pwd)"
           wine_bin="$(command -v wine64 || command -v wine)"
-          exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "$@"
+          # Convert CMake's attached Unix -I/path arguments into the
+          # two-argument form expected by FidelityFX_SC, using Wine paths.
+          args=()
+          for arg in "$@"; do
+            if [[ "$arg" == -I/* ]]; then
+              args+=("-I" "$(winepath -w "${arg#-I}")")
+            else
+              args+=("$arg")
+            fi
+          done
+          exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "${args[@]}"
           EOF
           chmod +x "$compiler"
           test -x "$compiler"
