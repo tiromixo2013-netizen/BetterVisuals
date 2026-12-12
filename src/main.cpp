@@ -51,6 +51,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cmath>
+#include <filesystem>
+#include <system_error>
 #include <optional>
 #include <string>
 #include <string_view>
