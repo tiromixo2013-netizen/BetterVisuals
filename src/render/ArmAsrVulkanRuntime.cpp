@@ -95,10 +95,14 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     return true;
 }
 
-bool ArmAsrVulkanRuntime::createEffectContext(uint32_t width, uint32_t height) {
-    if (!m_ready || !m_angle || width < 16 || height < 16)
+bool ArmAsrVulkanRuntime::createEffectContext(uint32_t renderWidth, uint32_t renderHeight,
+    uint32_t displayWidth, uint32_t displayHeight) {
+    if (!m_ready || !m_angle || renderWidth < 16 || renderHeight < 16 ||
+        displayWidth < 16 || displayHeight < 16 ||
+        renderWidth > m_width || renderHeight > m_height)
         return false;
-    if (m_contextCreated && m_width == width && m_height == height)
+    if (m_contextCreated && m_width == renderWidth && m_height == renderHeight &&
+        m_displayWidth == displayWidth && m_displayHeight == displayHeight)
         return true;
     if (m_contextCreated) {
         m_importedImages.clear();
@@ -109,14 +113,17 @@ bool ArmAsrVulkanRuntime::createEffectContext(uint32_t width, uint32_t height) {
     arm::FfxmFsr2ContextDescription description{};
     description.qualityMode = arm::FFXM_FSR2_SHADER_QUALITY_MODE_QUALITY;
     description.flags = arm::FFXM_FSR2_ENABLE_AUTO_EXPOSURE;
-    description.maxRenderSize = {width, height};
-    description.displaySize = {width, height};
+    description.maxRenderSize = {m_width, m_height};
+    description.displaySize = {displayWidth, displayHeight};
     description.backendInterface = m_interface;
     const auto contextResult = arm::ffxmFsr2ContextCreate(&m_fsr2Context, &description);
     if (contextResult != arm::FFXM_OK)
         return false;
-    m_width = width;
-    m_height = height;
+    m_width = renderWidth;
+    m_height = renderHeight;
+    m_displayWidth = displayWidth;
+    m_displayHeight = displayHeight;
+    m_resetHistory = true;
     m_contextCreated = true;
     return true;
 }
@@ -283,6 +290,9 @@ void ArmAsrVulkanRuntime::reset() {
     m_interface = {};
     m_width = 0;
     m_height = 0;
+    m_displayWidth = 0;
+    m_displayHeight = 0;
+    m_resetHistory = true;
     m_ready = false;
 }
 
