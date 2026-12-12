@@ -9,6 +9,7 @@ def main() -> None:
     mod = (root / "mod.json").read_text(encoding="utf-8")
     workflow = (root / ".github/workflows/vulkan-rebuild-android.yml").read_text(encoding="utf-8")
     stage_script = (root / "tools/stage_angle_runtime.sh").read_text(encoding="utf-8")
+    angle_source_script = (root / "tools/fetch_angle_source.sh").read_text(encoding="utf-8")
 
     # The mod must not create or submit work on a private Vulkan device.
     assert "FeatureVulkanRuntime" not in main_cpp
@@ -27,6 +28,14 @@ def main() -> None:
     assert "FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON" in cmake
     asr_gles = (root / "src/render/ArmAsrGlesBackend.cpp").read_text(encoding="utf-8")
     assert "return arm::FFXM_ERROR_BACKEND_API_ERROR" in asr_gles
+
+    # The ANGLE source used for future in-backend patches is immutable and checked out
+    # separately from the currently packaged AOSP runtime binaries.
+    assert "ANGLE_SOURCE_REV=\\"c760e700bbbb30f92e928f02e30e12e0e0b1876c\\"" in angle_source_script
+    assert "git -C \\"$DEST\\" checkout --detach FETCH_HEAD" in angle_source_script
+    assert "src/libANGLE/renderer/vulkan/ContextVk.h" in angle_source_script
+    assert "src/libANGLE/renderer/vulkan/RendererVk.h" in angle_source_script
+    assert "fetch_angle_source.sh" in workflow
 
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
