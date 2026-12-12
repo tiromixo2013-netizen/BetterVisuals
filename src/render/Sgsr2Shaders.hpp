@@ -24,6 +24,17 @@ layout(location = 0) out vec4 MotionDepthClipAlphaBuffer;
 layout(location = 0) in highp vec2 texCoord;
 
 uniform mediump sampler2D InputDepth;
+
+// Decode the 24-bit depth proxy stored in the shared RGBA8 image.
+// Each gathered channel contains one normalized byte; reconstruct before
+// SGSR2's nearest-depth dilation to retain D24-level precision.
+vec4 gatherDepth(vec2 uv)
+{
+    vec4 r = floor(textureGather(InputDepth, uv, 0) * 255.0 + 0.5);
+    vec4 g = floor(textureGather(InputDepth, uv, 1) * 255.0 + 0.5);
+    vec4 b = floor(textureGather(InputDepth, uv, 2) * 255.0 + 0.5);
+    return (r * 65536.0 + g * 256.0 + b) / 16777215.0;
+}
 uniform mediump sampler2D InputVelocity;
 
 layout(std140) uniform Params
@@ -65,13 +76,13 @@ void main()
     //topLeft  efba
     //topRight ghdc
 
-    vec4 btmLeft = textureGather(InputDepth, gatherCoord, 0);
+    vec4 btmLeft = gatherDepth(gatherCoord);
     vec2 v10 = vec2(params.renderSizeRcp.x * 2.0f, 0.0);
-    vec4 btmRight = textureGather(InputDepth,(gatherCoord+v10), 0);
+    vec4 btmRight = gatherDepth(gatherCoord+v10);
     vec2 v12 = vec2(0.0, params.renderSizeRcp.y * 2.0f);
-	vec4 topLeft = textureGather(InputDepth,(gatherCoord+v12), 0);
+	vec4 topLeft = gatherDepth(gatherCoord+v12);
 	vec2 v14 = vec2(params.renderSizeRcp.x * 2.0f, params.renderSizeRcp.y * 2.0f);
-	vec4 topRight = textureGather(InputDepth,(gatherCoord+v14), 0);
+	vec4 topRight = gatherDepth(gatherCoord+v14);
 	float maxC = min(min(min(btmLeft.z,btmRight.w),topLeft.y),topRight.x);
 	float btmLeft4 = min(min(min(btmLeft.y,btmLeft.x),btmLeft.z),btmLeft.w);
 	float btmLeftMax9 = min(topLeft.x,min(min(maxC,btmLeft4),btmRight.x));
