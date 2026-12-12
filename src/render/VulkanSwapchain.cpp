@@ -1,7 +1,7 @@
 #include "VulkanSwapchain.hpp"
 
 #ifdef GEODE_IS_ANDROID
-#include <algorithm>\n#include <array>
+#include <algorithm>
 #include <array>
 #include <limits>
 
@@ -45,7 +45,8 @@ bool VulkanSwapchain::create(VulkanRuntime& runtime, ANativeWindow* window,
         return false;
     }
 
-    auto const physical = runtime.physicalDevice();\n    m_physicalDevice = physical;
+    auto const physical = runtime.physicalDevice();
+    m_physicalDevice = physical;
     auto const graphicsFamily = runtime.deviceInfo().graphicsQueueFamily;
     VkBool32 canPresent = VK_FALSE;
     result = vkGetPhysicalDeviceSurfaceSupportKHR(physical, graphicsFamily, m_surface, &canPresent);
