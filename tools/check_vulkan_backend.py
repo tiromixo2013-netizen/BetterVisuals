@@ -30,7 +30,8 @@ def main() -> None:
     assert "vkCreateImageView" in image_cpp
     assert "VulkanImage" in image_h
     assert "g_vulkanRuntime.initialize(vulkanError)" in main
-    assert "Foundation only: current Cocos/GLES presentation remains active" in main
+    assert "Cocos/GLES presentation remains active until native renderer validation" in main
+    assert "loadAndroidSwappyVulkanRuntime();" in main
     assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
     assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" in cmake
     assert "VulkanRuntime.cpp" in cmake and "VulkanImage.cpp" in cmake
