@@ -14,7 +14,11 @@
 #define GL_MAX_COLOR_ATTACHMENTS 0x8CDF
 #endif
 namespace {
+#if defined(__ANDROID__)
 using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
+#else
+using DrawBuffersProc = void (*)(GLsizei, const GLenum*);
+#endif
 DrawBuffersProc resolveDrawBuffers() {
 #if defined(__ANDROID__)
     return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers"));
