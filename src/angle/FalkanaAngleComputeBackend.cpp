@@ -8,8 +8,13 @@ constexpr EGLint kBridgeVersion = 1;
 constexpr EGLint kBridgeContextVkActive = 1 << 0;
 constexpr GLenum kMaxComputeWorkGroupInvocations = 0x90EB;
 constexpr GLenum kMaxShaderStorageBufferBindings = 0x90DD;
+constexpr GLenum kMaxImageUnits = 0x8F38;
+constexpr GLenum kMaxComputeWorkGroupCount = 0x91BE;
 constexpr GLenum kShaderStorageBuffer = 0x90D2;
 constexpr GLenum kShaderStorageBufferBinding = 0x90D3;
+constexpr GLenum kTexture2D = 0x0DE1;
+constexpr GLenum kTextureBinding2D = 0x8069;
+constexpr GLenum kReadWrite = 0x88BA;
 constexpr GLenum kCurrentProgram = 0x8B8D;
 constexpr GLenum kComputeShader = 0x91B9;
 constexpr GLenum kCompileStatus = 0x8B81;
@@ -41,21 +46,34 @@ bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
         eglGetProcAddress("glMemoryBarrier"));
     m_bindBufferBase = reinterpret_cast<BindBufferBaseProc>(
         eglGetProcAddress("glBindBufferBase"));
-    if (!m_dispatchCompute || !m_memoryBarrier || !m_bindBufferBase) {
+    m_bindImageTexture = reinterpret_cast<BindImageTextureProc>(eglGetProcAddress("glBindImageTexture"));
+    m_texStorage2D = reinterpret_cast<TexStorage2DProc>(eglGetProcAddress("glTexStorage2D"));
+    if (!m_dispatchCompute || !m_memoryBarrier || !m_bindBufferBase ||
+        !m_bindImageTexture || !m_texStorage2D) {
         m_dispatchCompute = nullptr;
         m_memoryBarrier = nullptr;
         m_bindBufferBase = nullptr;
+        m_bindImageTexture = nullptr;
+        m_texStorage2D = nullptr;
         return false;
     }
 
     glGetIntegerv(kMaxComputeWorkGroupInvocations, &m_maxWorkGroupInvocations);
     glGetIntegerv(kMaxShaderStorageBufferBindings, &m_maxStorageBufferBindings);
+    glGetIntegerv(kMaxImageUnits, &m_maxImageUnits);
+    glGetIntegeri_v(kMaxComputeWorkGroupCount, 0, &m_maxWorkGroupCount[0]);
+    glGetIntegeri_v(kMaxComputeWorkGroupCount, 1, &m_maxWorkGroupCount[1]);
+    glGetIntegeri_v(kMaxComputeWorkGroupCount, 2, &m_maxWorkGroupCount[2]);
     if (glGetError() != GL_NO_ERROR ||
         m_maxWorkGroupInvocations <= 0 ||
-        m_maxStorageBufferBindings <= 0) {
+        m_maxStorageBufferBindings <= 0 || m_maxImageUnits <= 0 ||
+        m_maxWorkGroupCount[0] <= 0 || m_maxWorkGroupCount[1] <= 0 ||
+        m_maxWorkGroupCount[2] <= 0) {
         m_dispatchCompute = nullptr;
         m_memoryBarrier = nullptr;
         m_bindBufferBase = nullptr;
+        m_bindImageTexture = nullptr;
+        m_texStorage2D = nullptr;
         return false;
     }
 
@@ -63,6 +81,8 @@ bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
     if (limits) {
         limits->maxWorkGroupInvocations = m_maxWorkGroupInvocations;
         limits->maxStorageBufferBindings = m_maxStorageBufferBindings;
+        limits->maxImageUnits = m_maxImageUnits;
+        for (int i = 0; i < 3; ++i) limits->maxWorkGroupCount[i] = m_maxWorkGroupCount[i];
     }
     return true;
 }
@@ -130,7 +150,10 @@ bool FalkanaAngleComputeBackend::dispatch(
     GLuint program, GLuint groupsX, GLuint groupsY, GLuint groupsZ,
     GLbitfield barriers
 ) {
-    if (!isReady() || !program || !groupsX || !groupsY || !groupsZ) return false;
+    if (!isReady() || !program || !groupsX || !groupsY || !groupsZ ||
+        groupsX > static_cast<GLuint>(m_maxWorkGroupCount[0]) ||
+        groupsY > static_cast<GLuint>(m_maxWorkGroupCount[1]) ||
+        groupsZ > static_cast<GLuint>(m_maxWorkGroupCount[2])) return false;
 
     GLint previousProgram = 0;
     glGetIntegerv(kCurrentProgram, &previousProgram);
@@ -177,6 +200,44 @@ bool FalkanaAngleComputeBackend::bindStorageBuffer(GLuint binding, GLuint buffer
         !buffer) return false;
     m_bindBufferBase(kShaderStorageBuffer, binding, buffer);
     return glGetError() == GL_NO_ERROR;
+}
+
+
+GLuint FalkanaAngleComputeBackend::createStorageTexture2D(
+    GLsizei width, GLsizei height, GLenum internalFormat
+) {
+    if (!isReady() || width <= 0 || height <= 0 ||
+        (internalFormat != 0x8058 && internalFormat != 0x881A &&
+         internalFormat != 0x822E && internalFormat != 0x8230)) return 0;
+
+    GLint previousTexture = 0;
+    glGetIntegerv(kTextureBinding2D, &previousTexture);
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    if (!texture) return 0;
+    glBindTexture(kTexture2D, texture);
+    m_texStorage2D(kTexture2D, 1, internalFormat, width, height);
+    GLenum const error = glGetError();
+    glBindTexture(kTexture2D, static_cast<GLuint>(previousTexture));
+    if (error != GL_NO_ERROR) {
+        glDeleteTextures(1, &texture);
+        return 0;
+    }
+    return texture;
+}
+
+bool FalkanaAngleComputeBackend::bindStorageImage(
+    GLuint unit, GLuint texture, GLint level, GLenum access, GLenum format
+) {
+    if (!isReady() || unit >= static_cast<GLuint>(m_maxImageUnits) ||
+        !texture || level < 0 ||
+        (access != 0x88B8 && access != 0x88B9 && access != kReadWrite)) return false;
+    m_bindImageTexture(unit, texture, level, GL_FALSE, 0, access, format);
+    return glGetError() == GL_NO_ERROR;
+}
+
+void FalkanaAngleComputeBackend::destroyStorageTexture(GLuint texture) {
+    if (texture && contextIsCurrent()) glDeleteTextures(1, &texture);
 }
 
 void FalkanaAngleComputeBackend::destroyStorageBuffer(GLuint buffer) {
