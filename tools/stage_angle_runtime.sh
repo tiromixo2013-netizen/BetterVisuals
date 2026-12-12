@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fail closed: this integration branch must never silently package stock ANGLE.
+# Fail closed: never silently package stock Android ANGLE core binaries.
 ANGLE_REV="c760e700bbbb30f92e928f02e30e12e0e0b1876c"
 ANGLE_LICENSE_REV="795f01e18772aaa051eeac8431ffbde95c68e366"
 RUNTIME_BASE="https://android.googlesource.com/platform/packages/modules/ANGLE/+/$ANGLE_REV"
@@ -12,7 +12,7 @@ CUSTOM_LIBS=(libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so)
 
 for library in "${CUSTOM_LIBS[@]}"; do
     if [[ ! -s "$CUSTOM_DIR/$library" ]]; then
-        echo "ERROR: patched ANGLE output missing: $CUSTOM_DIR/$library" >&2
+        echo "ERROR: custom ANGLE build output missing: $CUSTOM_DIR/$library" >&2
         echo "Refusing to substitute stock Android ANGLE binaries." >&2
         exit 2
     fi
@@ -42,10 +42,11 @@ test -s "$DEST/ANGLE-LICENSE"
 
 {
     echo "ANGLE_SOURCE_REV=$ANGLE_REV"
-    echo "ANGLE_CUSTOM_PATCH=FALKANA_CONTEXT_BRIDGE"
     echo "ANGLE_CORE_LIBRARIES=CUSTOM_BUILD"
+    echo "ANGLE_BUILD=PINNED_UPSTREAM_SOURCE"
+    echo "FALKANA_BRIDGE=GEODE_ANDROID_RUNTIME"
     echo "ANGLE_FEATURE_SUPPORT_LIBRARY=PINNED_PLATFORM_COMPANION"
     sha256sum "$DEST"/*.so
 } > "$DEST/ANGLE-BUILD-METADATA.txt"
 
-echo "FALKANA_PATCHED_ANGLE_RUNTIME=STAGED"
+echo "PINNED_ANGLE_RUNTIME=STAGED"
