@@ -2,6 +2,7 @@
 
 #ifdef GEODE_IS_ANDROID
 #include <dlfcn.h>
+#include <array>
 
 namespace bv::render {
 namespace {
@@ -13,6 +14,29 @@ T resolve(void* library, char const* name) {
 
 VulkanSwappy::~VulkanSwappy() { unload(); }
 
+std::vector<std::string> VulkanSwappy::requiredDeviceExtensions(VkPhysicalDevice physicalDevice) const {
+    std::vector<std::string> result;
+    if (!m_library || !m_determineDeviceExtensions || !physicalDevice) return result;
+    std::uint32_t availableCount = 0;
+    if (vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &availableCount, nullptr) != VK_SUCCESS ||
+        availableCount == 0) return result;
+    std::vector<VkExtensionProperties> available(availableCount);
+    if (vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &availableCount, available.data()) != VK_SUCCESS)
+        return result;
+
+    std::uint32_t requiredCount = 0;
+    m_determineDeviceExtensions(physicalDevice, availableCount, available.data(), &requiredCount, nullptr);
+    if (requiredCount == 0 || requiredCount > availableCount) return result;
+    std::vector<std::array<char, VK_MAX_EXTENSION_NAME_SIZE + 1>> storage(requiredCount);
+    std::vector<char*> names(requiredCount);
+    for (std::uint32_t i = 0; i < requiredCount; ++i) names[i] = storage[i].data();
+    m_determineDeviceExtensions(physicalDevice, availableCount, available.data(), &requiredCount, names.data());
+    for (std::uint32_t i = 0; i < requiredCount; ++i) {
+        if (storage[i][0] != '\0') result.emplace_back(storage[i].data());
+    }
+    return result;
+}
+
 bool VulkanSwappy::load(std::string const& path, std::string& error) {
     unload();
     m_library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
@@ -23,6 +47,7 @@ bool VulkanSwappy::load(std::string const& path, std::string& error) {
         return false;
     }
 
+    m_determineDeviceExtensions = resolve<DetermineDeviceExtensions>(m_library, "SwappyVk_determineDeviceExtensions");
     m_setQueueFamilyIndex = resolve<SetQueueFamilyIndex>(m_library, "SwappyVk_setQueueFamilyIndex");
     m_initAndGetRefresh = resolve<InitAndGetRefresh>(m_library, "SwappyVk_initAndGetRefreshCycleDuration");
     m_setWindow = resolve<SetWindow>(m_library, "SwappyVk_setWindow");
@@ -30,7 +55,7 @@ bool VulkanSwappy::load(std::string const& path, std::string& error) {
     m_queuePresent = resolve<QueuePresent>(m_library, "SwappyVk_queuePresent");
     m_destroySwapchain = resolve<DestroySwapchain>(m_library, "SwappyVk_destroySwapchain");
 
-    if (!m_setQueueFamilyIndex || !m_initAndGetRefresh || !m_setWindow ||
+    if (!m_determineDeviceExtensions || !m_setQueueFamilyIndex || !m_initAndGetRefresh || !m_setWindow ||
         !m_setSwapInterval || !m_queuePresent || !m_destroySwapchain) {
         error = "AndroidX Swappy library is missing one or more required SwappyVk symbols";
         unload();
@@ -79,6 +104,7 @@ void VulkanSwappy::destroySwapchain(VkDevice device, VkSwapchainKHR swapchain) c
 
 void VulkanSwappy::unload() {
     m_attached = false;
+    m_determineDeviceExtensions = nullptr;
     m_setQueueFamilyIndex = nullptr;
     m_initAndGetRefresh = nullptr;
     m_setWindow = nullptr;
