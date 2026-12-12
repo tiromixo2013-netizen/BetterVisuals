@@ -9,6 +9,8 @@ def main() -> None:
     image_h = (root / "src/render/VulkanImage.hpp").read_text(encoding="utf-8")
     image_cpp = (root / "src/render/VulkanImage.cpp").read_text(encoding="utf-8")
     main = (root / "src/main.cpp").read_text(encoding="utf-8")
+    swapchain = (root / "src/render/VulkanSwapchain.cpp").read_text(encoding="utf-8")
+    swappy = (root / "src/render/VulkanSwappy.cpp").read_text(encoding="utf-8")
     mod = (root / "mod.json").read_text(encoding="utf-8")
 
     assert '"version": "2.4.5"' in mod
@@ -32,6 +34,14 @@ def main() -> None:
     assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
     assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" in cmake
     assert "VulkanRuntime.cpp" in cmake and "VulkanImage.cpp" in cmake
+    assert "VK_KHR_android_surface" in runtime_cpp
+    assert "VK_KHR_swapchain" in runtime_cpp
+    assert "vkCreateAndroidSurfaceKHR" in swapchain
+    assert "vkCreateSwapchainKHR" in swapchain
+    assert "vkAcquireNextImageKHR" in swapchain
+    assert "SwappyVk_queuePresent" in swappy
+    assert "SwappyVk_setSwapIntervalNS" in swappy
+    assert "SwappyVk_destroySwapchain" in swappy
 
     print("BetterVisuals Vulkan 1.1 foundation source checks passed (static only).")
 
