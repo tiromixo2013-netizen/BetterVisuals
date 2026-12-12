@@ -44,8 +44,34 @@ namespace bv::render {
             return true;
         }
 
-        if (!gl::allocateTexture(m_textures[0], width, height) ||
-            !gl::allocateTexture(m_textures[1], width, height)) {
+        bool targetsAllocated = false;
+#if defined(GEODE_IS_ANDROID)
+        // Allocate the ping-pong color targets as shared AHardwareBuffers first.
+        // Every existing GLES post-process stage continues to consume GLuint textures;
+        // ANGLE sees the same allocation through EGLImage, without a CPU readback.
+        for (auto& target : m_sharedTargets) target.reset();
+        if (m_textures[0] || m_textures[1]) {
+            glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
+            m_textures = {};
+        }
+        auto const display = eglGetCurrentDisplay();
+        if (display != EGL_NO_DISPLAY &&
+            m_sharedTargets[0].createRgba8(display, static_cast<uint32_t>(width), static_cast<uint32_t>(height)) &&
+            m_sharedTargets[1].createRgba8(display, static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
+            m_textures = {m_sharedTargets[0].texture(), m_sharedTargets[1].texture()};
+            m_sharedTargetsActive = true;
+            targetsAllocated = true;
+        } else {
+            for (auto& target : m_sharedTargets) target.reset();
+            m_sharedTargetsActive = false;
+            glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
+            for (auto texture : m_textures) gl::configureTexture(texture);
+        }
+#endif
+        if (!targetsAllocated &&
+            (!m_textures[0] || !m_textures[1] ||
+             !gl::allocateTexture(m_textures[0], width, height) ||
+             !gl::allocateTexture(m_textures[1], width, height))) {
             log::error("Unable to allocate {}x{} post-process textures", width, height);
             destroyResources();
             return false;
@@ -148,6 +174,13 @@ namespace bv::render {
 
     void PostProcessPipeline::destroyResources() {
         m_quad.reset();
+#if defined(GEODE_IS_ANDROID)
+        if (m_sharedTargetsActive) {
+            for (auto& target : m_sharedTargets) target.reset();
+            m_textures = {};
+            m_sharedTargetsActive = false;
+        }
+#endif
         glDeleteRenderbuffers(1, &m_depthStencilRenderbuffer);
         glDeleteFramebuffers(static_cast<GLsizei>(m_framebuffers.size()), m_framebuffers.data());
         glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
