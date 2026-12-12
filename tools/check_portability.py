@@ -176,7 +176,7 @@ def main() -> int:
                 path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
             ) or (
                 path in {RENDER / "NISRenderer.cpp", RENDER / "UerSpdRenderer.cpp"} | {ROOT / p for p in ANDROID_VULKAN_FILES} | {ROOT / p for p in ANDROID_EGL_INTEROP_FILES}
-                and match.group(0) == "GEODE_IS_ANDROID"
+                and match.group(0) in {"GEODE_IS_ANDROID", "GEODE_IS_ANDROID64"}
             )
             if not allowed:
                 line_number = text.count("\n", 0, match.start()) + 1
