@@ -107,7 +107,7 @@ def main() -> int:
             failures.append(
                 f"{relative(SHADER_PROGRAM)}: missing centralized prelude {required}"
             )
-    if shader_program.count('"#version 100\\n"') != 1 or shader_program.count('"#version 120\\n"') != 1 or "starts_with(\\"#version\\")" not in shader_program:
+    if shader_program.count('"#version 100\\n"') != 1 or shader_program.count('"#version 120\\n"') != 1 or "starts_with(\"#version\")" not in shader_program:
         failures.append(
             f"{relative(SHADER_PROGRAM)}: expected exactly two shader preludes"
         )
