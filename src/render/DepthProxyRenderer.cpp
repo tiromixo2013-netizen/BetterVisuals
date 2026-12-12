@@ -7,6 +7,7 @@
 #include <Geode/Geode.hpp>
 #include <array>
 #include <cstddef>
+#include <cstring>
 #include <string_view>
 
 using namespace geode::prelude;
