@@ -6,7 +6,7 @@ def main() -> None:
     source = (root / "src/main.cpp").read_text(encoding="utf-8")
     cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
 
-    assert "#ifdef GEODE_IS_ANDROID\n    #include \"render/VulkanRuntime.hpp\"\n    #include <EGL/egl.h>\n    #include <EGL/eglext.h>\n#endif" in source
+    assert "#ifdef GEODE_IS_ANDROID\n    #include \"render/VulkanRuntime.hpp\"\n    #include \\\"render/VulkanSwappy.hpp\\\"\n    #include <EGL/egl.h>\n    #include <EGL/eglext.h>\n#endif" in source
     assert "EGLBoolean betterVisualsEglSwapBuffers(EGLDisplay display, EGLSurface surface)" in source
     assert "eglGetCurrentContext()" in source
     assert "eglGetCurrentDisplay()" in source
