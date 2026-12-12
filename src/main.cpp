@@ -693,6 +693,20 @@ namespace {
                 }
                 prepared = fallbackPrepared;
             }
+            else if (config.upscaling == UpscaleMethod::ArmAsr) {
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_uerSpdRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_nisRenderer.reset();
+                g_sgsrRenderer.reset();
+                g_sgsr2Renderer.reset();
+                g_ssaaRenderer.reset();
+                prepared = g_renderScaleRenderer.prepare(
+                    bv::shaders::kRenderScaleShader, key.width, key.height
+                );
+            }
             else if (config.upscaling == UpscaleMethod::Mwsr) {
                 g_fsrRenderer.reset();
                 g_fsrLiteRenderer.reset();
@@ -965,7 +979,7 @@ namespace {
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
             config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
             config.upscaling == UpscaleMethod::Sgsr || config.upscaling == UpscaleMethod::Sgsr2 ||
-            config.upscaling == UpscaleMethod::Mwsr;
+            config.upscaling == UpscaleMethod::Mwsr || config.upscaling == UpscaleMethod::ArmAsr;
         auto const renderScale =
             std::clamp(requestedScale, 0.25f, usesSpatialUpscaler ? 1.f : 1.2f);
         // A selected spatial-upscaler quality preset owns the base resolution.
@@ -1106,7 +1120,8 @@ namespace {
                     config.upscaling == UpscaleMethod::UltraScaleUer ||
                     config.upscaling == UpscaleMethod::Nis ||
                     config.upscaling == UpscaleMethod::Sgsr ||
-                    config.upscaling == UpscaleMethod::Mwsr;
+                    config.upscaling == UpscaleMethod::Mwsr ||
+                    config.upscaling == UpscaleMethod::ArmAsr;
                 glTexParameteri(
                     GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linearSampling ? GL_LINEAR : GL_NEAREST
                 );
