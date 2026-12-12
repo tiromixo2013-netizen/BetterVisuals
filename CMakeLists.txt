@@ -24,7 +24,7 @@ if (NOT ANDROID)
 endif()
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
-# Arm ASR public headers are consumed by the GLES tight-integration backend.
+# Arm FFXM API headers are used by the resource adapter only; no ASR execution backend is wired yet.
 target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/include"
 )
