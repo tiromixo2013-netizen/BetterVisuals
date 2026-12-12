@@ -786,9 +786,49 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
 FWD(EGLBoolean,eglInitialize,(EGLDisplay d,EGLint* a,EGLint* b),(d,a,b),EGL_FALSE)
 FWD(EGLBoolean,eglTerminate,(EGLDisplay d),(d),EGL_FALSE)
 FWD(EGLBoolean,eglGetConfigs,(EGLDisplay d,EGLConfig* c,EGLint n,EGLint* count),(d,c,n,count),EGL_FALSE)
-FWD(EGLBoolean,eglChooseConfig,(EGLDisplay d,const EGLint* a,EGLConfig* c,EGLint n,EGLint* count),(d,a,c,n,count),EGL_FALSE)
 FWD(EGLBoolean,eglGetConfigAttrib,(EGLDisplay d,EGLConfig c,EGLint a,EGLint* v),(d,c,a,v),EGL_FALSE)
-FWD(EGLSurface,eglCreateWindowSurface,(EGLDisplay d,EGLConfig c,EGLNativeWindowType w,const EGLint* a),(d,c,w,a),EGL_NO_SURFACE)
+EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
+    EGLDisplay d, const EGLint* attrs, EGLConfig* configs, EGLint capacity, EGLint* count
+) {
+    const bool angleRoute = isAngleGameThread();
+    auto fn = angleRoute ? gAngle_eglChooseConfig : gSystem_eglChooseConfig;
+    if (!fn) return EGL_FALSE;
+    EGLint found = 0;
+    EGLBoolean ok = fn(d, attrs, configs, capacity, &found);
+    if (count) *count = found;
+    if (angleRoute) {
+        log::info("FALKANA_ANGLE_EGL_CONFIG choose success={} capacity={} returned={} first_config={}",
+            ok == EGL_TRUE ? "yes" : "no", capacity, found,
+            (ok == EGL_TRUE && found > 0 && configs) ? "present" : "none");
+    }
+    return ok;
+}
+EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
+    EGLDisplay d, EGLConfig config, EGLNativeWindowType window, const EGLint* attrs
+) {
+    const bool angleRoute = isAngleGameThread();
+    auto fn = angleRoute ? gAngle_eglCreateWindowSurface : gSystem_eglCreateWindowSurface;
+    if (!fn) return EGL_NO_SURFACE;
+    EGLSurface surface = fn(d, config, window, attrs);
+    if (angleRoute) {
+        EGLint width = 0, height = 0, visual = 0, configId = 0, surfaceBits = 0;
+        if (surface != EGL_NO_SURFACE && gAngle_eglQuerySurface) {
+            (void)gAngle_eglQuerySurface(d, surface, EGL_WIDTH, &width);
+            (void)gAngle_eglQuerySurface(d, surface, EGL_HEIGHT, &height);
+        }
+        if (config != nullptr && gAngle_eglGetConfigAttrib) {
+            (void)gAngle_eglGetConfigAttrib(d, config, EGL_NATIVE_VISUAL_ID, &visual);
+            (void)gAngle_eglGetConfigAttrib(d, config, EGL_CONFIG_ID, &configId);
+            (void)gAngle_eglGetConfigAttrib(d, config, EGL_SURFACE_TYPE, &surfaceBits);
+        }
+        const EGLint error = gAngle_eglGetError ? gAngle_eglGetError() : EGL_NOT_INITIALIZED;
+        log::info("FALKANA_ANGLE_EGL_WINDOW_SURFACE success={} surface={} native_window={} size={}x{} config_id={} native_visual_id={} surface_bits=0x{:x} egl_error=0x{:x}",
+            surface != EGL_NO_SURFACE ? "yes" : "no", static_cast<void*>(surface),
+            static_cast<void*>(window), width, height, configId, visual,
+            static_cast<unsigned>(surfaceBits), static_cast<unsigned>(error));
+    }
+    return surface;
+}
 FWD(EGLSurface,eglCreatePbufferSurface,(EGLDisplay d,EGLConfig c,const EGLint* a),(d,c,a),EGL_NO_SURFACE)
 FWD(EGLBoolean,eglDestroySurface,(EGLDisplay d,EGLSurface s),(d,s),EGL_FALSE)
 FWD(EGLBoolean,eglQuerySurface,(EGLDisplay d,EGLSurface s,EGLint a,EGLint* v),(d,s,a,v),EGL_FALSE)FWD(EGLContext,eglCreateContext,(EGLDisplay d,EGLConfig c,EGLContext share,const EGLint* a),(d,c,share,a),EGL_NO_CONTEXT)
