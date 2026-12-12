@@ -82,8 +82,8 @@ def main() -> None:
     require(feature_header, "class FalkanaAngleComputeBackend", "FalkanaAngleComputeBackend.hpp")
     # Ignore comments: documentation may name forbidden Vulkan handles while
     # the executable implementation must not reference or submit them.
-    backend_code = re.sub(r"//[^\\r\\n]*|/\\*.*?\\*/", "", feature_backend, flags=re.S)
-    header_code = re.sub(r"//[^\\r\\n]*|/\\*.*?\\*/", "", feature_header, flags=re.S)
+    backend_code = re.sub(r"//[^\r\n]*|/\*.*?\*/", "", feature_backend, flags=re.S)
+    header_code = re.sub(r"//[^\r\n]*|/\*.*?\*/", "", feature_header, flags=re.S)
     for forbidden in ("VkDevice", "VkQueue", "vkQueueSubmit", "vkCreateInstance", "vkCreateDevice"):
         if forbidden in backend_code or forbidden in header_code:
             raise SystemExit(f"mod feature backend must not use native Vulkan symbol {forbidden}")
