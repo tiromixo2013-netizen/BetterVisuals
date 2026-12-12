@@ -2406,7 +2406,8 @@ class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
 
         CCSprite::draw();
         g_motionVectorHistory.recordScreen(this, modelViewProjection.mat);
-        if (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2) {
+        if (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr) {
             g_depthProxyHistory.recordScreen(this, modelViewProjection.mat);
         }
     }
@@ -2442,7 +2443,8 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         auto* descendants = getDescendants();
         if (!descendants) return;
         bool const captureDepth =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+             g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr);
         auto& depthSprites = g_depthSpritesScratch;
         if (captureDepth) {
             depthSprites.clear();
@@ -2488,8 +2490,9 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
 #ifdef GEODE_IS_ANDROID
         captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed);
 #endif
-        bool const captureDepthFrame =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+        auto const activeUpscalerForCapture = g_upscaleMethod.load(std::memory_order_relaxed);
+        bool const captureDepthFrame = activeUpscalerForCapture == UpscaleMethod::Sgsr2 ||
+            activeUpscalerForCapture == UpscaleMethod::ArmAsr;
         g_depthProxyFrameActive = isRunningScene && captureDepthFrame;
         bool const captureMotionFrame = isRunningScene &&
             (captureDepthFrame || captureForFrameGeneration);
