@@ -827,17 +827,24 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
                     "VK_ANDROID_external_memory_android_hardware_buffer");
                 const bool semaphoreFdSupported = gAngleVulkanDeviceBridge.supportsDeviceExtension(
                     "VK_KHR_external_semaphore_fd");
-                const bool asrBackendReady = gArmAsrVulkanRuntime.initialize(
-                    gAngleVulkanDeviceBridge);
+                EGLint asrWidth = 0, asrHeight = 0;
+                const bool surfaceSizeReady =
+                    falkana_eglQuerySurface(d, draw, EGL_WIDTH, &asrWidth) == EGL_TRUE &&
+                    falkana_eglQuerySurface(d, draw, EGL_HEIGHT, &asrHeight) == EGL_TRUE &&
+                    asrWidth > 0 && asrHeight > 0;
+                const bool asrBackendReady = surfaceSizeReady &&
+                    gArmAsrVulkanRuntime.initialize(gAngleVulkanDeviceBridge,
+                        static_cast<uint32_t>(asrWidth), static_cast<uint32_t>(asrHeight));
                 log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_enabled={} semaphore_fd_enabled={} owns_device=no owns_queue=no",
                     gAngleVulkanDeviceBridge.device() != VK_NULL_HANDLE ? "ANGLE" : "none",
                     gAngleVulkanDeviceBridge.queueFamily(),
                     ahbImportSupported ? "yes" : "no",
                     semaphoreFdSupported ? "yes" : "no");
                 if (asrBackendReady) {
-                    log::info("FALKANA_ARM_ASR_VULKAN_BACKEND status=READY interface=OFFICIAL_FFXM command_buffer=READY device_owner=ANGLE");
+                    log::info("FALKANA_ARM_ASR_VULKAN_BACKEND status=READY interface=OFFICIAL_FFXM effect_context=CREATED pipelines=CREATED device_owner=ANGLE");
                 } else {
-                    log::warn("FALKANA_ARM_ASR_VULKAN_BACKEND status=UNAVAILABLE reason=FFXM_BACKEND_OR_COMMAND_POOL_INIT_FAILED");
+                    log::warn("FALKANA_ARM_ASR_VULKAN_BACKEND status=UNAVAILABLE reason=FFXM_INTERFACE_OR_SHADER_PIPELINE_CONTEXT_INIT_FAILED surface_size_ready={} surface={}x{}",
+                        surfaceSizeReady ? "yes" : "no", asrWidth, asrHeight);
                 }
             } else {
                 log::warn("FALKANA_ANGLE_SHARED_VULKAN status=UNAVAILABLE reason=ANGLE_DEVICE_QUERY_EXTENSION_OR_COMPUTE_QUEUE_MISSING fallback=EXISTING_GLES_PATH");
