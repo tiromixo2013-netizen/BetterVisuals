@@ -2101,14 +2101,14 @@ void loadAndroidSwappyVulkanRuntime() {
 
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
+    loadAndroidSwappyVulkanRuntime();
     std::string vulkanError;
-    if (g_vulkanRuntime.initialize(vulkanError)) {
+    if (g_vulkanRuntime.initialize(vulkanError, &g_vulkanSwappy)) {
         auto const info = g_vulkanRuntime.deviceInfo();
         log::info("[Vulkan 1.1] Native device initialized: {} (driver {}, API {}.{}.{})",
             info.name, info.driver, VK_VERSION_MAJOR(info.apiVersion),
             VK_VERSION_MINOR(info.apiVersion), VK_VERSION_PATCH(info.apiVersion));
         log::info("[Vulkan 1.1] Device, Android surface extensions and swapchain extension are ready; Cocos/GLES presentation remains active until native renderer validation");
-        loadAndroidSwappyVulkanRuntime();
     }
     else {
         log::warn("[Vulkan 1.1] Native backend unavailable; keeping existing GLES path: {}", vulkanError);
