@@ -247,9 +247,11 @@ namespace bv::shaders::nis {
 // NIS output clamp
 #if NIS_CLAMP_OUTPUT
 #if NIS_HDR_MODE == NIS_HDR_MODE_LINEAR
-#define NVCLAMP(x) ( clamp(x, 0.0f, 12.5f) )
+// NVCLAMP is applied to an RGBA value, so use vector bounds explicitly.
+// This avoids drivers that reject scalar bounds for a vec4 clamp overload.
+#define NVCLAMP(x) ( clamp((x), NVF4(0.0f), NVF4(12.5f)) )
 #else
-#define NVCLAMP(x) ( saturate(x) )
+#define NVCLAMP(x) ( clamp((x), NVF4(0.0f), NVF4(1.0f)) )
 #endif
 #else
 #define NVCLAMP(x) (x)
