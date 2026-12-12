@@ -45,6 +45,10 @@ namespace bv::render {
         }
 
         bool targetsAllocated = false;
+#if defined(GEODE_IS_ANDROID64)
+        for (auto& exported : m_exportedTargets) exported.reset();
+        m_exportedTextureNames = {};
+#endif
 #if defined(GEODE_IS_ANDROID)
         // Allocate the ping-pong color targets as shared AHardwareBuffers first.
         // Every existing GLES post-process stage continues to consume GLuint textures;
@@ -168,6 +172,24 @@ namespace bv::render {
         return m_textures[m_currentIndex];
     }
 
+#if defined(GEODE_IS_ANDROID64)
+    EGLImageKHR PostProcessPipeline::currentEglImage() {
+        if (!m_textures[m_currentIndex]) return EGL_NO_IMAGE_KHR;
+        if (m_sharedTargetsActive)
+            return m_sharedTargets[m_currentIndex].eglImage();
+        auto& exported = m_exportedTargets[m_currentIndex];
+        if (m_exportedTextureNames[m_currentIndex] != m_textures[m_currentIndex] ||
+            !exported.valid()) {
+            auto const display = eglGetCurrentDisplay();
+            if (display == EGL_NO_DISPLAY ||
+                !exported.createFromGlTexture(display, m_textures[m_currentIndex]))
+                return EGL_NO_IMAGE_KHR;
+            m_exportedTextureNames[m_currentIndex] = m_textures[m_currentIndex];
+        }
+        return exported.eglImage();
+    }
+#endif
+
     void PostProcessPipeline::reset() {
         destroyResources();
     }
@@ -175,6 +197,8 @@ namespace bv::render {
     void PostProcessPipeline::destroyResources() {
         m_quad.reset();
 #if defined(GEODE_IS_ANDROID)
+        for (auto& exported : m_exportedTargets) exported.reset();
+        m_exportedTextureNames = {};
         if (m_sharedTargetsActive) {
             for (auto& target : m_sharedTargets) target.reset();
             m_textures = {};
