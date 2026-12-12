@@ -208,9 +208,9 @@ bool FalkanaAngleComputeBackend::dispatch(
     GLbitfield barriers
 ) {
     if (!isReady() || !program || !groupsX || !groupsY || !groupsZ ||
-        groupsX > static_cast<GLuint>(m_maxWorkGroupCount[0]) ||
-        groupsY > static_cast<GLuint>(m_maxWorkGroupCount[1]) ||
-        groupsZ > static_cast<GLuint>(m_maxWorkGroupCount[2])) return false;
+        groupsX >= static_cast<GLuint>(m_maxWorkGroupCount[0]) ||
+        groupsY >= static_cast<GLuint>(m_maxWorkGroupCount[1]) ||
+        groupsZ >= static_cast<GLuint>(m_maxWorkGroupCount[2])) return false;
 
     GLint previousProgram = 0;
     glGetIntegerv(kCurrentProgram, &previousProgram);
