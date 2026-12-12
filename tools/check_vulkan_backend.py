@@ -8,6 +8,7 @@ def main() -> None:
     runtime_cpp = (root / "src/render/VulkanRuntime.cpp").read_text(encoding="utf-8")
     image_h = (root / "src/render/VulkanImage.hpp").read_text(encoding="utf-8")
     image_cpp = (root / "src/render/VulkanImage.cpp").read_text(encoding="utf-8")
+    main = (root / "src/main.cpp").read_text(encoding="utf-8")
     mod = (root / "mod.json").read_text(encoding="utf-8")
 
     assert '"version": "2.4.5"' in mod
@@ -26,6 +27,8 @@ def main() -> None:
     assert "vkBindImageMemory" in image_cpp
     assert "vkCreateImageView" in image_cpp
     assert "VulkanImage" in image_h
+    assert "g_vulkanRuntime.initialize(vulkanError)" in main
+    assert "Foundation only: current Cocos/GLES presentation remains active" in main
     assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
     assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" in cmake
     assert "VulkanRuntime.cpp" in cmake and "VulkanImage.cpp" in cmake
