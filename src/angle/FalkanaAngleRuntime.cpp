@@ -114,14 +114,13 @@ const char* symbolOwner(void* symbol, Dl_info& info) {
 
 struct AngleRuntimeLibrary {
     const char* name;
-    std::size_t expectedSize;
 };
 
 constexpr std::array<AngleRuntimeLibrary, 4> kAngleRuntimeLibraries{{
-    {"libEGL_angle.so", 309152},
-    {"libGLESv2_angle.so", 7360472},
-    {"libGLESv1_CM_angle.so", 297120},
-    {"libfeature_support_angle.so", 339848},
+    {"libEGL_angle.so"},
+    {"libGLESv2_angle.so"},
+    {"libGLESv1_CM_angle.so"},
+    {"libfeature_support_angle.so"},
 }};
 
 std::vector<void*> gAngleRuntimeHandles;
@@ -614,9 +613,13 @@ void stageAndLoadAngleRuntime() {
         }
 
         auto bytes = std::move(readResult).unwrap();
-        if (bytes.size() != library.expectedSize || !isPinnedArm64Elf(bytes)) {
-            log::error("FALKANA_ANGLE_RUNTIME status=FAIL reason=RESOURCE_VALIDATION_FAILED file={} bytes={} expected_bytes={} arm64_elf=no_or_invalid",
-                       library.name, bytes.size(), library.expectedSize);
+        // The CI workflow pins the upstream ANGLE prebuilts to an immutable
+        // source revision. Validate ABI here rather than hard-coding file sizes,
+        // which legitimately change between ANGLE revisions.
+        if (bytes.size() < sizeof(Elf64_Ehdr) || bytes.size() > 64u * 1024u * 1024u ||
+            !isPinnedArm64Elf(bytes)) {
+            log::error("FALKANA_ANGLE_RUNTIME status=FAIL reason=RESOURCE_VALIDATION_FAILED file={} bytes={} arm64_elf=no_or_invalid",
+                       library.name, bytes.size());
             return;
         }
 
