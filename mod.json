@@ -29,7 +29,8 @@
       "resources/*.png"
     ],
     "folders": [
-      "resources/angle"
+      "resources/angle",
+      "resources/swappy"
     ]
   },
   "settings": {
