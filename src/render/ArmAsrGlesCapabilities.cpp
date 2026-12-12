@@ -1,5 +1,11 @@
 #include "ArmAsrGlesCapabilities.hpp"
 
+#if !defined(__ANDROID__)
+namespace bv::render {
+ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() { return {}; }
+} // namespace bv::render
+#else
+
 #include "Gl.hpp"
 #include "GlStateGuard.hpp"
 
@@ -129,3 +135,5 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
 }
 
 } // namespace bv::render
+
+#endif // defined(__ANDROID__)
