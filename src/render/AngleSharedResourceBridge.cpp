@@ -49,12 +49,7 @@ bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, 
 }
 
 bool AngleSharedResourceBridge::createRgba16f(EGLDisplay display, uint32_t width, uint32_t height) {
-#ifdef AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT
-    return create(display, width, height, AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT);
-#else
-    (void)display; (void)width; (void)height;
-    return false;
-#endif
+return create(display, width, height, AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT);
 }
 
 bool AngleSharedResourceBridge::create(
