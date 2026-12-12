@@ -45,21 +45,25 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     using QueryDisplayAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLint, EGLAttrib*);
     using QueryDeviceAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDeviceEXT, EGLint, EGLAttrib*);
     using QueryDeviceString = const char* (EGLAPIENTRYP)(EGLDeviceEXT, EGLint);
+    using QueryString = const char* (EGLAPIENTRYP)(EGLDisplay, EGLint);
     auto queryDisplay = proc<QueryDisplayAttrib>(getProcAddress, "eglQueryDisplayAttribEXT");
     auto queryDevice = proc<QueryDeviceAttrib>(getProcAddress, "eglQueryDeviceAttribEXT");
     auto queryDeviceString = proc<QueryDeviceString>(getProcAddress, "eglQueryDeviceStringEXT");
+    auto queryString = proc<QueryString>(getProcAddress, "eglQueryString");
     auto lockQueue = proc<decltype(m_lockQueue)>(getProcAddress, "eglLockVulkanQueueANGLE");
     auto unlockQueue = proc<decltype(m_unlockQueue)>(getProcAddress, "eglUnlockVulkanQueueANGLE");
-    if (!queryDisplay || !queryDevice || !queryDeviceString || !lockQueue || !unlockQueue)
+    if (!queryDisplay || !queryDevice || !queryDeviceString || !queryString || !lockQueue || !unlockQueue)
         return false;
 
     EGLAttrib rawDevice = 0;
     if (queryDisplay(display, EGL_DEVICE_EXT, &rawDevice) != EGL_TRUE || !rawDevice)
         return false;
     auto device = reinterpret_cast<EGLDeviceEXT>(rawDevice);
-    const char* extensions = queryDeviceString(device, EGL_EXTENSIONS);
-    if (!hasExtension(extensions, "EGL_ANGLE_device_vulkan") ||
-        !hasExtension(extensions, "EGL_EXT_device_query"))
+    const char* deviceExtensions = queryDeviceString(device, EGL_EXTENSIONS);
+    const char* displayExtensions = queryString(display, EGL_EXTENSIONS);
+    if ((!hasExtension(deviceExtensions, "EGL_ANGLE_device_vulkan") &&
+         !hasExtension(displayExtensions, "EGL_ANGLE_device_vulkan")) ||
+        !hasExtension(displayExtensions, "EGL_EXT_device_query"))
         return false;
 
     auto queryHandle = [&](EGLint attribute, EGLAttrib& value) {
