@@ -32,6 +32,9 @@ public:
     PFN_vkGetInstanceProcAddr instanceProcAddr() const { return m_getInstanceProcAddr; }
     PFN_vkGetDeviceProcAddr deviceProcAddr() const { return m_getDeviceProcAddr; }
     bool supportsDeviceExtension(char const* extensionName) const;
+    bool hasEnabledDeviceExtension(char const* extensionName) const;
+    const char* const* enabledDeviceExtensions() const { return m_enabledDeviceExtensions; }
+    const VkPhysicalDeviceFeatures2* enabledFeatures() const { return m_enabledFeatures; }
 
     // ANGLE protects its own queue with these paired calls. Call on the same
     // thread around submissions that use the borrowed ANGLE queue.
@@ -48,6 +51,8 @@ private:
     std::uint32_t m_queueFamily = UINT32_MAX;
     PFN_vkGetInstanceProcAddr m_getInstanceProcAddr = nullptr;
     PFN_vkGetDeviceProcAddr m_getDeviceProcAddr = nullptr;
+    const char* const* m_enabledDeviceExtensions = nullptr;
+    const VkPhysicalDeviceFeatures2* m_enabledFeatures = nullptr;
     void (EGLAPIENTRYP m_lockQueue)(EGLDisplay) = nullptr;
     void (EGLAPIENTRYP m_unlockQueue)(EGLDisplay) = nullptr;
 };
