@@ -6,6 +6,11 @@ on:
     branches:
       - "**"
 
+# Keep only the newest build for a branch; older queued matrix runs waste CI time.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Shader and portability self-checks
