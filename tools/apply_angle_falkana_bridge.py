@@ -127,7 +127,8 @@ def main() -> None:
     print("ANGLE_FALKANA_CONTEXT_BRIDGE=PATCHED")
     print("EXPORTED_NATIVE_HANDLES=NO")
     print("PRIVATE_QUEUE_SUBMIT=NO")
-    print("COMPUTE_DISPATCH=NOT_IMPLEMENTED")
+    print("ANGLE_PRIVATE_VULKAN_EXTENSION=NOT_ADDED")
+    print("GLES_COMPUTE_ROUTE=ANGLE_CONTEXTVK")
 
 if __name__ == "__main__":
     main()
