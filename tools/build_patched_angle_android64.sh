@@ -38,8 +38,8 @@ PY
 gclient sync --no-history
 cd "$WORKSPACE/src"
 
-# ANGLE's documented Linux prerequisites must run from the ANGLE source root.
-sudo ./build/install-build-deps.sh --no-prompt
+# GitHub's ubuntu-22.04 runner already provides the host build prerequisites.
+# ANGLE's standalone checkout does not contain Chromium's install-build-deps.sh.
 
 python3 "$ROOT/tools/apply_angle_falkana_bridge.py" .
 python3 "$ROOT/tools/check_angle_compute_api.py" .
