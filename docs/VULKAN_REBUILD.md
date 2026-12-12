@@ -50,3 +50,4 @@ Use Arm's Generic Library implementation, not the Unreal-only plugin wrapper. Pr
 - Android builds now target API 24 minimum because Android Vulkan is a public platform API from API 24.
 - Existing GLES renderer is still active; native Vulkan does not yet present game frames or run SGSR2.
 - Arm ASR's Vulkan backend remains deliberately disabled until the core Vulkan renderer and SGSR2 port are validated.
+- SwappyVk provides Android frame pacing; it is not itself a low-latency switch. A separate low-latency Vulkan policy must be measured on the active swapchain (present mode, image count, and frames-in-flight), and must not reuse the existing EGL swap-interval control.
