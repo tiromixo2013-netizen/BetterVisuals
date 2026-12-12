@@ -6,6 +6,10 @@
 #include <vulkan/vulkan.h>
 #include <cstdint>
 
+#ifndef EGL_NO_DEVICE_EXT
+#define EGL_NO_DEVICE_EXT ((EGLDeviceEXT)0)
+#endif
+
 namespace bv::render {
 
 // Non-owning view of ANGLE's existing Vulkan device. This class never creates
