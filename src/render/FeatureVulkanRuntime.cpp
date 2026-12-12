@@ -9,6 +9,8 @@
 
 namespace bv::render {
 
+using namespace geode::prelude;
+
 FeatureVulkanRuntime::~FeatureVulkanRuntime() {
     reset();
 }
