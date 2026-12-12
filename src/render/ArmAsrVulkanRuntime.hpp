@@ -33,6 +33,9 @@ public:
 
 private:
     struct ImportedImage {
+        EGLImageKHR eglImage = EGL_NO_IMAGE_KHR;
+        arm::FfxmResourceDescription description{};
+        arm::FfxmResourceStates state = arm::FFXM_RESOURCE_STATE_COMPUTE_READ;
         VkImage image = VK_NULL_HANDLE;
         VkImageCreateInfo createInfo{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         arm::FfxmResource resource{};
