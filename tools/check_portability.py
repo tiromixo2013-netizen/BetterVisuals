@@ -20,6 +20,8 @@ ANDROID_VULKAN_FILES = {
     "src/render/VulkanSwappy.hpp",
     "src/render/FeatureVulkanRuntime.cpp",
     "src/render/FeatureVulkanRuntime.hpp",
+    "src/render/AngleVulkanDeviceBridge.cpp",
+    "src/render/AngleVulkanDeviceBridge.hpp",
 }
 
 ANDROID_EGL_INTEROP_FILES = {
