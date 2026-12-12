@@ -1,4 +1,5 @@
 name: Build Patched ANGLE Android64
+# Re-run after fixing depot_tools bootstrap
 
 on:
   workflow_dispatch:
