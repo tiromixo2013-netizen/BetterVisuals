@@ -48,7 +48,7 @@ def main() -> None:
     assert "/src/render/ArmAsrGles" in cmake
     assert "/src/render/ArmAsrFfxmResourceBridge" in cmake
     assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
-    assert "target_link_libraries(\${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
+    assert "target_link_libraries(" + "${PROJECT_NAME}" + " EGL android dl Arm_ASR_api)" in cmake
     assert "g_featureVulkanRuntime" not in source
     assert "vkCreateInstance" not in source
     assert "vkCreateDevice" not in source
