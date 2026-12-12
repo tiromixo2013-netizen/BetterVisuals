@@ -1,0 +1,53 @@
+#pragma once
+
+#if defined(GEODE_IS_ANDROID)
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+#include <android/hardware_buffer.h>
+#include <cstdint>
+
+namespace bv::render {
+
+// AHardwareBuffer-backed texture imported into the current ANGLE GLES context.
+// The AHardwareBuffer is the shared allocation; EGLImage is its ANGLE-side view.
+// All create/destroy/texture operations require the owning EGL context current.
+class AngleSharedResourceBridge final {
+public:
+    AngleSharedResourceBridge() = default;
+    ~AngleSharedResourceBridge();
+    AngleSharedResourceBridge(const AngleSharedResourceBridge&) = delete;
+    AngleSharedResourceBridge& operator=(const AngleSharedResourceBridge&) = delete;
+
+    bool createRgba8(EGLDisplay display, uint32_t width, uint32_t height);
+    void reset();
+
+    GLuint texture() const { return m_texture; }
+    AHardwareBuffer* hardwareBuffer() const { return m_buffer; }
+    bool valid() const { return m_buffer && m_image != EGL_NO_IMAGE_KHR && m_texture != 0; }
+
+    // Inserts a native fence after prior ANGLE/GLES work and returns an owned FD.
+    // Caller must close the returned FD.
+    int exportNativeFenceFd() const;
+    // Imports an owned native-fence FD, waits in EGL, then destroys the EGL sync.
+    // Ownership of fd is transferred to this method.
+    bool waitNativeFenceFd(int fd) const;
+
+private:
+    using GetNativeClientBufferFn = EGLClientBuffer (EGLAPIENTRYP)(const AHardwareBuffer*);
+    using CreateImageFn = EGLImageKHR (EGLAPIENTRYP)(EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint*);
+    using DestroyImageFn = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLImageKHR);
+    using ImageTargetTextureFn = void (GL_APIENTRYP)(GLenum, GLeglImageOES);
+    using CreateSyncFn = EGLSyncKHR (EGLAPIENTRYP)(EGLDisplay, EGLenum, const EGLint*);
+    using DestroySyncFn = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLSyncKHR);
+    using DupNativeFenceFn = EGLint (EGLAPIENTRYP)(EGLDisplay, EGLSyncKHR);
+    using WaitSyncFn = EGLint (EGLAPIENTRYP)(EGLDisplay, EGLSyncKHR, EGLint);
+
+    EGLDisplay m_display = EGL_NO_DISPLAY;
+    AHardwareBuffer* m_buffer = nullptr;
+    EGLImageKHR m_image = EGL_NO_IMAGE_KHR;
+    GLuint m_texture = 0;
+};
+
+} // namespace bv::render
+#endif
