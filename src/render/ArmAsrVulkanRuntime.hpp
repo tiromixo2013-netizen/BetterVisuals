@@ -66,6 +66,7 @@ private:
 };
 
 // Called on the ANGLE GL thread after the GLES scene inputs have been rendered.
+void resetArmAsrFrameResources();
 bool dispatchArmAsrFrame(EGLImageKHR colorImage, EGLImageKHR depthImage,
     EGLImageKHR motionImage, EGLImageKHR outputImage,
     uint32_t renderWidth, uint32_t renderHeight,
