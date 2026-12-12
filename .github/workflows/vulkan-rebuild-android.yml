@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/vulkan-angle-sgsr2-arm-asr
+      - integration/angle-vulkan-native-features
   workflow_dispatch:
 
 permissions:
@@ -33,7 +34,7 @@ jobs:
       - name: Upload Android64 Geode artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BetterVisuals-Vulkan-Rebuild-Android64
+          name: BetterVisuals-ANGLE-Vulkan-Native-Features-Android64
           path: ${{ steps.build.outputs.build-output }}
           if-no-files-found: error
           retention-days: 14
