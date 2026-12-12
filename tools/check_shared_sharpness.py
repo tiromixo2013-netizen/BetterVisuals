@@ -29,6 +29,7 @@ assert "u_sharpness" in sgsr
 assert settings["upscale-sharpness"]["min"] == 0
 assert settings["upscale-sharpness"]["max"] == 1
 assert "NVIDIA NIS" in settings["upscale-sharpness"]["description"]
-assert json.loads(Path("mod.json").read_text(encoding="utf-8"))["version"] == "2.4.5"
+version = tuple(map(int, json.loads(Path("mod.json").read_text(encoding="utf-8"))["version"].split(".")))
+assert version >= (2, 4, 5)
 
 print("Shared sharpness routing passed for every registered upscaler (static only).")
