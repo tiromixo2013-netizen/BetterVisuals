@@ -2022,8 +2022,10 @@ $on_mod(Loaded) {
     log::info("FALKANA_EGL_ROUTER startup hooks={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
         eglHooksReady ? "armed" : "blocked");
     if (!eglHooksReady) gAngleHandoffEnabled.store(false);
-#if defined(GEODE_IS_ANDROID64)
-    std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
-#endif
+// Do not create a second ANGLE display/context on a worker thread. Even though
+    // this probe uses EGL rather than direct Vulkan calls, it can instantiate a
+    // separate ANGLE RendererVk/VkDevice. Vulkan feature work must share the
+    // game's ANGLE display and ContextVk instead.
+
     log::info("FALKANA_PROBE v1.0.3 thread-selective ANGLE EGL router; safe system EGL fallback retained");
 }
