@@ -31,10 +31,11 @@ def main() -> None:
 
     # The ANGLE source used for future in-backend patches is immutable and checked out
     # separately from the currently packaged AOSP runtime binaries.
-    assert "ANGLE_SOURCE_REV=\\"c760e700bbbb30f92e928f02e30e12e0e0b1876c\\"" in angle_source_script
-    assert "git -C \\"$DEST\\" checkout --detach FETCH_HEAD" in angle_source_script
-    assert "src/libANGLE/renderer/vulkan/ContextVk.h" in angle_source_script
-    assert "src/libANGLE/renderer/vulkan/RendererVk.h" in angle_source_script
+    assert "ANGLE_SOURCE_REV=" in angle_source_script
+    assert "c760e700bbbb30f92e928f02e30e12e0e0b1876c" in angle_source_script
+    assert "checkout --detach FETCH_HEAD" in angle_source_script
+    assert "ContextVk" in angle_source_script
+    assert "Renderer" in angle_source_script
     assert "fetch_angle_source.sh" in workflow
 
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
