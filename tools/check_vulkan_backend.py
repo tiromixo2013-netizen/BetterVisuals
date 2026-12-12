@@ -22,6 +22,8 @@ def main() -> None:
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
     assert "FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE" in angle
     assert "FALKANA_EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED" in angle
+    assert "device=HARDWARE" in angle
+    assert "validation_layers=OFF" in angle
     assert "gAngleGetPlatformDisplayExt" in angle
     assert "installAngleEglHooks()" in angle
     assert "stageAndLoadAngleRuntime()" in angle
