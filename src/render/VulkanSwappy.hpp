@@ -6,6 +6,7 @@
 #include <vulkan/vulkan.h>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace bv::render {
 
@@ -19,6 +20,7 @@ public:
     VulkanSwappy& operator=(VulkanSwappy const&) = delete;
 
     bool load(std::string const& absoluteLibraryPath, std::string& error);
+    std::vector<std::string> requiredDeviceExtensions(VkPhysicalDevice physicalDevice) const;
     bool attach(JNIEnv* env, jobject activity, VkPhysicalDevice physicalDevice,
                 VkDevice device, VkQueue presentQueue, std::uint32_t queueFamily,
                 VkSwapchainKHR swapchain, ANativeWindow* window,
@@ -34,6 +36,7 @@ public:
 private:
     void* m_library = nullptr;
     bool m_attached = false;
+    using DetermineDeviceExtensions = void (*)(VkPhysicalDevice, std::uint32_t, VkExtensionProperties*, std::uint32_t*, char**);
     using SetQueueFamilyIndex = void (*)(VkDevice, VkQueue, std::uint32_t);
     using InitAndGetRefresh = bool (*)(JNIEnv*, jobject, VkPhysicalDevice,
         VkDevice, VkSwapchainKHR, std::uint64_t*);
@@ -41,6 +44,7 @@ private:
     using SetSwapInterval = void (*)(VkDevice, VkSwapchainKHR, std::uint64_t);
     using QueuePresent = VkResult (*)(VkQueue, VkPresentInfoKHR const*);
     using DestroySwapchain = void (*)(VkDevice, VkSwapchainKHR);
+    DetermineDeviceExtensions m_determineDeviceExtensions = nullptr;
     SetQueueFamilyIndex m_setQueueFamilyIndex = nullptr;
     InitAndGetRefresh m_initAndGetRefresh = nullptr;
     SetWindow m_setWindow = nullptr;
