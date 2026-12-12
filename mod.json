@@ -386,11 +386,11 @@
       "description": "Uses the steepest RGB channel instead of luma to detect coloured edges. Off matches the upstream MWSR default; enable to compare RGB edge detection in Geometry Dash.",
       "default": false
     },
-    "angle-vulkan-enabled": {
+    "angle-vulkan-experimental": {
       "type": "bool",
       "name": "ANGLE Vulkan Backend (Experimental)",
-      "description": "Experimental Cocos-only EGL/GLES routing through the bundled ANGLE Vulkan runtime. Framework EGL remains unchanged; if the Cocos import preflight or first-context routing fails, BetterVisuals keeps the system EGL/GLES fallback.",
-      "default": true,
+      "description": "Experimental Cocos-only EGL/GLES routing through the bundled ANGLE Vulkan runtime. Disabled by default for display safety; enable only for ANGLE testing. System GLES remains the safe default.",
+      "default": false,
       "platforms": [
         "android"
       ]
