@@ -31,6 +31,9 @@ def main() -> None:
     bridge_cpp = (root / "src/libGLESv2/egl_falkana_bridge.cpp").read_text()
     proc_table = (root / "src/libGLESv2/egl_stubs_getprocaddress_autogen.cpp").read_text()
     source_list = (root / "src/libGLESv2.gni").read_text()
+    mod_root = Path(__file__).resolve().parents[1]
+    feature_backend = (mod_root / "src/angle/FalkanaAngleComputeBackend.cpp").read_text()
+    feature_header = (mod_root / "src/angle/FalkanaAngleComputeBackend.hpp").read_text()
 
     # ContextVk owns the outside-render-pass command path and resource transition checks.
     require(context_h, "getOutsideRenderPassCommandBuffer(", "ContextVk.h")
@@ -66,8 +69,18 @@ def main() -> None:
     print(f"ANGLE_COMPUTE_SOURCE_CONTRACT=PASS revision={PINNED_REV}")
     print("ANGLE_OWNED_DEVICE_QUEUE=SOURCE_API_CONFIRMED")
     print("ANGLE_RESOURCE_TRACKING=SOURCE_API_CONFIRMED")
-    print("FEATURE_BRIDGE=NOT_IMPLEMENTED")
-    print("NATIVE_FEATURE_DISPATCH=NOT_IMPLEMENTED")
+    # Falkana's compute backend uses GLES entry points only after the private
+    # handshake confirms this exact current context is the patched ANGLE Vulkan backend.
+    for token in ("eglFalkanaGetBridgeInfo", "glDispatchCompute", "glMemoryBarrier",
+                  "glBindBufferBase", "glCreateShader", "GL_SHADER_STORAGE_BUFFER"):
+        require(feature_backend, token, "FalkanaAngleComputeBackend.cpp")
+    require(feature_header, "class FalkanaAngleComputeBackend", "FalkanaAngleComputeBackend.hpp")
+    for forbidden in ("VkDevice", "VkQueue", "vkQueueSubmit", "vkCreateInstance", "vkCreateDevice"):
+        if forbidden in feature_backend or forbidden in feature_header:
+            raise SystemExit(f"mod feature backend must not use native Vulkan symbol {forbidden}")
+    print("FEATURE_COMPUTE_BACKEND=IMPLEMENTED_VIA_GLES_TO_ANGLE")
+    print("ANGLE_CONTEXTVK_OWNS_VULKAN_SUBMISSION=YES")
+    print("MOD_NATIVE_VULKAN_HANDLES=NONE")
 
 
 if __name__ == "__main__":
