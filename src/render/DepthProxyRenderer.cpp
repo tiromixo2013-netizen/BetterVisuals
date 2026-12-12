@@ -196,7 +196,6 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         }
     }
 #endif
-    if (!asrDepthReady) glDrawBuffers(1, drawBuffers);
     auto const status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         log::warn("[Depth proxy] D24S8 framebuffer unavailable ({:#x})", status);
