@@ -53,6 +53,8 @@ private:
     PFN_vkDestroyFence m_destroyFence = nullptr;
     uint32_t m_width = 0;
     uint32_t m_height = 0;
+    uint32_t m_displayWidth = 0;
+    uint32_t m_displayHeight = 0;
     bool m_contextCreated = false;
     bool m_ready = false;
     bool m_resetHistory = true;
