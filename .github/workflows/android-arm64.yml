@@ -24,6 +24,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Stage pinned ANGLE Vulkan runtime (ARM64)
+        run: bash tools/stage_angle_runtime.sh
+
       - name: Run rendering source checks
         run: |
           python3 tools/check_frame_interpolation.py
