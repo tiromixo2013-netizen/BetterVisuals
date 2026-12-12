@@ -10,14 +10,20 @@ OUT="$WORK/out/Android"
 DEST="$ROOT/resources/angle"
 
 sudo apt-get update
-sudo apt-get install -y git python3 curl pkg-config ninja-build clang lld     libx11-dev libx11-xcb-dev libxcomposite-dev libxcursor-dev libxdamage-dev     libxi-dev libxrandr-dev libxrender-dev libxtst-dev libxss-dev     libglib2.0-dev libnss3-dev libasound2-dev libpulse-dev libudev-dev     libpci-dev libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev
+sudo apt-get install -y git python3 curl pkg-config ninja-build clang lld \
+    libx11-dev libx11-xcb-dev libxcomposite-dev libxcursor-dev libxdamage-dev \
+    libxi-dev libxrandr-dev libxrender-dev libxtst-dev libxss-dev \
+    libglib2.0-dev libnss3-dev libasound2-dev libpulse-dev libudev-dev \
+    libpci-dev libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev
 
 if [[ ! -d "$DEPOT" ]]; then
     git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$DEPOT"
 fi
 export PATH="$DEPOT:$PATH"
-export DEPOT_TOOLS_UPDATE=0
+# Do not disable depot_tools bootstrap: ANGLE's dependency installer invokes
+# vpython3 and requires python3_bin_reldir.txt to be generated first.
 export VPYTHON_BYPASS="manually managed python not supported by chrome operations"
+gclient --version
 
 if [[ ! -d "$WORK/.git" ]]; then
     git clone https://chromium.googlesource.com/angle/angle.git "$WORK"
