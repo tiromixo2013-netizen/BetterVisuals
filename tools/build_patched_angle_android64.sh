@@ -7,6 +7,14 @@ DEPOT_TOOLS="$ROOT/build/depot_tools"
 WORKSPACE="$ROOT/build/angle-workspace"
 OUT="$ROOT/build/angle-custom-arm64"
 
+# Falkana's EGL interception/context bridge is part of the Android Geode
+# runtime (src/angle/FalkanaAngleRuntime.cpp), not a patch applied to ANGLE's
+# upstream renderer source. Fail early if that runtime source is absent.
+if [[ ! -s "$ROOT/src/angle/FalkanaAngleRuntime.cpp" ]]; then
+    echo "ERROR: Falkana Android runtime bridge source is missing." >&2
+    exit 2
+fi
+
 if [[ ! -d "$DEPOT_TOOLS/.git" ]]; then
     mkdir -p "$(dirname "$DEPOT_TOOLS")"
     git clone --depth=1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$DEPOT_TOOLS"
@@ -38,12 +46,9 @@ PY
 gclient sync --no-history
 cd "$WORKSPACE/src"
 
-# GitHub's ubuntu-22.04 runner already provides the host build prerequisites.
-# ANGLE's standalone checkout does not contain Chromium's install-build-deps.sh.
-
-python3 "$ROOT/tools/apply_angle_falkana_bridge.py" .
-python3 "$ROOT/tools/check_angle_compute_api.py" .
-
+# Do not call repository-local patch/check scripts here: neither exists in
+# this repository. Falkana is compiled with the Geode Android target below.
+# ANGLE itself is built from the exact pinned upstream revision.
 gn gen out/Android --args='target_os="android" target_cpu="arm64" arm_control_flow_integrity="none" is_component_build=false is_debug=false angle_enable_vulkan=true angle_libs_suffix="_angle" angle_assert_always_on=false'
 autoninja -C out/Android angle
 
@@ -58,12 +63,14 @@ done
 
 {
     echo "ANGLE_SOURCE_REV=$ANGLE_REV"
-    echo "ANGLE_FALKANA_BRIDGE=PATCHED_AND_COMPILED"
+    echo "ANGLE_BUILD=PINNED_UPSTREAM_SOURCE"
+    echo "FALKANA_BRIDGE=GEODE_ANDROID_RUNTIME"
     echo "ANGLE_BACKEND=VULKAN"
     echo "ANGLE_ABI=ANDROID_ARM64"
     sha256sum "$OUT"/*.so
 } > "$OUT/BUILD-METADATA.txt"
 
-echo "PATCHED_ANGLE_ANDROID64_BUILD=PASS"
+echo "ANGLE_ANDROID64_SOURCE_BUILD=PASS"
+echo "FALKANA_GEODe_RUNTIME_BRIDGE=COMPILED_IN_NEXT_WORKFLOW_STEP"
 echo "ANGLE_ASR_VULKAN_INTEGRATION=NOT_YET_ADDED"
 echo "ARTIFACT_DIR=$OUT"
