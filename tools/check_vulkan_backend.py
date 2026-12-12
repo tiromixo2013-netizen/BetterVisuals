@@ -9,28 +9,28 @@ def main() -> None:
     mod = (root / "mod.json").read_text(encoding="utf-8")
     workflow = (root / ".github/workflows/vulkan-rebuild-android.yml").read_text(encoding="utf-8")
     stage_script = (root / "tools/stage_angle_runtime.sh").read_text(encoding="utf-8")
-
-    # ANGLE remains the game's GLES presentation backend; native feature work
-    # owns a separate Vulkan 1.1 compute runtime until a safe image bridge exists.
-    assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
-    assert "g_vulkanRuntime" not in main_cpp
-    assert '#include "render/VulkanRuntime.hpp"' not in main_cpp
-    assert "VulkanSwappy.hpp" not in main_cpp
-    assert "FeatureVulkanRuntime.hpp" in main_cpp
-    assert "g_featureVulkanRuntime.initialize()" in main_cpp
-    assert "VK_API_VERSION_1_1" in (root / "src/render/FeatureVulkanRuntime.cpp").read_text(encoding="utf-8")
-    assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" in cmake
     feature_runtime = (root / "src/render/FeatureVulkanRuntime.cpp").read_text(encoding="utf-8")
-    feature_header = (root / "src/render/FeatureVulkanRuntime.hpp").read_text(encoding="utf-8")
-    assert "VK_API_VERSION_1_1" in feature_runtime
-    assert "vkCreateInstance" in feature_runtime and "vkCreateDevice" in feature_runtime
-    assert "vkQueueSubmit" in feature_runtime and "vkBeginCommandBuffer" in feature_runtime
-    assert "VK_ANDROID_external_memory_android_hardware_buffer" in feature_runtime
-    assert "supportsAndroidHardwareBufferInterop" in feature_header
-    assert "m_supportsAndroidHardwareBuffer" in feature_runtime
-    assert "g_featureVulkanRuntime.initialize()" in main_cpp
 
-    # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
+    # ANGLE must own all Vulkan objects. The Geode feature layer must not
+    # create a second instance/device, own command pools, or submit queues.
+    assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
+    assert "FeatureVulkanRuntime.cpp" in cmake
+    assert "ArmAsrFfxmResourceBridge.cpp" in cmake
+    assert '"/src/render/ArmAsrGles[^/]*\\\\.cpp$"' in cmake
+    assert "FeatureVulkanRuntime.hpp" not in main_cpp
+    assert "g_featureVulkanRuntime" not in main_cpp
+    assert "vkCreateInstance" not in main_cpp
+    assert "vkCreateDevice" not in main_cpp
+    assert "vkQueueSubmit" not in main_cpp
+    assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
+    assert "add_subdirectory(third_party/ArmASR" not in cmake
+    assert "vkCreateInstance" in feature_runtime and "vkCreateDevice" in feature_runtime
+    assert "vkQueueSubmit" in feature_runtime
+    assert "Vulkan 1.1" in (root / "docs/VULKAN_REBUILD.md").read_text(encoding="utf-8")
+    assert "ANGLE is the sole owner" in (root / "docs/VULKAN_REBUILD.md").read_text(encoding="utf-8")
+    assert "Arm ASR Vulkan is not yet integrated or running" in (root / "docs/VULKAN_REBUILD.md").read_text(encoding="utf-8")
+
+    # ANGLE remains selected for the game's GLES context and runtime packaging.
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
     assert "FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE" in angle
     assert "FALKANA_EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED" in angle
@@ -42,7 +42,6 @@ def main() -> None:
     assert "GLTHREAD_ONLY" in angle
     assert "isPinnedArm64Elf" in angle
 
-    # Four official ANGLE runtime libraries are packaged as Geode resources.
     for name in (
         "libEGL_angle.so",
         "libGLESv2_angle.so",
@@ -58,7 +57,7 @@ def main() -> None:
     assert "resources/swappy" not in mod
     assert "Swappy" not in workflow
 
-    print("BetterVisuals ANGLE Vulkan routing and packaging checks passed (static only).")
+    print("BetterVisuals ANGLE ownership boundary and runtime packaging checks passed (static only).")
 
 
 if __name__ == "__main__":
