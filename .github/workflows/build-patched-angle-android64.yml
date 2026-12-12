@@ -1,0 +1,27 @@
+name: Build Patched ANGLE Android64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-angle:
+    name: Compile Falkana-patched ANGLE Vulkan ARM64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout BetterVisuals integration
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Build ANGLE from pinned source with Falkana bridge
+        run: bash tools/build_patched_angle_android64.sh
+      - name: Upload custom ANGLE runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: Falkana-ANGLE-Vulkan-Android64-Custom
+          path: build/angle-custom-arm64/*
+          if-no-files-found: error
+          retention-days: 14
