@@ -1,4 +1,5 @@
 #include "ArmAsrFfxmResourceBridge.hpp"
+#include "AngleSharedResourceBridge.hpp"
 
 #include "Gl.hpp"
 
