@@ -35,7 +35,14 @@ if (ANDROID)
     # runtime is introduced independently; Arm ASR's official Vulkan backend
     # will be enabled after its shader compiler and Volk dependencies are pinned.
     # Vulkan is part of the Android NDK public platform libraries from API 24 onward.
-    if (CMAKE_SYSTEM_VERSION LESS 24)
+    if (ANDROID_PLATFORM MATCHES "android-([0-9]+)")
+        set(BV_ANDROID_API_LEVEL "${CMAKE_MATCH_1}")
+    elseif (CMAKE_SYSTEM_VERSION MATCHES "^[0-9]+$")
+        set(BV_ANDROID_API_LEVEL "${CMAKE_SYSTEM_VERSION}")
+    else()
+        message(FATAL_ERROR "Unable to determine Android API level for Vulkan")
+    endif()
+    if (BV_ANDROID_API_LEVEL LESS 24)
         message(FATAL_ERROR "BetterVisuals native Vulkan backend requires Android API 24 or newer")
     endif()
     find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)
