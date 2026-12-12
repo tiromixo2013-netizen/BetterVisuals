@@ -22,6 +22,11 @@ ANDROID_VULKAN_FILES = {
     "src/render/FeatureVulkanRuntime.hpp",
 }
 
+ANDROID_EGL_INTEROP_FILES = {
+    "src/render/AngleSharedResourceBridge.cpp",
+    "src/render/AngleSharedResourceBridge.hpp",
+}
+
 OPTIONAL_GLES3_FILES = {
     "src/render/ArmAsrGlesFragmentExecutor.cpp",
     "src/render/ArmAsrGlesTransferExecutor.cpp",
@@ -140,12 +145,12 @@ def main() -> int:
         rel = relative(path)
         for label, pattern in BANNED_GL.items():
             for match in pattern.finditer(text):
-                if rel in OPTIONAL_GLES3_FILES and label in {
+                if (rel in OPTIONAL_GLES3_FILES and label in {
                     "separate read/draw framebuffer",
                     "framebuffer blit",
                     "sized texture format",
                     "non-GLES2 vertex array",
-                }:
+                }) or (rel in ANDROID_EGL_INTEROP_FILES and label == "extension GL entry point"):
                     continue
                 line_number = text.count("\\n", 0, match.start()) + 1
                 failures.append(
@@ -160,7 +165,7 @@ def main() -> int:
             allowed = (
                 path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
             ) or (
-                path in {RENDER / "NISRenderer.cpp", RENDER / "UerSpdRenderer.cpp"} | {ROOT / p for p in ANDROID_VULKAN_FILES}
+                path in {RENDER / "NISRenderer.cpp", RENDER / "UerSpdRenderer.cpp"} | {ROOT / p for p in ANDROID_VULKAN_FILES} | {ROOT / p for p in ANDROID_EGL_INTEROP_FILES}
                 and match.group(0) == "GEODE_IS_ANDROID"
             )
             if not allowed:
