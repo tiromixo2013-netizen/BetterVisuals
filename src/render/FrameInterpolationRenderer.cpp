@@ -167,59 +167,66 @@ void main() {
             c = matchCost(current, texture2D(u_previous, clamp(blockUv + vec2(outerStep.x, outerStep.y), 0.0, 1.0)));
             if (c < best) { second = best; best = c; bestOffset = vec2(outerStep.x, outerStep.y); } else { second = min(second, c); }
         }
-    vec2 previousUv = clamp(blockUv + bestOffset, 0.0, 1.0);
-    vec4 previous = texture2D(u_previous, previousUv);
-    float reverseBest = matchCost(previous, texture2D(u_current, previousUv));
-    vec2 reverseOffset = vec2(0.0);
-    c = matchCost(previous,
-        texture2D(u_current,
-        clamp(previousUv - vec2(baseStep.x, 0.0), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, 0.0); }
-    c = matchCost(previous, texture2D(u_current,
-        clamp(previousUv + vec2(baseStep.x, 0.0), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, 0.0); }
-    c = matchCost(previous, texture2D(u_current,
-        clamp(previousUv - vec2(0.0, baseStep.y), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, -baseStep.y); }
-    c = matchCost(previous, texture2D(u_current,
-        clamp(previousUv + vec2(0.0, baseStep.y), 0.0, 1.0)));
-    if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, baseStep.y); }
+    // Trusted game, QCOM, and reused vectors are already checked against the
+    // real color pair above. Their reverse direction is known by sign, so skip
+    // the second block-search pass and preserve the real-frame deadline.
+    float reverseBest = best;
+    vec2 reverseOffset = -bestOffset;
+    if (!gameValid && !hardwareValid && !reuseValid) {
+        vec2 previousUv = clamp(blockUv + bestOffset, 0.0, 1.0);
+            vec4 previous = texture2D(u_previous, previousUv);
+            reverseBest = matchCost(previous, texture2D(u_current, previousUv));
+            reverseOffset = vec2(0.0);
+        c = matchCost(previous,
+            texture2D(u_current,
+            clamp(previousUv - vec2(baseStep.x, 0.0), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, 0.0); }
+        c = matchCost(previous, texture2D(u_current,
+            clamp(previousUv + vec2(baseStep.x, 0.0), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, 0.0); }
+        c = matchCost(previous, texture2D(u_current,
+            clamp(previousUv - vec2(0.0, baseStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, -baseStep.y); }
+        c = matchCost(previous, texture2D(u_current,
+            clamp(previousUv + vec2(0.0, baseStep.y), 0.0, 1.0)));
+        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, baseStep.y); }
 
-    if (reverseBest > 0.055) {
-        c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(-baseStep.x, -baseStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, -baseStep.y); }
-        c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(baseStep.x, -baseStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, -baseStep.y); }
-        c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(-baseStep.x, baseStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, baseStep.y); }
-        c = matchCost(previous, texture2D(u_current,
-            clamp(previousUv + vec2(baseStep.x, baseStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, baseStep.y); }
+        if (reverseBest > 0.055) {
+            c = matchCost(previous, texture2D(u_current,
+                clamp(previousUv + vec2(-baseStep.x, -baseStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, -baseStep.y); }
+            c = matchCost(previous, texture2D(u_current,
+                clamp(previousUv + vec2(baseStep.x, -baseStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, -baseStep.y); }
+            c = matchCost(previous, texture2D(u_current,
+                clamp(previousUv + vec2(-baseStep.x, baseStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-baseStep.x, baseStep.y); }
+            c = matchCost(previous, texture2D(u_current,
+                clamp(previousUv + vec2(baseStep.x, baseStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(baseStep.x, baseStep.y); }
+        }
+
+        if (reverseBest > 0.055) {
+            vec2 outerStep = searchStep;
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv - vec2(outerStep.x, 0.0), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, 0.0); }
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, 0.0), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, 0.0); }
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv - vec2(0.0, outerStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, -outerStep.y); }
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(0.0, outerStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, outerStep.y); }
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(-outerStep.x, -outerStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, -outerStep.y); }
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, -outerStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, -outerStep.y); }
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(-outerStep.x, outerStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, outerStep.y); }
+            c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, outerStep.y), 0.0, 1.0)));
+            if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, outerStep.y); }
+        }
+
     }
-
-    if (reverseBest > 0.055) {
-        vec2 outerStep = searchStep;
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv - vec2(outerStep.x, 0.0), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, 0.0); }
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, 0.0), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, 0.0); }
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv - vec2(0.0, outerStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, -outerStep.y); }
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(0.0, outerStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(0.0, outerStep.y); }
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(-outerStep.x, -outerStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, -outerStep.y); }
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, -outerStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, -outerStep.y); }
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(-outerStep.x, outerStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(-outerStep.x, outerStep.y); }
-        c = matchCost(previous, texture2D(u_current, clamp(previousUv + vec2(outerStep.x, outerStep.y), 0.0, 1.0)));
-        if (c < reverseBest) { reverseBest = c; reverseOffset = vec2(outerStep.x, outerStep.y); }
-    }
-
     bool inconsistent =
         abs(reverseOffset.x + bestOffset.x) > baseStep.x * 0.55 ||
         abs(reverseOffset.y + bestOffset.y) > baseStep.y * 0.55;
