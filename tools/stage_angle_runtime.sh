@@ -9,10 +9,27 @@ LICENSE_BASE="https://android.googlesource.com/platform/external/angle/+/$ANGLE_
 DEST="${1:-resources/angle}"
 
 mkdir -p "$DEST"
+CUSTOM_DIR="${FALKANA_ANGLE_CUSTOM_DIR:-build/angle-custom-arm64}"
+CUSTOM_LIBS=(libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so)
+if [[ -s "$CUSTOM_DIR/libEGL_angle.so" && -s "$CUSTOM_DIR/libGLESv2_angle.so" && -s "$CUSTOM_DIR/libGLESv1_CM_angle.so" ]]; then
+    echo "Staging Falkana-patched ANGLE Vulkan libraries from $CUSTOM_DIR"
+    for library in "${CUSTOM_LIBS[@]}"; do
+        cp "$CUSTOM_DIR/$library" "$DEST/$library"
+    done
+else
+    echo "Custom ANGLE build missing; using pinned upstream runtime fallback"
+    for library in "${CUSTOM_LIBS[@]}"; do
+        curl --fail --location --retry 3 --silent --show-error \
+            "$RUNTIME_BASE/lib/arm64/$library?format=TEXT" | base64 --decode > "$DEST/$library"
+    done
+fi
+
+# This Android support helper is still sourced from the pinned platform package.
+library=libfeature_support_angle.so
+curl --fail --location --retry 3 --silent --show-error \
+    "$RUNTIME_BASE/lib/arm64/$library?format=TEXT" | base64 --decode > "$DEST/$library"
+
 for library in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
-    echo "Fetching pinned ANGLE runtime: $library"
-    curl --fail --location --retry 3 --silent --show-error \
-        "$RUNTIME_BASE/lib/arm64/$library?format=TEXT" | base64 --decode > "$DEST/$library"
     test -s "$DEST/$library"
     readelf -h "$DEST/$library" | grep -q 'Class:.*ELF64'
     readelf -h "$DEST/$library" | grep -q 'Machine:.*AArch64'
