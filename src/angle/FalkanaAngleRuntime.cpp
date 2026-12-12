@@ -704,17 +704,18 @@ bool rollbackGlesRelocationPatches(const char* reason);
 #define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_##name) return gAngle_##name args; return gSystem_##name ? gSystem_##name args : fallback; }
 EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
-    const auto threadName = currentThreadName();
-    if (gAngleHandoffEnabled.load() && isGlSurfaceViewThreadName(threadName)) {
+    // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
+    // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
+    // identifies the game's EGL lifecycle.
+    if (gAngleHandoffEnabled.load()) {
         long long expected = 0;
         (void)gGlThreadTid.compare_exchange_strong(expected, tid);
         long long firstExpected = 0;
         (void)gFirstGlThreadTid.compare_exchange_strong(firstExpected, tid);
         if (gGlThreadTid.load() == tid && gAngleGetPlatformDisplayExt) {
-            // Cocos GLES GOT slots must be safely redirectable BEFORE its first
-            // EGL display/context is created. Never create an ANGLE context if
-            // the relocation patch cannot be committed: that would leave EGL
-            // handles owned by ANGLE while Cocos GLES calls still target system GLES.
+            // Patch Cocos GLES imports before it creates the first context, so
+            // every GL entry point and the EGL context belong to the same ANGLE
+            // Vulkan backend from the beginning.
             if (!gAngleGlesDispatchReady.load()) {
                 if (!patchCocosGlesRelocations()) {
                     gAngleHandoffEnabled.store(false);
@@ -725,8 +726,6 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                     log::error("FALKANA_ANGLE_ROUTE status=FALLBACK_TO_SYSTEM reason=GLES_RELOCATION_COMMIT_FAILED tid={}", tid);
                     return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
                 }
-                // The relocation patch is already committed. Mark it ready here so
-                // eglMakeCurrent does not attempt the same 85 writes a second time.
                 gAngleGlesDispatchReady.store(true);
                 log::info("FALKANA_ANGLE_GLES_PATCH status=COMMITTED slots=85");
             }
@@ -736,10 +735,14 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                 FALKANA_EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED, EGL_FALSE,
                 EGL_NONE
             };
-            EGLDisplay angleDisplay = gAngleGetPlatformDisplayExt(FALKANA_EGL_PLATFORM_ANGLE, reinterpret_cast<void*>(d), attrs);
+            EGLDisplay angleDisplay = gAngleGetPlatformDisplayExt(
+                FALKANA_EGL_PLATFORM_ANGLE, reinterpret_cast<void*>(d), attrs);
             if (angleDisplay != EGL_NO_DISPLAY) {
                 gAngleGameThreadRouting.store(true);
-                if (gAngleEglGetDisplayCalls.fetch_add(1) == 0) log::info("FALKANA_ANGLE_EGL_CALL eglGetDisplay routed=ANGLE backend=VULKAN device=HARDWARE validation_layers=OFF tid={} display={}", tid, static_cast<void*>(angleDisplay));
+                if (gAngleEglGetDisplayCalls.fetch_add(1) == 0) {
+                    log::info("FALKANA_ANGLE_EGL_CALL eglGetDisplay routed=ANGLE backend=VULKAN device=HARDWARE validation_layers=OFF tid={} display={}",
+                        tid, static_cast<void*>(angleDisplay));
+                }
                 return angleDisplay;
             }
             const bool restored = rollbackGlesRelocationPatches("ANGLE_GET_PLATFORM_DISPLAY_FAILED");
@@ -750,6 +753,10 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                 return EGL_NO_DISPLAY;
             }
             log::error("FALKANA_ANGLE_ROUTE status=FALLBACK_TO_SYSTEM stage=GET_PLATFORM_DISPLAY tid={}", tid);
+        }
+        else {
+            log::warn("FALKANA_ANGLE_ROUTE status=SYSTEM_FALLBACK reason=NON_PRIMARY_COCOS_EGL_THREAD tid={} primary_tid={}",
+                tid, gGlThreadTid.load());
         }
     }
     return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
@@ -1013,57 +1020,76 @@ void runAnglePrivateVulkanProbe() {
 #endif
 }
 
+template <class Fn>
+bool resolveSystemEglFunction(Fn& output, const char* name) {
+    void* const address = dlsym(RTLD_DEFAULT, name);
+    Dl_info info{};
+    const char* const owner = symbolOwner(address, info);
+    if (!address || !owner || !std::strstr(owner, "libEGL.so")) {
+        log::error("FALKANA_ANGLE_SYSTEM_EGL_RESOLVE failed symbol={} owner={}",
+            name, owner ? owner : "unresolved");
+        return false;
+    }
+    output = reinterpret_cast<Fn>(address);
+    return true;
+}
+
 bool installAngleEglHooks() {
     if (!gAngleEglHandle || !gAngleGlesHandle || !gAngleGetPlatformDisplayExt) {
-        log::error("FALKANA_ANGLE_EGL_HOOK status=BLOCKED reason=ANGLE_RUNTIME_NOT_READY");
+        log::error("FALKANA_ANGLE_EGL_ROUTE status=BLOCKED reason=ANGLE_RUNTIME_NOT_READY");
         return false;
     }
-    auto* mod = Mod::get();
-    if (!mod) return false;
-    auto& installed = gAngleEglHooks;
-    installed.clear();
+
+    // Do not inline-hook the process-wide libEGL entry points: Android's Java
+    // GLSurfaceView and other framework surfaces also use them. Resolve the
+    // original system functions, then redirect only EGL imports owned by
+    // libcocos2dcpp.so through its own relocation table.
     bool ok = true;
-#define INSTALL_EGL(name, signature) if (ok) ok = installAngleEglHook("egl" #name, &falkana_egl##name, gSystem_egl##name, tulip::hook::AbstractFunction::from<signature>(), installed)
-    INSTALL_EGL(GetDisplay, EGLDisplay(EGLNativeDisplayType));
-    INSTALL_EGL(Initialize, EGLBoolean(EGLDisplay, EGLint*, EGLint*));
-    INSTALL_EGL(Terminate, EGLBoolean(EGLDisplay));
-    INSTALL_EGL(GetConfigs, EGLBoolean(EGLDisplay, EGLConfig*, EGLint, EGLint*));
-    INSTALL_EGL(ChooseConfig, EGLBoolean(EGLDisplay, const EGLint*, EGLConfig*, EGLint, EGLint*));
-    INSTALL_EGL(GetConfigAttrib, EGLBoolean(EGLDisplay, EGLConfig, EGLint, EGLint*));
-    INSTALL_EGL(CreateWindowSurface, EGLSurface(EGLDisplay, EGLConfig, EGLNativeWindowType, const EGLint*));
-    INSTALL_EGL(CreatePbufferSurface, EGLSurface(EGLDisplay, EGLConfig, const EGLint*));
-    INSTALL_EGL(DestroySurface, EGLBoolean(EGLDisplay, EGLSurface));
-    INSTALL_EGL(QuerySurface, EGLBoolean(EGLDisplay, EGLSurface, EGLint, EGLint*));
-    INSTALL_EGL(CreateContext, EGLContext(EGLDisplay, EGLConfig, EGLContext, const EGLint*));
-    INSTALL_EGL(DestroyContext, EGLBoolean(EGLDisplay, EGLContext));
-    INSTALL_EGL(MakeCurrent, EGLBoolean(EGLDisplay, EGLSurface, EGLSurface, EGLContext));
-    INSTALL_EGL(GetCurrentContext, EGLContext());
-    INSTALL_EGL(GetCurrentSurface, EGLSurface(EGLint));
-    INSTALL_EGL(GetCurrentDisplay, EGLDisplay());
-    INSTALL_EGL(QueryContext, EGLBoolean(EGLDisplay, EGLContext, EGLint, EGLint*));
-    INSTALL_EGL(WaitGL, EGLBoolean());
-    INSTALL_EGL(WaitNative, EGLBoolean(EGLint));
-    INSTALL_EGL(SwapBuffers, EGLBoolean(EGLDisplay, EGLSurface));
-    INSTALL_EGL(CopyBuffers, EGLBoolean(EGLDisplay, EGLSurface, EGLNativePixmapType));
-    INSTALL_EGL(GetError, EGLint());
-    INSTALL_EGL(QueryString, const char*(EGLDisplay, EGLint));
-    INSTALL_EGL(BindAPI, EGLBoolean(EGLenum));
-    INSTALL_EGL(QueryAPI, EGLenum());
-    INSTALL_EGL(ReleaseThread, EGLBoolean());
-    INSTALL_EGL(SurfaceAttrib, EGLBoolean(EGLDisplay, EGLSurface, EGLint, EGLint));
-    INSTALL_EGL(BindTexImage, EGLBoolean(EGLDisplay, EGLSurface, EGLint));
-    INSTALL_EGL(ReleaseTexImage, EGLBoolean(EGLDisplay, EGLSurface, EGLint));
-    INSTALL_EGL(SwapInterval, EGLBoolean(EGLDisplay, EGLint));
-    INSTALL_EGL(GetProcAddress, __eglMustCastToProperFunctionPointerType(const char*));
-#undef INSTALL_EGL
+#define RESOLVE_SYSTEM_EGL(name) if (ok) ok = resolveSystemEglFunction(gSystem_egl##name, "egl" #name)
+    RESOLVE_SYSTEM_EGL(GetDisplay);
+    RESOLVE_SYSTEM_EGL(Initialize);
+    RESOLVE_SYSTEM_EGL(Terminate);
+    RESOLVE_SYSTEM_EGL(GetConfigs);
+    RESOLVE_SYSTEM_EGL(ChooseConfig);
+    RESOLVE_SYSTEM_EGL(GetConfigAttrib);
+    RESOLVE_SYSTEM_EGL(CreateWindowSurface);
+    RESOLVE_SYSTEM_EGL(CreatePbufferSurface);
+    RESOLVE_SYSTEM_EGL(DestroySurface);
+    RESOLVE_SYSTEM_EGL(QuerySurface);
+    RESOLVE_SYSTEM_EGL(CreateContext);
+    RESOLVE_SYSTEM_EGL(DestroyContext);
+    RESOLVE_SYSTEM_EGL(MakeCurrent);
+    RESOLVE_SYSTEM_EGL(GetCurrentContext);
+    RESOLVE_SYSTEM_EGL(GetCurrentSurface);
+    RESOLVE_SYSTEM_EGL(GetCurrentDisplay);
+    RESOLVE_SYSTEM_EGL(QueryContext);
+    RESOLVE_SYSTEM_EGL(WaitGL);
+    RESOLVE_SYSTEM_EGL(WaitNative);
+    RESOLVE_SYSTEM_EGL(SwapBuffers);
+    RESOLVE_SYSTEM_EGL(CopyBuffers);
+    RESOLVE_SYSTEM_EGL(GetError);
+    RESOLVE_SYSTEM_EGL(QueryString);
+    RESOLVE_SYSTEM_EGL(BindAPI);
+    RESOLVE_SYSTEM_EGL(QueryAPI);
+    RESOLVE_SYSTEM_EGL(ReleaseThread);
+    RESOLVE_SYSTEM_EGL(SurfaceAttrib);
+    RESOLVE_SYSTEM_EGL(BindTexImage);
+    RESOLVE_SYSTEM_EGL(ReleaseTexImage);
+    RESOLVE_SYSTEM_EGL(SwapInterval);
+    RESOLVE_SYSTEM_EGL(GetProcAddress);
+#undef RESOLVE_SYSTEM_EGL
+
     if (!ok) {
-        for (auto* hook : installed) (void)mod->disownHook(hook);
-        installed.clear();
-        log::error("FALKANA_ANGLE_EGL_HOOK status=FAILED_AND_ROLLED_BACK");
+        log::error("FALKANA_ANGLE_EGL_ROUTE status=BLOCKED reason=SYSTEM_EGL_RESOLUTION_FAILED");
         return false;
     }
+    if (!patchCocosEglRelocations()) {
+        log::error("FALKANA_ANGLE_EGL_ROUTE status=BLOCKED reason=COCOS_EGL_GOT_PREFLIGHT_OR_PATCH_FAILED");
+        return false;
+    }
+
     gAngleHandoffEnabled.store(true);
-    log::warn("FALKANA_ANGLE_EGL_HOOK status=ARMED hook_count={} policy=GLTHREAD_ANGLE_OTHER_THREADS_SYSTEM_EGL", installed.size());
+    log::info("FALKANA_ANGLE_EGL_ROUTE status=ARMED scope=LIBCOCOS2DCPP_EGL_GOT_ONLY framework_egl=UNCHANGED");
     return true;
 }
 #undef FWD
@@ -1365,13 +1391,12 @@ void rollbackAngleEglHooks() {
     if (mod) {
         for (auto* hook : gAngleEglHooks) (void)mod->disownHook(hook);
     }
-    const auto count = gAngleEglHooks.size();
     gAngleEglHooks.clear();
     const bool glesRestored = rollbackGlesRelocationPatches("ANGLE_EGL_HANDOFF_ROLLBACK");
     const bool eglRestored = rollbackCocosEglRelocations("ANGLE_EGL_HANDOFF_ROLLBACK");
     gAngleHandoffEnabled.store(false);
-    log::warn("FALKANA_ANGLE_HANDOFF status=ROLLED_BACK reason=EGL_LIFECYCLE_NOT_REDIRECTED hook_count={} egl_patches_restored={} gles_patches_restored={}",
-              count, eglRestored ? "yes" : "no", glesRestored ? "yes" : "no");
+    log::warn("FALKANA_ANGLE_HANDOFF status=ROLLED_BACK reason=EGL_LIFECYCLE_NOT_REDIRECTED egl_patches_restored={} gles_patches_restored={}",
+              eglRestored ? "yes" : "no", glesRestored ? "yes" : "no");
 }
 
 struct MemoryMapInfo {
@@ -1878,8 +1903,11 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             gFirstCocosDrawTid.store(firstDrawTid);
             auto getCurrentContext = reinterpret_cast<GetCurrentContext>(dlsym(RTLD_DEFAULT, "eglGetCurrentContext"));
             auto getCurrentSurface = reinterpret_cast<GetCurrentSurface>(dlsym(RTLD_DEFAULT, "eglGetCurrentSurface"));
-            const auto currentContext = getCurrentContext ? getCurrentContext() : EGL_NO_CONTEXT;
-            const auto currentDrawSurface = getCurrentSurface ? getCurrentSurface(FALKANA_EGL_DRAW) : EGL_NO_SURFACE;
+            const bool angleContextRouted = isAngleGameThread() && gAngle_eglGetCurrentContext && gAngle_eglGetCurrentSurface;
+            const auto currentContext = angleContextRouted ? gAngle_eglGetCurrentContext() :
+                (getCurrentContext ? getCurrentContext() : EGL_NO_CONTEXT);
+            const auto currentDrawSurface = angleContextRouted ? gAngle_eglGetCurrentSurface(FALKANA_EGL_DRAW) :
+                (getCurrentSurface ? getCurrentSurface(FALKANA_EGL_DRAW) : EGL_NO_SURFACE);
             const auto earlyTid = gFirstGlThreadTid.load();
             const auto lockedTid = gGlThreadTid.load();
             const auto trackedContext = reinterpret_cast<EGLContext>(gCocosCurrentContext.load());
