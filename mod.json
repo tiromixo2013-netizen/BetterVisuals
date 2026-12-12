@@ -27,6 +27,9 @@
   "resources": {
     "sprites": [
       "resources/*.png"
+    ],
+    "folders": [
+      "resources/angle"
     ]
   },
   "settings": {
