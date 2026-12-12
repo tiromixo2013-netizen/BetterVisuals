@@ -16,6 +16,10 @@ The former FeatureVulkanRuntime called vkCreateInstance, vkCreateDevice, allocat
 
 The incomplete ArmAsrGlesBackend is also excluded from the build. It returned backend errors for pipeline creation and cannot execute the original Vulkan shader permutations. It is not a fallback implementation.
 
+## Arm backend API findings
+
+The pinned Arm Generic Library submodule revision is 0501f490bd9946a2e1806b5363d7ab8a9a6a5e0a. Its Vulkan backend accepts an existing VkDeviceContext through ffxmGetDeviceVK, and ffxmGetCommandListVK wraps a caller-supplied VkCommandBuffer. ExecuteGpuJobsVK records jobs into that supplied command buffer; the backend does not call vkQueueSubmit. This makes an ANGLE-owned command-buffer integration feasible in principle, without creating a second device or queue. It does not make direct integration safe by itself: ANGLE image/buffer state, layout transitions, resource lifetime, queue serial tracking and synchronization still need an ANGLE-side adapter. The backend also owns internal allocation/pipeline objects, which must be tied to ANGLE device lifetime.
+
 ## Required ANGLE-side bridge
 
 1. Pin an exact ANGLE source revision and build it for Android ARM64 with Vulkan enabled.
