@@ -2007,7 +2007,7 @@ $on_mod(Loaded) {
     installPauseSafetyGuard();
     installTouchSafetyGuard();
     modLoadedNs.store(nowNs());
-    const bool angleEnabled = Mod::get()->getSettingValue<bool>("angle-vulkan-enabled");
+    const bool angleEnabled = Mod::get()->getSettingValue<bool>("angle-vulkan-experimental");
     log::info("BETTERVISUALS_ANGLE startup enabled={} backend=VULKAN device=HARDWARE validation_layers=OFF policy=GLTHREAD_ONLY",
         angleEnabled ? "yes" : "no");
     if (!angleEnabled) {
