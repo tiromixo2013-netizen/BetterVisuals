@@ -127,12 +127,6 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         m_sharedDepthTextureActive = false;
         m_colorTexture = 0;
     }
-#if defined(GEODE_IS_ANDROID)
-    if (m_sharedDepthTextureActive) {
-        m_sharedDepthTexture.reset();
-        m_sharedDepthTextureActive = false;
-    } else
-#endif
     if (m_colorTexture) glDeleteTextures(1, &m_colorTexture);
     m_colorTexture = 0;
     auto const display = eglGetCurrentDisplay();
@@ -274,6 +268,12 @@ void DepthProxyRenderer::destroy() {
     if (m_program) glDeleteProgram(m_program);
     if (m_vbo) glDeleteBuffers(1, &m_vbo);
     if (m_depthStencilTexture) glDeleteTextures(1, &m_depthStencilTexture);
+#if defined(GEODE_IS_ANDROID)
+    if (m_sharedDepthTextureActive) {
+        m_sharedDepthTexture.reset();
+        m_sharedDepthTextureActive = false;
+    } else
+#endif
     if (m_colorTexture) glDeleteTextures(1, &m_colorTexture);
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
     m_program = m_vbo = m_depthStencilTexture = m_colorTexture = m_framebuffer = 0;
