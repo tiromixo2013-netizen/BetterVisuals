@@ -22,6 +22,7 @@ public:
     bool initialize(const AngleVulkanDeviceBridge& angle, uint32_t width, uint32_t height);
     bool createEffectContext(uint32_t renderWidth, uint32_t renderHeight,
         uint32_t displayWidth, uint32_t displayHeight);
+    void invalidateFrameResources();
     arm::FfxmErrorCode dispatch(const arm::FfxmFsr2DispatchDescription& description);
     // Export an ANGLE-owned EGLImage as a borrowed VkImage and wrap it for FFXM.
     // The returned resource is valid while this runtime retains its import record.
