@@ -20,7 +20,6 @@ if (NOT ANDROID)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/angle/FalkanaAngleRuntime.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/render/ArmAsrFfxmResourceBridge.cpp"
     )
-    list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
 endif()
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
