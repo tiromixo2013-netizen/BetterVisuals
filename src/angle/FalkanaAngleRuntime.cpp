@@ -858,7 +858,7 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
                         surfaceSizeReady ? "yes" : "no", asrWidth, asrHeight);
                 }
             } else {
-                log::warn("FALKANA_ANGLE_SHARED_VULKAN status=UNAVAILABLE reason=ANGLE_DEVICE_QUERY_EXTENSION_OR_COMPUTE_QUEUE_MISSING fallback=EXISTING_GLES_PATH");
+                log::warn("FALKANA_ANGLE_SHARED_VULKAN status=UNAVAILABLE reason={} fallback=EXISTING_GLES_PATH", gAngleVulkanDeviceBridge.failureReason());
             }
         }
 #endif
