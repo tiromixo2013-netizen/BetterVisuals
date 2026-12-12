@@ -858,10 +858,15 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
     if (!fn) return EGL_NO_SURFACE;
 
     EGLint visual = 0, configId = 0, surfaceBits = 0;
+    EGLint configRed = 0, configGreen = 0, configBlue = 0, configAlpha = 0;
     if (angleRoute && config != nullptr && gAngle_eglGetConfigAttrib) {
         (void)gAngle_eglGetConfigAttrib(d, config, EGL_NATIVE_VISUAL_ID, &visual);
         (void)gAngle_eglGetConfigAttrib(d, config, EGL_CONFIG_ID, &configId);
         (void)gAngle_eglGetConfigAttrib(d, config, EGL_SURFACE_TYPE, &surfaceBits);
+        (void)gAngle_eglGetConfigAttrib(d, config, EGL_RED_SIZE, &configRed);
+        (void)gAngle_eglGetConfigAttrib(d, config, EGL_GREEN_SIZE, &configGreen);
+        (void)gAngle_eglGetConfigAttrib(d, config, EGL_BLUE_SIZE, &configBlue);
+        (void)gAngle_eglGetConfigAttrib(d, config, EGL_ALPHA_SIZE, &configAlpha);
     }
 
     int nativeFormatBefore = 0, nativeFormatAfter = 0;
@@ -874,19 +879,34 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
         nativeWidth = ANativeWindow_getWidth(nativeWindow);
         nativeHeight = ANativeWindow_getHeight(nativeWindow);
 
-        // Android requires the native window buffer format to agree with a
-        // non-zero EGL_NATIVE_VISUAL_ID. ANGLE may report zero (unspecified);
-        // in that case preserve the platform-selected format and never guess.
+        // If ANGLE leaves EGL_NATIVE_VISUAL_ID unspecified, use the selected
+        // EGLConfig's explicit channel sizes to choose the Android buffer format.
+        // Adreno 610 reported an RGBA8 config with an RGB565 native window;
+        // ANGLE then changed that window during surface creation. Align it first
+        // so BufferQueue and ANGLE agree before the first presented frame.
         if (visual > 0 && nativeFormatBefore != visual) {
             geometryResult = ANativeWindow_setBuffersGeometry(nativeWindow, 0, 0, visual);
             nativeFormatAfter = ANativeWindow_getFormat(nativeWindow);
-            log::warn("FALKANA_ANGLE_NATIVE_FORMAT action=ALIGN result={} visual={} before={} after={} size={}x{}",
+            log::warn("FALKANA_ANGLE_NATIVE_FORMAT action=ALIGN_VISUAL result={} visual={} before={} after={} size={}x{}",
                 geometryResult == 0 ? "SUCCESS" : "FAILED", visual,
                 nativeFormatBefore, nativeFormatAfter, nativeWidth, nativeHeight);
+        } else if (visual == 0 && configRed >= 8 && configGreen >= 8 &&
+                   configBlue >= 8 && configAlpha >= 8 &&
+                   nativeFormatBefore != WINDOW_FORMAT_RGBA_8888) {
+            geometryResult = ANativeWindow_setBuffersGeometry(
+                nativeWindow, 0, 0, WINDOW_FORMAT_RGBA_8888);
+            nativeFormatAfter = ANativeWindow_getFormat(nativeWindow);
+            log::warn("FALKANA_ANGLE_NATIVE_FORMAT action=ALIGN_UNSPECIFIED_RGBA8 result={} before={} after={} config_rgba={}/{}/{}/{} size={}x{}",
+                geometryResult == 0 ? "SUCCESS" : "FAILED",
+                nativeFormatBefore, nativeFormatAfter,
+                configRed, configGreen, configBlue, configAlpha,
+                nativeWidth, nativeHeight);
         } else {
-            log::info("FALKANA_ANGLE_NATIVE_FORMAT action=KEEP reason={} visual={} format={} size={}x{}",
-                visual == 0 ? "EGL_VISUAL_UNSPECIFIED" : "ALREADY_MATCHED",
-                visual, nativeFormatBefore, nativeWidth, nativeHeight);
+            log::info("FALKANA_ANGLE_NATIVE_FORMAT action=KEEP reason={} visual={} format={} config_rgba={}/{}/{}/{} size={}x{}",
+                visual == 0 ? "CONFIG_FORMAT_ALREADY_COMPATIBLE_OR_UNSPECIFIED" : "ALREADY_MATCHED",
+                visual, nativeFormatBefore,
+                configRed, configGreen, configBlue, configAlpha,
+                nativeWidth, nativeHeight);
         }
     }
 #endif
