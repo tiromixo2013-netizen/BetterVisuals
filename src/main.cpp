@@ -274,6 +274,12 @@ namespace {
     }
 
     void resetRenderResources() {
+#ifdef GEODE_IS_ANDROID64
+        g_armAsrOutput.reset();
+        g_armAsrOutputWidth = g_armAsrOutputHeight = 0;
+        g_armAsrFallbackLogged.store(false, std::memory_order_relaxed);
+        g_armAsrSuccessLogged.store(false, std::memory_order_relaxed);
+#endif
         g_postProcessPipeline.reset();
         g_fxaaRenderer.reset();
         g_ssaaRenderer.reset();
