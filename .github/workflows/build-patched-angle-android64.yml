@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-patched-angle-and-mod:
-    name: Compile custom ANGLE, stage it, build Geode
+    name: Compile pinned ANGLE, stage it, build Geode
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
@@ -24,7 +24,7 @@ jobs:
         with:
           submodules: false
 
-      - name: Build pinned ANGLE from source with Falkana context bridge
+      - name: Build pinned ANGLE source for Android64
         run: bash tools/build_patched_angle_android64.sh
 
       - name: Stage only the custom ANGLE core libraries
@@ -47,7 +47,7 @@ jobs:
           android-min-sdk: 24
           build-config: Release
 
-      - name: Upload patched ANGLE runtime
+      - name: Upload pinned ANGLE runtime
         uses: actions/upload-artifact@v4
         with:
           name: Falkana-ANGLE-Vulkan-Android64-Custom
