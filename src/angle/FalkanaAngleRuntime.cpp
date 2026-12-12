@@ -51,6 +51,9 @@ constexpr EEnum FALKANA_GL_RENDERER = 0x1F01;
 constexpr EEnum FALKANA_GL_VERSION = 0x1F02;
 
 std::atomic<std::uint64_t> modLoadedNs{0};
+std::atomic<std::uint64_t> gAngleRuntimeLoadStartNs{0};
+std::atomic<std::uint64_t> gAngleRuntimeReadyNs{0};
+std::atomic<std::uint64_t> gEglObserverArmedNs{0};
 geode::ListenerHandle gTouchSafetyListener;
 using NativePauseFn = void (*)(void*, void*);
 NativePauseFn gOriginalNativeOnPause = nullptr;
@@ -161,6 +164,14 @@ EGLDisplay EGLAPIENTRY observeEglGetDisplay(EGLNativeDisplayType nativeDisplay) 
     if (!original) return EGL_NO_DISPLAY;
     EGLDisplay display = original(nativeDisplay);
     const unsigned count = gObservedGetDisplayCount.fetch_add(1) + 1;
+    if (count == 1) {
+        const auto observedNs = nowNs();
+        const auto readyNs = gAngleRuntimeReadyNs.load(std::memory_order_acquire);
+        const auto armedNs = gEglObserverArmedNs.load(std::memory_order_acquire);
+        log::info("FALKANA_TIMING FIRST_OBSERVED_EGL_GET_DISPLAY monotonic_ns={} runtime_ready_before_observation={} observer_armed_before_observation={} history_before_observer=UNKNOWN",
+            observedNs, readyNs && readyNs < observedNs ? "yes" : "no",
+            armedNs && armedNs < observedNs ? "yes" : "no");
+    }
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
     const auto threadName = currentThreadName();
     if (isGlSurfaceViewThreadName(threadName)) {
@@ -185,9 +196,17 @@ EGLBoolean EGLAPIENTRY observeEglInitialize(EGLDisplay display, EGLint* major, E
     auto original = gOriginalInitialize;
     if (!original) return EGL_FALSE;
     const EGLBoolean result = original(display, major, minor);
+    const unsigned count = gObservedInitializeCount.fetch_add(1) + 1;
+    if (count == 1) {
+        const auto observedNs = nowNs();
+        const auto readyNs = gAngleRuntimeReadyNs.load(std::memory_order_acquire);
+        const auto armedNs = gEglObserverArmedNs.load(std::memory_order_acquire);
+        log::info("FALKANA_TIMING FIRST_OBSERVED_EGL_INITIALIZE monotonic_ns={} runtime_ready_before_observation={} observer_armed_before_observation={} history_before_observer=UNKNOWN",
+            observedNs, readyNs && readyNs < observedNs ? "yes" : "no",
+            armedNs && armedNs < observedNs ? "yes" : "no");
+    }
     const char* vendor = result == EGL_TRUE ? eglQueryString(display, EGL_VENDOR) : nullptr;
     const char* version = result == EGL_TRUE ? eglQueryString(display, EGL_VERSION) : nullptr;
-    const unsigned count = gObservedInitializeCount.fetch_add(1) + 1;
     log::info("FALKANA_EGL_INITIALIZE event={} success={} tid={} thread={} display={} version={}.{} vendor={} egl_version={}",
         count, result == EGL_TRUE ? "yes" : "no",
         static_cast<long long>(syscall(SYS_gettid)), currentThreadName(),
@@ -202,13 +221,21 @@ EGLContext EGLAPIENTRY observeEglCreateContext(
     auto original = gOriginalCreateContext;
     if (!original) return EGL_NO_CONTEXT;
     EGLContext context = original(display, config, shareContext, attributes);
+    const unsigned count = gObservedCreateContextCount.fetch_add(1) + 1;
+    if (count == 1) {
+        const auto observedNs = nowNs();
+        const auto readyNs = gAngleRuntimeReadyNs.load(std::memory_order_acquire);
+        const auto armedNs = gEglObserverArmedNs.load(std::memory_order_acquire);
+        log::info("FALKANA_TIMING FIRST_OBSERVED_EGL_CREATE_CONTEXT monotonic_ns={} runtime_ready_before_observation={} observer_armed_before_observation={} history_before_observer=UNKNOWN",
+            observedNs, readyNs && readyNs < observedNs ? "yes" : "no",
+            armedNs && armedNs < observedNs ? "yes" : "no");
+    }
     EGLint clientVersion = 0;
     if (attributes) {
         for (unsigned i = 0; i < 64 && attributes[i] != EGL_NONE; i += 2) {
             if (attributes[i] == EGL_CONTEXT_CLIENT_VERSION) clientVersion = attributes[i + 1];
         }
     }
-    const unsigned count = gObservedCreateContextCount.fetch_add(1) + 1;
     log::info("FALKANA_EGL_CREATE_CONTEXT event={} success={} tid={} thread={} display={} config={} share_context={} context={} client_version={} current_context={}",
         count, context != EGL_NO_CONTEXT ? "yes" : "no",
         static_cast<long long>(syscall(SYS_gettid)), currentThreadName(),
@@ -589,6 +616,10 @@ void logAngleSymbol(void* handle, const char* library, const char* symbol) {
 
 void stageAndLoadAngleRuntime() {
 #if defined(GEODE_IS_ANDROID64)
+    const auto loadStartNs = nowNs();
+    gAngleRuntimeLoadStartNs.store(loadStartNs, std::memory_order_release);
+    log::info("FALKANA_TIMING ANGLE_RUNTIME_LOAD_BEGIN monotonic_ns={} since_mod_load_ms={} egl_history=UNKNOWN_BEFORE_OBSERVER_ARMED",
+        loadStartNs, modLoadedNs.load() ? (loadStartNs - modLoadedNs.load()) / 1000000ull : 0);
     auto* mod = Mod::get();
     if (!mod) {
         log::error("FALKANA_ANGLE_RUNTIME status=FAIL reason=MOD_HANDLE_UNAVAILABLE");
@@ -688,6 +719,11 @@ void stageAndLoadAngleRuntime() {
         gAngleHandoffEnabled.store(false);
         log::error("FALKANA_ANGLE_RUNTIME status=READY_FAILED reason=ANGLE_EGL_ENTRYPOINT_RESOLUTION");
     } else {
+        const auto readyNs = nowNs();
+        gAngleRuntimeReadyNs.store(readyNs, std::memory_order_release);
+        log::info("FALKANA_TIMING ANGLE_RUNTIME_READY monotonic_ns={} load_duration_ms={} since_mod_load_ms={} egl_history=UNKNOWN_BEFORE_OBSERVER_ARMED",
+            readyNs, (readyNs - loadStartNs) / 1000000ull,
+            modLoadedNs.load() ? (readyNs - modLoadedNs.load()) / 1000000ull : 0);
         log::info("FALKANA_ANGLE_RUNTIME status=READY_FOR_THREAD_SELECTIVE_ROUTING backend=VULKAN");
     }
     log::info("FALKANA_ANGLE_RUNTIME status=LIBRARIES_LOADED_BEFORE_ROUTER egl_context_created=no frame_presented=no");
@@ -2019,6 +2055,12 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
     const bool eglHooksReady = installAngleEglHooks();
+    const auto observerArmedNs = nowNs();
+    gEglObserverArmedNs.store(observerArmedNs, std::memory_order_release);
+    const auto runtimeReadyNs = gAngleRuntimeReadyNs.load(std::memory_order_acquire);
+    log::info("FALKANA_TIMING EGL_OBSERVER_ARMED monotonic_ns={} runtime_ready_before_observer={} delta_ms={} first_egl_history=UNKNOWN_BEFORE_OBSERVER_ARMED",
+        observerArmedNs, runtimeReadyNs && runtimeReadyNs < observerArmedNs ? "yes" : "no",
+        runtimeReadyNs && runtimeReadyNs < observerArmedNs ? (observerArmedNs - runtimeReadyNs) / 1000000ull : 0);
     log::info("FALKANA_EGL_ROUTER startup hooks={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
         eglHooksReady ? "armed" : "blocked");
     if (!eglHooksReady) gAngleHandoffEnabled.store(false);
