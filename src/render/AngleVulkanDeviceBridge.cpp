@@ -52,6 +52,7 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     auto queryString = proc<QueryString>(getProcAddress, "eglQueryString");
     auto lockQueue = proc<decltype(m_lockQueue)>(getProcAddress, "eglLockVulkanQueueANGLE");
     auto unlockQueue = proc<decltype(m_unlockQueue)>(getProcAddress, "eglUnlockVulkanQueueANGLE");
+    auto exportVkImage = proc<ExportVkImageFn>(getProcAddress, "eglExportVkImageANGLE");
     if (!queryDisplay || !queryDevice || !queryDeviceString || !queryString || !lockQueue || !unlockQueue)
         return false;
 
@@ -130,9 +131,20 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     m_getDeviceProcAddr = getDeviceProcAddr;
     m_enabledDeviceExtensions = reinterpret_cast<const char* const*>(rawEnabledExtensions);
     m_enabledFeatures = reinterpret_cast<const VkPhysicalDeviceFeatures2*>(rawEnabledFeatures);
+    m_exportVkImage = hasExtension(displayExtensions, "EGL_ANGLE_vulkan_image") ? exportVkImage : nullptr;
     m_lockQueue = lockQueue;
     m_unlockQueue = unlockQueue;
     return true;
+}
+
+bool AngleVulkanDeviceBridge::exportEglImage(
+    EGLImageKHR image, VkImage& vkImage, VkImageCreateInfo& createInfo) const {
+    vkImage = VK_NULL_HANDLE;
+    createInfo = {};
+    if (!ready() || !m_exportVkImage || image == EGL_NO_IMAGE_KHR)
+        return false;
+    return m_exportVkImage(m_display, image, &vkImage, &createInfo) == EGL_TRUE &&
+        vkImage != VK_NULL_HANDLE && createInfo.sType == VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
 }
 
 bool AngleVulkanDeviceBridge::hasEnabledDeviceExtension(char const* extensionName) const {
@@ -176,6 +188,7 @@ void AngleVulkanDeviceBridge::reset() {
     m_getDeviceProcAddr = nullptr;
     m_enabledDeviceExtensions = nullptr;
     m_enabledFeatures = nullptr;
+    m_exportVkImage = nullptr;
     m_lockQueue = nullptr;
     m_unlockQueue = nullptr;
 }
