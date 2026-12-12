@@ -31,6 +31,8 @@ public:
     bool ready() const { return m_ready; }
     arm::FfxmInterface* interface() { return m_ready ? &m_interface : nullptr; }
     VkCommandBuffer commandBuffer() const { return m_commandBuffer; }
+    bool historyNeedsReset() const { return m_resetHistory; }
+    void markHistoryValid() { m_resetHistory = false; }
 
 private:
     struct ImportedImage {
