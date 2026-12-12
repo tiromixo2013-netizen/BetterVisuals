@@ -124,6 +124,23 @@ bool ArmAsrFfxmResourceBridge::createResource(
     return true;
 }
 
+bool ArmAsrFfxmResourceBridge::registerSharedTexture(
+    const AngleSharedResourceBridge& shared,
+    const arm::FfxmResourceDescription& description,
+    arm::FfxmResourceInternal& outResource
+) {
+    if (!shared.valid() || description.type != arm::FFXM_RESOURCE_TYPE_TEXTURE2D ||
+        description.format != arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM ||
+        description.width == 0 || description.height == 0) return false;
+
+    arm::FfxmResource resource{};
+    resource.resource = reinterpret_cast<void*>(
+        static_cast<std::uintptr_t>(shared.texture()));
+    resource.description = description;
+    resource.state = arm::FFXM_RESOURCE_STATE_PIXEL_COMPUTE_READ;
+    return registerResource(resource, outResource);
+}
+
 bool ArmAsrFfxmResourceBridge::registerResource(
     const arm::FfxmResource& resource,
     arm::FfxmResourceInternal& outResource
