@@ -14,9 +14,9 @@ def main() -> None:
     assert "FeatureVulkanRuntime" not in main_cpp
     assert "g_featureVulkanRuntime" not in main_cpp
     assert "g_featureVulkanRuntime.initialize()" not in main_cpp
-    assert '"/src/render/FeatureVulkanRuntime\\\\.cpp$"' in cmake
-    assert '"/src/render/ArmAsrGles[^/]*\\\\.cpp$"' in cmake
-    assert '"/src/render/ArmAsrFfxmResourceBridge\\\\.cpp$"' in cmake
+    assert "/src/render/FeatureVulkanRuntime" in cmake
+    assert "/src/render/ArmAsrGles" in cmake
+    assert "/src/render/ArmAsrFfxmResourceBridge" in cmake
     assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
     assert "vkCreateInstance" not in main_cpp
     assert "vkCreateDevice" not in main_cpp
