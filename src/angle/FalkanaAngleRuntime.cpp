@@ -823,9 +823,9 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
             const bool sharedVkReady = gAngleVulkanDeviceBridge.initialize(
                 d, gAngle_eglGetProcAddress);
             if (sharedVkReady) {
-                const bool ahbImportSupported = gAngleVulkanDeviceBridge.hasEnabledDeviceExtension(
+                const bool ahbImportEnabled = gAngleVulkanDeviceBridge.hasEnabledDeviceExtension(
                     "VK_ANDROID_external_memory_android_hardware_buffer");
-                const bool semaphoreFdSupported = gAngleVulkanDeviceBridge.supportsDeviceExtension(
+                const bool semaphoreFdEnabled = gAngleVulkanDeviceBridge.hasEnabledDeviceExtension(
                     "VK_KHR_external_semaphore_fd");
                 EGLint asrWidth = 0, asrHeight = 0;
                 const bool surfaceSizeReady =
@@ -838,8 +838,8 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
                 log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_enabled={} semaphore_fd_enabled={} owns_device=no owns_queue=no",
                     gAngleVulkanDeviceBridge.device() != VK_NULL_HANDLE ? "ANGLE" : "none",
                     gAngleVulkanDeviceBridge.queueFamily(),
-                    ahbImportSupported ? "yes" : "no",
-                    semaphoreFdSupported ? "yes" : "no");
+                    ahbImportEnabled ? "yes" : "no",
+                    semaphoreFdEnabled ? "yes" : "no");
                 if (asrBackendReady) {
                     log::info("FALKANA_ARM_ASR_VULKAN_BACKEND status=READY interface=OFFICIAL_FFXM effect_context=CREATED pipelines=CREATED device_owner=ANGLE");
                 } else {
