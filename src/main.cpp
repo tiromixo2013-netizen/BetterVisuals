@@ -14,6 +14,9 @@
 #include "render/MotionVectorSidecar.hpp"
 #include "render/DepthProxyHistory.hpp"
 #include "render/DepthProxyRenderer.hpp"
+#ifdef GEODE_IS_ANDROID
+#include "render/AngleSharedResourceBridge.hpp"
+#endif
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
 
@@ -1705,6 +1708,8 @@ namespace {
 
             if (m_context != context) {
                 // GL names from a lost context are invalid in the new context.
+                for (auto& shared : m_sharedFrames) shared.abandonContext();
+                m_sharedFramesActive = false;
                 m_textures = {};
                 m_width = 0;
                 m_height = 0;
@@ -1726,7 +1731,10 @@ namespace {
             }
 
             if (width != m_width || height != m_height) {
-                if (m_textures[0] || m_textures[1]) {
+                if (m_sharedFramesActive) {
+                    for (auto& shared : m_sharedFrames) shared.reset();
+                    m_sharedFramesActive = false;
+                } else if (m_textures[0] || m_textures[1] || m_textures[2]) {
                     glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
                 }
                 m_textures = {};
@@ -1745,26 +1753,39 @@ namespace {
             GLint previousTexture = 0;
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
 
-            if (!m_textures[0] && !m_textures[1]) {
-                glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
-                if (!m_textures[0] || !m_textures[1]) {
-                    if (m_textures[0] || m_textures[1]) {
-                        glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
+            if (!m_textures[0] && !m_textures[1] && !m_textures[2]) {
+                bool sharedReady = true;
+                for (auto& shared : m_sharedFrames) {
+                    if (!shared.createRgba8(display, static_cast<uint32_t>(width),
+                        static_cast<uint32_t>(height))) {
+                        sharedReady = false;
+                        break;
                     }
-                    m_textures = {};
                 }
-                else {
-                    for (auto texture : m_textures) {
-                        glBindTexture(GL_TEXTURE_2D, texture);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                        glTexImage2D(
-                            GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
-                            GL_RGBA, GL_UNSIGNED_BYTE, nullptr
-                        );
+                if (sharedReady) {
+                    for (std::size_t i = 0; i < m_textures.size(); ++i)
+                        m_textures[i] = m_sharedFrames[i].texture();
+                    m_sharedFramesActive = true;
+                } else {
+                    for (auto& shared : m_sharedFrames) shared.reset();
+                    m_sharedFramesActive = false;
+                    glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
+                    if (!m_textures[0] || !m_textures[1] || !m_textures[2]) {
+                        glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
+                        m_textures = {};
+                    } else {
+                        for (auto texture : m_textures) {
+                            glBindTexture(GL_TEXTURE_2D, texture);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                                GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+                        }
                     }
+                }
+                if (m_textures[0] && m_textures[1] && m_textures[2]) {
                     m_width = width;
                     m_height = height;
                 }
@@ -1943,6 +1964,8 @@ namespace {
         std::uint64_t m_cpuCaptureMicros = 0;
         std::uint64_t m_cpuGenerationMicros = 0;
         std::array<GLuint, 3> m_textures = {};
+        std::array<bv::render::AngleSharedResourceBridge, 3> m_sharedFrames;
+        bool m_sharedFramesActive = false;
         bv::render::FrameInterpolationRenderer m_interpolator;
         AndroidGpuTimer m_gpuTimer;
         EGLSyncKHR m_gpuFence = EGL_NO_SYNC_KHR;
