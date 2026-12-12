@@ -24,6 +24,9 @@ public:
     void reset();
 
     bool isReady() const { return m_device != VK_NULL_HANDLE; }
+    // True when the selected GPU can import shared Android HardwareBuffers.
+    // This is the capability gate for the future ANGLE/EGLImage <-> Vulkan bridge.
+    bool supportsAndroidHardwareBufferInterop() const { return m_supportsAndroidHardwareBuffer; }
     VkInstance instance() const { return m_instance; }
     VkPhysicalDevice physicalDevice() const { return m_physicalDevice; }
     VkDevice device() const { return m_device; }
@@ -49,6 +52,7 @@ private:
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
     VkFence m_fence = VK_NULL_HANDLE;
     std::string m_deviceName;
+    bool m_supportsAndroidHardwareBuffer = false;
     bool m_recording = false;
     bool m_submitted = false;
 };
