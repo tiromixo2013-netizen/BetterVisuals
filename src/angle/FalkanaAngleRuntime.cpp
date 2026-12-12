@@ -129,6 +129,7 @@ void* gAngleGlesHandle = nullptr;
 std::atomic<bool> gAngleHandoffEnabled{false};
 std::atomic<bool> gAngleGameThreadRouting{false};
 std::atomic<bool> gAngleGlesDispatchReady{false};
+std::atomic<bool> gAngleBridgeReported{false};
 std::atomic<bool> gGlesSystemFallbackSafe{true};
 std::atomic<unsigned> gAngleEglGetDisplayCalls{0};
 std::atomic<unsigned> gAngleEglMakeCurrentCalls{0};
@@ -812,6 +813,24 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
             }
             gAngleGlesDispatchReady.store(true);
             log::info("FALKANA_ANGLE_HANDOFF status=GLES_DISPATCH_READY timing=AFTER_ANGLE_EGL_MAKE_CURRENT_BEFORE_COCOS_RENDERER_CALLBACK");
+        }
+
+        // Query the optional ANGLE-owned bridge on the actual game context.
+        // The diagnostic ABI exposes flags only; no VkDevice/VkQueue/command buffer escapes.
+        if (!gAngleBridgeReported.exchange(true) && gAngle_eglGetProcAddress) {
+            using FalkanaBridgeInfoFn = EGLBoolean (EGLAPIENTRY *)(EGLint*, EGLint*);
+            auto bridge = reinterpret_cast<FalkanaBridgeInfoFn>(
+                gAngle_eglGetProcAddress("eglFalkanaGetBridgeInfo"));
+            if (!bridge) {
+                log::info("FALKANA_ANGLE_NATIVE_BRIDGE status=NOT_EXPOSED runtime=prebuilt_or_unpatched_ANGLE");
+            } else {
+                EGLint bridgeVersion = 0;
+                EGLint bridgeFlags = 0;
+                const EGLBoolean bridgeReady = bridge(&bridgeVersion, &bridgeFlags);
+                log::info("FALKANA_ANGLE_NATIVE_BRIDGE status={} version={} flags=0x{:x} context_owner=ANGLE",
+                    bridgeReady == EGL_TRUE ? "CONTEXT_CONFIRMED" : "CONTEXT_NOT_READY",
+                    bridgeVersion, bridgeFlags);
+            }
         }
     }
     return r;
