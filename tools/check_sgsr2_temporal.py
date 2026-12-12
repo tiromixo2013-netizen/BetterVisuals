@@ -11,7 +11,9 @@ assert "g_depthProxyRenderer.render(g_depthProxyHistory" in main
 assert "motion_valid={} depth_valid={}" in main
 assert "bool const hasGeometry = history.appendGpuData(vertices, spans);" in depth
 assert "Empty scene captured as far-depth fallback" in depth
-assert "glClearDepthf(1.f)" in depth
+assert "setDepthClearValue(1.f)" in depth
+assert "glClearDepthf(value)" in depth
+assert "glClearDepth(static_cast<GLdouble>(value))" in depth
 assert "if (m_quads.empty()) return false;" in history
 
 print("SGSR2 temporal capture diagnostics and far-depth fallback checks passed (static only).")
