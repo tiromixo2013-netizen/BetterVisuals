@@ -25,7 +25,9 @@ public:
     // R32F depth plane for Vulkan ASR; this remains a 2D painter-depth proxy,
     // not camera-space geometric depth, and must not be used as such.
     GLuint asrDepthTexture() const { return m_asrDepthTexture; }
+    #if defined(GEODE_IS_ANDROID)
     EGLImageKHR asrDepthEglImage() const { return m_asrDepthImage.eglImage(); }
+    #endif
     GLuint reactiveTexture() const { return m_colorTexture; }
     bool valid() const { return m_valid; }
     bool isGeometricDepth() const { return false; }
