@@ -53,6 +53,26 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Stage pinned upstream ANGLE Vulkan runtime (ARM64)
+        if: matrix.config.target == 'Android64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANGLE_REV=5357b786820c7024f1a157c949b27c4d862e1087
+          ANGLE_BASE="https://android.googlesource.com/platform/packages/modules/ANGLE/+/$ANGLE_REV"
+          mkdir -p resources/angle
+          for library in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
+            echo "Fetching pinned ANGLE runtime: $library"
+            curl --fail --location --retry 3 --silent --show-error \\
+              "$ANGLE_BASE/lib/arm64/$library?format=TEXT" | base64 --decode > "resources/angle/$library"
+            test -s "resources/angle/$library"
+            readelf -h "resources/angle/$library" | grep -q 'Class:.*ELF64'
+            readelf -h "resources/angle/$library" | grep -q 'Machine:.*AArch64'
+          done
+          curl --fail --location --retry 3 --silent --show-error \\
+            "$ANGLE_BASE/LICENSE?format=TEXT" | base64 --decode > resources/angle/ANGLE-LICENSE
+          echo "Pinned ANGLE ARM64 Vulkan runtime staged and ABI-checked."
+
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
         with:
