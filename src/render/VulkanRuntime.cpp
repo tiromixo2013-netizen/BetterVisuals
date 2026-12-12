@@ -102,6 +102,7 @@ bool VulkanRuntime::initialize(std::string& error) {
         shutdownUnlocked(); return false;
     }
     VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
     result = vkCreateFence(m_device, &fenceInfo, nullptr, &m_immediateFence);
     if (result != VK_SUCCESS) {
         error = "vkCreateFence failed: " + std::to_string(result);
@@ -145,7 +146,7 @@ bool VulkanRuntime::executeImmediate(void (*record)(VkCommandBuffer, void*), voi
         error = "Vulkan runtime is not ready"; return false;
     }
     VkResult result = vkWaitForFences(m_device, 1, &m_immediateFence, VK_TRUE, UINT64_MAX);
-    if (result != VK_SUCCESS && result != VK_TIMEOUT) { error = "vkWaitForFences failed: " + std::to_string(result); return false; }
+    if (result != VK_SUCCESS) { error = "vkWaitForFences failed: " + std::to_string(result); return false; }
     result = vkResetFences(m_device, 1, &m_immediateFence);
     if (result != VK_SUCCESS) { error = "vkResetFences failed: " + std::to_string(result); return false; }
     result = vkResetCommandBuffer(m_immediateCommandBuffer, 0);
@@ -160,7 +161,16 @@ bool VulkanRuntime::executeImmediate(void (*record)(VkCommandBuffer, void*), voi
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1; submit.pCommandBuffers = &m_immediateCommandBuffer;
     result = vkQueueSubmit(m_graphicsQueue, 1, &submit, m_immediateFence);
-    if (result != VK_SUCCESS) { error = "vkQueueSubmit failed: " + std::to_string(result); return false; }
+    if (result != VK_SUCCESS) {
+        error = "vkQueueSubmit failed: " + std::to_string(result);
+        vkDestroyFence(m_device, m_immediateFence, nullptr);
+        m_immediateFence = VK_NULL_HANDLE;
+        VkFenceCreateInfo recoveryFence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        recoveryFence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+        if (vkCreateFence(m_device, &recoveryFence, nullptr, &m_immediateFence) != VK_SUCCESS)
+            shutdownUnlocked();
+        return false;
+    }
     result = vkWaitForFences(m_device, 1, &m_immediateFence, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) { error = "Immediate Vulkan submission did not complete: " + std::to_string(result); return false; }
     error.clear(); return true;
