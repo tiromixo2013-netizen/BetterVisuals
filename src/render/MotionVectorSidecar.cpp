@@ -114,7 +114,11 @@ bool MotionVectorSidecar::initialize() {
 
 bool MotionVectorSidecar::resize(GLsizei width, GLsizei height) {
     if (width == m_width && height == m_height) return true;
+#if defined(GEODE_IS_ANDROID64)
+    m_exportedTexture.reset();
+#endif
 #if defined(GEODE_IS_ANDROID)
+    m_exportedTexture.reset();
     if (m_sharedTextureActive) {
         m_sharedTexture.reset();
         m_sharedTextureActive = false;
@@ -230,6 +234,20 @@ bool MotionVectorSidecar::render(
     return m_valid;
 }
 
+#if defined(GEODE_IS_ANDROID64)
+EGLImageKHR MotionVectorSidecar::asrEglImage() {
+    if (!m_valid || !m_texture) return EGL_NO_IMAGE_KHR;
+    if (m_sharedTextureActive) return m_sharedTexture.eglImage();
+    if (!m_exportedTexture.valid()) {
+        auto const display = eglGetCurrentDisplay();
+        if (display == EGL_NO_DISPLAY ||
+            !m_exportedTexture.createFromGlTexture(display, m_texture))
+            return EGL_NO_IMAGE_KHR;
+    }
+    return m_exportedTexture.eglImage();
+}
+#endif
+
 void MotionVectorSidecar::discardTransientOutput() {
     if (!m_valid || !m_framebuffer) return;
     GlStateGuard state;
@@ -246,6 +264,7 @@ void MotionVectorSidecar::abandonContext() {
 #if defined(GEODE_IS_ANDROID)
     if (m_sharedTextureActive) m_sharedTexture.abandonContext();
     m_sharedTextureActive = false;
+    m_exportedTexture.abandonContext();
 #endif
     m_program = m_texture = m_framebuffer = 0;
     m_positionLocation = m_motionLocation = m_confidenceLocation = -1;
