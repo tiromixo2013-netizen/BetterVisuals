@@ -8,6 +8,7 @@ def main() -> None:
     angle = (root / "src/angle/FalkanaAngleRuntime.cpp").read_text(encoding="utf-8")
     mod = (root / "mod.json").read_text(encoding="utf-8")
     workflow = (root / ".github/workflows/vulkan-rebuild-android.yml").read_text(encoding="utf-8")
+    stage_script = (root / "tools/stage_angle_runtime.sh").read_text(encoding="utf-8")
 
     # The mod must use ANGLE's Vulkan backend, not a second native Vulkan renderer.
     assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
@@ -35,8 +36,9 @@ def main() -> None:
         assert name in angle
         assert name in workflow
     assert '"resources/angle"' in mod
-    assert "ANGLE_REV=5357b786820c7024f1a157c949b27c4d862e1087" in workflow
-    assert "readelf -h" in workflow
+    assert "stage_angle_runtime.sh" in workflow
+    assert "ANGLE_RUNTIME_REV=5357b786820c7024f1a157c949b27c4d862e1087" in stage_script
+    assert "readelf -h" in stage_script
     assert "resources/swappy" not in mod
     assert "Swappy" not in workflow
 
