@@ -27,12 +27,14 @@ endif()
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
 if (ANDROID)
-    # Build Arm's original FFXM/ASR API without its Vulkan-only standalone backend.
-    # BetterVisuals supplies the GLES 3.2 tight-integration backend.
+    # Keep the existing GLES path intact during migration. The native Vulkan
+    # runtime is introduced independently; Arm ASR's official Vulkan backend
+    # will be enabled after its shader compiler and Volk dependencies are pinned.
+    find_library(VULKAN_LIBRARY vulkan REQUIRED)
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
-        "Build Arm ASR API only; use BetterVisuals GLES backend" FORCE)
+        "Build Arm ASR API only during native Vulkan backend bring-up" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
-    target_link_libraries(${PROJECT_NAME} EGL Arm_ASR_api)
+    target_link_libraries(${PROJECT_NAME} EGL ${VULKAN_LIBRARY} Arm_ASR_api)
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
