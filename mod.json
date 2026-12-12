@@ -169,10 +169,231 @@
       "type": "float",
       "name": "Render Scale",
       "description": "Custom uses this slider as the input-resolution scale. Named shared quality presets override the slider and apply the same exact resolution ratio to every upscaling method.",
-      "default": 1.0,
+      "default": 1,
       "min": 0.25,
-      "max": 2.0,
-      "step": 0.05
+      "max": 1.2,
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.05,
+        "slider": true,
+        "slider-step": 0.01
+      }
+    },
+    "upscale-method": {
+      "type": "string",
+      "name": "Upscale Method",
+      "description": "Selects the reconstruction method used to present the internally rendered scene. SGSR 2 is an experimental temporal GLES 3.2 path using motion vectors, an alpha-aware 2D painter-order depth proxy and temporal history; it falls back to spatial scaling if any input is unavailable. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
+      "default": "Bilinear",
+      "one-of": [
+        "SGSR 1",
+        "SGSR 2",
+        "MWSR",
+        "FSR Lite (6-Tap)",
+        "NVIDIA NIS",
+        "FSR 1",
+        "Nearest",
+        "Bilinear",
+        "UltraScale UER"
+      ]
+    },
+    "upscale-sharpness": {
+      "type": "float",
+      "name": "Upscale Sharpness",
+      "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Each method applies it in its own reconstruction path.",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.1,
+        "slider": true,
+        "slider-step": 0.05
+      }
+    },
+    "upscale-quality-preset": {
+      "type": "string",
+      "name": "Upscaling Quality Preset",
+      "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Custom uses the Render Scale slider.",
+      "default": "Custom",
+      "one-of": [
+        "Custom",
+        "Native",
+        "Ultra Quality",
+        "Quality",
+        "Balanced",
+        "Performance",
+        "Ultra Performance"
+      ]
+    },
+    "aa-title": {
+      "type": "title",
+      "name": "Anti-aliasing"
+    },
+    "aa-method": {
+      "type": "string",
+      "name": "AA Method",
+      "description": "Fullscreen (whole game window) anti-aliasing method.",
+      "default": "SMAA High",
+      "one-of": [
+        "Off",
+        "FXAA",
+        "SMAA High",
+        "SMAA Ultra",
+        "SSAA 1.5x",
+        "SSAA 2x",
+        "SSAA 3x"
+      ]
+    },
+    "sharpening-title": {
+      "type": "title",
+      "name": "Sharpening"
+    },
+    "cas-enabled": {
+      "type": "bool",
+      "name": "AMD FidelityFX CAS",
+      "description": "Apply contrast-adaptive sharpening.",
+      "default": false
+    },
+    "cas-sharpness": {
+      "type": "float",
+      "name": "CAS Sharpness",
+      "description": "Sharpening strength. 0 has less ringing, 1 is strongest.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.1,
+        "slider": true,
+        "slider-step": 0.05
+      }
+    },
+    "fun-title": {
+      "type": "title",
+      "name": "Fun"
+    },
+    "bloom-enabled": {
+      "type": "bool",
+      "name": "Bloom",
+      "description": "Apply a mild bloom glow.",
+      "default": false
+    },
+    "bloom-threshold": {
+      "type": "float",
+      "name": "Bloom Threshold",
+      "description": "Brightness cutoff. Higher means only brighter pixels glow.",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "enable-if": "bloom-enabled",
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.05,
+        "slider": true,
+        "slider-step": 0.01
+      }
+    },
+    "bloom-intensity": {
+      "type": "float",
+      "name": "Bloom Intensity",
+      "description": "Strength of the glow over the original image.",
+      "default": 0.3,
+      "min": 0,
+      "max": 1.5,
+      "enable-if": "bloom-enabled",
+      "control": {
+        "arrows": true,
+        "arrow-step": 0.05,
+        "slider": true,
+        "slider-step": 0.01
+      }
+    },
+    "bloom-radius": {
+      "type": "float",
+      "name": "Bloom Radius",
+      "description": "Spread of the glow in pixels at 1080p (scales with resolution).",
+      "default": 8,
+      "min": 0,
+      "max": 16,
+      "enable-if": "bloom-enabled",
+      "control": {
+        "arrows": true,
+        "arrow-step": 1,
+        "slider": true,
+        "slider-step": 0.5
+      }
+    },
+    "grayscale-enabled": {
+      "type": "bool",
+      "name": "Grayscale",
+      "description": "Apply a grayscale filter.",
+      "default": false
+    },
+    "pixelate-enabled": {
+      "type": "bool",
+      "name": "Pixelate",
+      "description": "Apply a pixelated effect.",
+      "default": false
+    },
+    "invert-enabled": {
+      "type": "bool",
+      "name": "Invert",
+      "description": "Invert the colors.",
+      "default": false
+    },
+    "flip-enabled": {
+      "type": "bool",
+      "name": "Flip",
+      "description": "Flip the image upside down.",
+      "default": false
+    },
+    "dithering-enabled": {
+      "type": "bool",
+      "name": "Dithering Filter",
+      "description": "Apply an 8-bit color palette dithering.",
+      "default": false
+    },
+    "vhs-enabled": {
+      "type": "bool",
+      "name": "VHS Filter",
+      "description": "Apply an animated VHS-style filter.",
+      "default": false
+    },
+    "crt-enabled": {
+      "type": "bool",
+      "name": "CRT Filter",
+      "description": "Apply a CRT-style filter.",
+      "default": false
+    },
+    "sgsr-operation-mode": {
+      "type": "string",
+      "name": "SGSR 1 Operation Mode",
+      "description": "RGBA uses green-channel luma, RGBY uses a temporary luma-in-alpha conversion while preserving original transparency, and LERP uses linear sampling without edge sharpening.",
+      "default": "RGBA",
+      "one-of": [
+        "RGBA",
+        "RGBY",
+        "LERP"
+      ]
+    },
+    "mwsr-title": {
+      "type": "title",
+      "name": "MWSR Upscaler"
+    },
+    "mwsr-chroma444": {
+      "type": "bool",
+      "name": "MWSR 4:4:4 Edge Detection",
+      "description": "Uses the steepest RGB channel instead of luma to detect coloured edges. Off matches the upstream MWSR default; enable to compare RGB edge detection in Geometry Dash.",
+      "default": false
+    },
+    "angle-vulkan-enabled": {
+      "type": "bool",
+      "name": "ANGLE Vulkan Backend (Experimental)",
+      "description": "Experimental Cocos-only EGL/GLES routing through the bundled ANGLE Vulkan runtime. Framework EGL remains unchanged; if the Cocos import preflight or first-context routing fails, BetterVisuals keeps the system EGL/GLES fallback.",
+      "default": true,
+      "platforms": [
+        "android"
+      ]
     }
   }
 }
