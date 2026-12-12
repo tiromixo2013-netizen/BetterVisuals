@@ -19,6 +19,7 @@ public:
     ArmAsrVulkanRuntime& operator=(const ArmAsrVulkanRuntime&) = delete;
 
     bool initialize(const AngleVulkanDeviceBridge& angle, uint32_t width, uint32_t height);
+    bool createEffectContext(uint32_t width, uint32_t height);
     arm::FfxmErrorCode dispatch(const arm::FfxmFsr2DispatchDescription& description);
     void reset();
     bool ready() const { return m_ready; }
