@@ -823,13 +823,13 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
             const bool sharedVkReady = gAngleVulkanDeviceBridge.initialize(
                 d, gAngle_eglGetProcAddress);
             if (sharedVkReady) {
-                const bool ahbImportSupported = gAngleVulkanDeviceBridge.supportsDeviceExtension(
+                const bool ahbImportSupported = gAngleVulkanDeviceBridge.hasEnabledDeviceExtension(
                     "VK_ANDROID_external_memory_android_hardware_buffer");
                 const bool semaphoreFdSupported = gAngleVulkanDeviceBridge.supportsDeviceExtension(
                     "VK_KHR_external_semaphore_fd");
                 const bool asrBackendReady = gArmAsrVulkanRuntime.initialize(
                     gAngleVulkanDeviceBridge);
-                log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_supported={} semaphore_fd_supported={} owns_device=no owns_queue=no",
+                log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_enabled={} semaphore_fd_enabled={} owns_device=no owns_queue=no",
                     gAngleVulkanDeviceBridge.device() != VK_NULL_HANDLE ? "ANGLE" : "none",
                     gAngleVulkanDeviceBridge.queueFamily(),
                     ahbImportSupported ? "yes" : "no",
