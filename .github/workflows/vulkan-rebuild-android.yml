@@ -1,4 +1,4 @@
-name: BetterVisuals Vulkan rebuild Android64
+name: BetterVisuals ANGLE Vulkan Android64
 
 on:
   push:
@@ -11,62 +11,32 @@ permissions:
 
 jobs:
   android64:
-    name: Build Vulkan migration foundation
+    name: Build ANGLE Vulkan Geode mod
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Download validated Falkana ANGLE Vulkan Geode package
-        uses: actions/download-artifact@v4
-        with:
-          name: Falkana-ANGLE-GLThread-RELRO-Transaction-Android64-v1.0.3
-          repository: tiromixo2013-netizen/Falkana-GD
-          run-id: 48899831577
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ runner.temp }}/falkana-angle
-      - name: Extract and verify pinned ANGLE runtime libraries
+      - name: Stage pinned upstream ANGLE Vulkan runtime (ARM64)
         shell: bash
         run: |
           set -euo pipefail
-          PACKAGE="$(find "${{ runner.temp }}/falkana-angle" -maxdepth 1 -type f -name '*.geode' -print -quit)"
-          test -n "$PACKAGE"
-          INNER="${{ runner.temp }}/falkana-angle/inner"
-          mkdir -p "$INNER"
-          unzip -q "$PACKAGE" -d "$INNER"
-          SRC="$INNER/resources/falkana.angle-diagnostics/angle"
-          DEST="resources/angle"
-          mkdir -p "$DEST"
-          cp "$SRC"/libEGL_angle.so "$SRC"/libGLESv2_angle.so "$SRC"/libGLESv1_CM_angle.so "$SRC"/libfeature_support_angle.so "$DEST/"
-          test "$(stat -c %s "$DEST/libEGL_angle.so")" = "309152"
-          test "$(stat -c %s "$DEST/libGLESv2_angle.so")" = "7360472"
-          test "$(stat -c %s "$DEST/libGLESv1_CM_angle.so")" = "297120"
-          test "$(stat -c %s "$DEST/libfeature_support_angle.so")" = "339848"
-          file "$DEST"/*.so
+          ANGLE_REV=5357b786820c7024f1a157c949b27c4d862e1087
+          ANGLE_BASE="https://android.googlesource.com/platform/packages/modules/ANGLE/+/$ANGLE_REV"
+          mkdir -p resources/angle
+          for library in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
+            echo "Fetching pinned ANGLE runtime: $library"
+            curl --fail --location --retry 3 --silent --show-error \
+              "$ANGLE_BASE/lib/arm64/$library?format=TEXT" | base64 --decode > "resources/angle/$library"
+            test -s "resources/angle/$library"
+            readelf -h "resources/angle/$library" | grep -q 'Class:.*ELF64'
+            readelf -h "resources/angle/$library" | grep -q 'Machine:.*AArch64'
+          done
+          curl --fail --location --retry 3 --silent --show-error \
+            "$ANGLE_BASE/LICENSE?format=TEXT" | base64 --decode > resources/angle/ANGLE-LICENSE
           echo "FALKANA_ANGLE_RUNTIME_RESOURCES=PASS"
-      - name: Fetch AndroidX Frame Pacing (SwappyVk) ARM64 runtime
-        shell: bash
-        run: |
-          set -euo pipefail
-          AAR="${{ runner.temp }}/games-frame-pacing-2.1.3.aar"
-          curl --fail --location --retry 3 \
-            https://dl.google.com/dl/android/maven2/androidx/games/games-frame-pacing/2.1.3/games-frame-pacing-2.1.3.aar \
-            --output "$AAR"
-          ROOT="${{ runner.temp }}/swappy-aar"
-          mkdir -p "$ROOT" resources/swappy
-          unzip -q "$AAR" -d "$ROOT"
-          LIB="$(find "$ROOT/prefab/modules/swappy/libs" -type f -path '*android.arm64-v8a*' -name 'libswappy.so' -print -quit)"
-          HEADER="$(find "$ROOT/prefab/modules/swappy/include" -type f -path '*/swappy/swappyVk.h' -print -quit)"
-          test -n "$LIB"
-          test -n "$HEADER"
-          cp "$LIB" resources/swappy/libswappy.so
-          mkdir -p third_party/agdk/include/swappy
-          cp "$HEADER" third_party/agdk/include/swappy/swappyVk.h
-          file resources/swappy/libswappy.so
-          readelf -h resources/swappy/libswappy.so | grep -E 'Class:.*ELF64|Machine:.*AArch64'
-          echo "ANDROIDX_SWAPPY_VK_ARM64=PASS"
-      - name: Run Vulkan source checks
+      - name: Run ANGLE Vulkan source checks
         run: python3 tools/check_vulkan_backend.py
       - name: Build Geode Android64
         id: build
