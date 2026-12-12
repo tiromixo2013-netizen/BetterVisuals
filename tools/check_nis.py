@@ -29,6 +29,11 @@ assert "NVScaler(gl_WorkGroupID.xy, gl_LocalInvocationID.x)" in renderer
 assert "textureGather(x, pos" in shader
 assert "textureLod(x, pos, 0)" in shader
 assert "clamp((x), NVF4(0.0f), NVF4(1.0f))" in shader
+assert "const NVF g_0" not in shader
+assert "const NVF g_45" not in shader
+assert "const NVF g_90" not in shader
+assert "const NVF g_135" not in shader
+assert not __import__("re").search(r"\\bconst\\s+NV(?:F|B|I)\\d*\\b", shader)
 assert "clamp((x), NVF4(0.0f), NVF4(12.5f))" in shader
 assert "NISConfig" in config
 assert "NVIDIA NIS" in settings["upscale-method"]["one-of"]
