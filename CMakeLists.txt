@@ -23,10 +23,6 @@ list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrFfxmResourceBridge\\.cpp$")
 list(FILTER SOURCES EXCLUDE REGEX "/src/render/Vulkan[^/]*\\.cpp$")
 # Falkana's EGL router uses Android-only APIs.
 if (NOT ANDROID)
-    # This capability symbol is referenced by shared backend code on desktop
-    # builds. Compile a non-Android stub so non-Android linkers never see an
-    # unresolved GLES probe; the real probe remains Android-only.
-    list(APPEND SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/render/ArmAsrGlesCapabilities.cpp")
     list(REMOVE_ITEM SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/angle/FalkanaAngleRuntime.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/angle/FalkanaAngleComputeBackend.cpp"
@@ -35,6 +31,12 @@ if (NOT ANDROID)
     )
     list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
 endif()
+
+if (NOT ANDROID)
+    # Keep the non-Android stub for shared code that references this capability API.
+    list(APPEND SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/render/ArmAsrGlesCapabilities.cpp")
+endif()
+
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
 # Arm ASR public API headers are retained for the upcoming ANGLE-owned Vulkan
