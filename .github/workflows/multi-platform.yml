@@ -53,6 +53,11 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Patch pinned Arm ASR Vulkan loader for ANGLE
+        if: matrix.config.target == 'Android64'
+        shell: bash
+        run: python3 tools/patch_arm_asr_angle_vulkan.py
+
       - name: Stage pinned upstream ANGLE Vulkan runtime (ARM64)
         if: matrix.config.target == 'Android64'
         shell: bash
