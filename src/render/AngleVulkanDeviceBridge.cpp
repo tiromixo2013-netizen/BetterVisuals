@@ -40,7 +40,8 @@ bool hasExtension(char const* list, char const* wanted) {
 
 bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getProcAddress) {
     reset();
-    if (display == EGL_NO_DISPLAY || !getProcAddress) return false;
+    auto fail = [this](char const* reason) { m_failureReason = reason; return false; };
+    if (display == EGL_NO_DISPLAY || !getProcAddress) return fail("invalid_display_or_proc_address");
 
     using QueryDisplayAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLint, EGLAttrib*);
     using QueryDeviceAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDeviceEXT, EGLint, EGLAttrib*);
@@ -54,18 +55,23 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     auto unlockQueue = proc<decltype(m_unlockQueue)>(getProcAddress, "eglUnlockVulkanQueueANGLE");
     auto exportVkImage = proc<ExportVkImageFn>(getProcAddress, "eglExportVkImageANGLE");
     if (!queryDisplay || !queryDevice || !queryDeviceString || !queryString || !lockQueue || !unlockQueue)
-        return false;
+        return fail("missing_egl_device_query_entrypoints");
 
     EGLAttrib rawDevice = 0;
     if (queryDisplay(display, EGL_DEVICE_EXT, &rawDevice) != EGL_TRUE || !rawDevice)
-        return false;
+        return fail("egl_query_display_device_failed");
     auto device = reinterpret_cast<EGLDeviceEXT>(rawDevice);
     const char* deviceExtensions = queryDeviceString(device, EGL_EXTENSIONS);
     const char* displayExtensions = queryString(display, EGL_EXTENSIONS);
-    if ((!hasExtension(deviceExtensions, "EGL_ANGLE_device_vulkan") &&
-         !hasExtension(displayExtensions, "EGL_ANGLE_device_vulkan")) ||
-        !hasExtension(displayExtensions, "EGL_EXT_device_query"))
-        return false;
+    // EGL_EXT_device_query is a client extension. Query it with EGL_NO_DISPLAY;
+    // checking the display extension string incorrectly reports it absent on
+    // conformant implementations and prevents the ANGLE Vulkan bridge entirely.
+    const char* clientExtensions = queryString(EGL_NO_DISPLAY, EGL_EXTENSIONS);
+    if (!hasExtension(clientExtensions, "EGL_EXT_device_query"))
+        return fail("egl_ext_device_query_not_advertised_as_client_extension");
+    if (!hasExtension(deviceExtensions, "EGL_ANGLE_device_vulkan") &&
+        !hasExtension(displayExtensions, "EGL_ANGLE_device_vulkan"))
+        return fail("egl_angle_device_vulkan_not_advertised");
 
     auto queryHandle = [&](EGLint attribute, EGLAttrib& value) {
         value = 0;
@@ -85,7 +91,7 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
         !rawEnabledExtensions ||
         queryDevice(device, EGL_VULKAN_FEATURES_ANGLE, &rawEnabledFeatures) != EGL_TRUE ||
         !rawEnabledFeatures)
-        return false;
+        return fail("angle_vulkan_device_attributes_unavailable");
 
     auto instance = reinterpret_cast<VkInstance>(rawInstance);
     auto physical = reinterpret_cast<VkPhysicalDevice>(rawPhysical);
@@ -93,7 +99,7 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     auto queue = reinterpret_cast<VkQueue>(rawQueue);
     auto getInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(rawGetInstanceProc);
     if (!instance || !physical || !vkDevice || !queue || !getInstanceProcAddr)
-        return false;
+        return fail("angle_returned_invalid_vulkan_handles");
 
     auto getDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(
         getInstanceProcAddr(instance, "vkGetDeviceProcAddr"));
@@ -102,24 +108,25 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     auto getQueueFamilies = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
         getInstanceProcAddr(instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
     if (!getDeviceProcAddr || !getProperties || !getQueueFamilies)
-        return false;
+        return fail("vulkan_device_function_lookup_failed");
 
     VkPhysicalDeviceProperties properties{};
     getProperties(physical, &properties);
     if (VK_VERSION_MAJOR(properties.apiVersion) != 1 ||
         VK_VERSION_MINOR(properties.apiVersion) < 1)
-        return false;
+        return fail("angle_vulkan_api_below_1_1");
 
     const auto family = static_cast<std::uint32_t>(rawFamily);
     std::uint32_t count = 0;
     getQueueFamilies(physical, &count, nullptr);
-    if (family >= count) return false;
+    if (family >= count) return fail("angle_queue_family_index_out_of_range");
     std::vector<VkQueueFamilyProperties> families(count);
     getQueueFamilies(physical, &count, families.data());
     if (!(families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) ||
         !(families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT))
-        return false;
+        return fail("angle_queue_family_lacks_graphics_or_compute");
 
+    m_failureReason = "none";
     m_display = display;
     m_eglDevice = device;
     m_instance = instance;
@@ -177,6 +184,7 @@ bool AngleVulkanDeviceBridge::supportsDeviceExtension(char const* extensionName)
 
 void AngleVulkanDeviceBridge::reset() {
     // All Vulkan handles are borrowed from ANGLE. Never destroy them here.
+    m_failureReason = "not_initialized";
     m_display = EGL_NO_DISPLAY;
     m_eglDevice = EGL_NO_DEVICE_EXT;
     m_instance = VK_NULL_HANDLE;
