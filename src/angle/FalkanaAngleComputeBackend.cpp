@@ -108,10 +108,10 @@ bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
 
 bool FalkanaAngleComputeBackend::runComputeSelfTest() {
     static constexpr char shader[] =
-        "#version 310 es\\n"
-        "layout(local_size_x=1, local_size_y=1, local_size_z=1) in;\\n"
-        "layout(std430, binding=0) buffer Result { uint value; };\\n"
-        "void main() { value = 0x0FA1CA6Au; }\\n";
+        "#version 310 es\n"
+        "layout(local_size_x=1, local_size_y=1, local_size_z=1) in;\n"
+        "layout(std430, binding=0) buffer Result { uint value; };\n"
+        "void main() { value = 0x0FA1CA6Au; }\n";
 
     GLuint const program = createComputeProgram(shader);
     if (!program) return false;
