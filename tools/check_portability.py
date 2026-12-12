@@ -10,7 +10,7 @@ SHADERS = SRC / "shaders"
 RENDER = SRC / "render"
 SHADER_PROGRAM = RENDER / "ShaderProgram.cpp"
 SOURCE_SUFFIXES = {".cpp", ".hpp"}
-
+ 
 # Optional implementations that deliberately use core GLES 3.x APIs.
 # The GLES 2 portability rule remains strict for every other source file.
 ANDROID_VULKAN_FILES = {
@@ -29,6 +29,9 @@ OPTIONAL_GLES3_FILES = {
     "src/render/CpuLowOverheadAtlasInstancedStream.cpp",
     "src/render/QcomMotionEstimator.cpp",
     "src/render/QcomMotionEstimator.hpp",
+    # GLES 3.1 compute backend: buffer mapping and immutable texture storage
+    # are core APIs here, not accidental GLES 2 portability violations.
+    "src/angle/FalkanaAngleComputeBackend.cpp",
 }
 
 BANNED_GL = {
@@ -104,7 +107,7 @@ def main() -> int:
             failures.append(
                 f"{relative(SHADER_PROGRAM)}: missing centralized prelude {required}"
             )
-    if shader_program.count('"#version 100\\n"') != 1 or shader_program.count('"#version 120\\n"') != 1 or "starts_with(\"#version\")" not in shader_program:
+    if shader_program.count('"#version 100\\n"') != 1 or shader_program.count('"#version 120\\n"') != 1 or "starts_with(\\"#version\\")" not in shader_program:
         failures.append(
             f"{relative(SHADER_PROGRAM)}: expected exactly two shader preludes"
         )
@@ -140,6 +143,13 @@ def main() -> int:
         rel = relative(path)
         for label, pattern in BANNED_GL.items():
             for match in pattern.finditer(text):
+                # The compute backend intentionally targets GLES 3.1. Permit
+                # only its core buffer-map and immutable-storage entry points.
+                if rel == "src/angle/FalkanaAngleComputeBackend.cpp" and label in {
+                    "non-GLES2 buffer mapping",
+                    "non-GLES2 immutable texture storage",
+                }:
+                    continue
                 if rel in OPTIONAL_GLES3_FILES and label in {
                     "separate read/draw framebuffer",
                     "framebuffer blit",
@@ -147,7 +157,7 @@ def main() -> int:
                     "non-GLES2 vertex array",
                 }:
                     continue
-                line_number = text.count("\\n", 0, match.start()) + 1
+                line_number = text.count("\n", 0, match.start()) + 1
                 failures.append(
                     f"{rel}:{line_number}: banned {label}: {match.group(0)}"
                 )
