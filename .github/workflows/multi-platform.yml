@@ -68,10 +68,23 @@ jobs:
         shell: bash
         run: bash tools/stage_angle_runtime.sh
 
-      - name: Ensure Arm ASR shader compiler is executable
+      - name: Run Arm ASR shader compiler through Wine
         if: matrix.config.target == 'Android64'
         shell: bash
-        run: chmod +x third_party/ArmASR/tools/bin/FidelityFX_SC.exe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wine64
+          compiler="third_party/ArmASR/tools/bin/FidelityFX_SC.exe"
+          mv "$compiler" "${compiler%.exe}.windows.exe"
+          cat > "$compiler" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          script_dir="$(cd "$(dirname "$0")" && pwd)"
+          wine_bin="$(command -v wine64 || command -v wine)"
+          exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "$@"
+          EOF
+          chmod +x "$compiler"
+          "$compiler" -help >/dev/null
 
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
