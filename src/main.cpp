@@ -197,6 +197,7 @@ namespace {
     GLsizei g_armAsrOutputWidth = 0;
     GLsizei g_armAsrOutputHeight = 0;
     std::atomic<bool> g_armAsrFallbackLogged = false;
+    std::atomic<bool> g_armAsrSuccessLogged = false;
 #endif
     bv::render::PostProcessRenderer g_fxaaRenderer;
     bv::render::PostProcessRenderer g_ssaaRenderer;
@@ -1164,6 +1165,51 @@ namespace {
                             sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed)
                         );
                     }
+                }
+                else if (config.upscaling == UpscaleMethod::ArmAsr) {
+#ifdef GEODE_IS_ANDROID64
+                    const bool inputsReady = g_motionVectorSidecar.valid() &&
+                        g_depthProxyRenderer.valid() &&
+                        g_depthProxyRenderer.asrDepthEglImage() != EGL_NO_IMAGE_KHR;
+                    auto const display = eglGetCurrentDisplay();
+                    bool outputReady = g_armAsrOutput.valid() &&
+                        g_armAsrOutputWidth == width && g_armAsrOutputHeight == height;
+                    if (!outputReady && display != EGL_NO_DISPLAY) {
+                        g_armAsrOutput.reset();
+                        g_armAsrOutputWidth = g_armAsrOutputHeight = 0;
+                        outputReady = g_armAsrOutput.createRgba16fCompute(
+                            display, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+                        if (outputReady) {
+                            g_armAsrOutputWidth = width;
+                            g_armAsrOutputHeight = height;
+                        }
+                    }
+                    const bool dispatched = inputsReady && outputReady &&
+                        bv::render::dispatchArmAsrFrame(
+                            g_postProcessPipeline.currentEglImage(),
+                            g_depthProxyRenderer.asrDepthEglImage(),
+                            g_motionVectorSidecar.asrEglImage(),
+                            g_armAsrOutput.eglImage(),
+                            static_cast<uint32_t>(internalWidth),
+                            static_cast<uint32_t>(internalHeight),
+                            static_cast<uint32_t>(width),
+                            static_cast<uint32_t>(height), 16.667f);
+                    if (dispatched) {
+                        if (!g_armAsrSuccessLogged.exchange(true, std::memory_order_relaxed))
+                            log::info("[Arm ASR] ANGLE Vulkan FFXM dispatch active; color/depth/motion/output imported");
+                        g_renderScaleRenderer.apply(
+                            g_armAsrOutput.texture(),
+                            g_upscaleSharpness.load(std::memory_order_relaxed));
+                    } else {
+                        if (!g_armAsrFallbackLogged.exchange(true, std::memory_order_relaxed))
+                            log::warn("[Arm ASR] Vulkan inputs/export/storage unavailable; using GLES spatial fallback");
+                        g_renderScaleRenderer.apply(
+                            sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                    }
+#else
+                    g_renderScaleRenderer.apply(
+                        sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+#endif
                 }
                 else if (config.upscaling == UpscaleMethod::Sgsr2) {
                     const bool motionReady = g_motionVectorSidecar.valid();
