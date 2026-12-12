@@ -29,6 +29,24 @@ jobs:
       - name: Stage pinned ANGLE Vulkan runtime (ARM64)
         run: bash tools/stage_angle_runtime.sh
 
+      - name: Stage pinned Volk Vulkan loader for Arm ASR
+        shell: bash
+        run: |
+          set -euo pipefail
+          volk_dir="third_party/Khronos/Volk"
+          mkdir -p "$(dirname "$volk_dir")"
+          git clone --no-checkout https://github.com/zeux/volk.git "$volk_dir"
+          git -C "$volk_dir" checkout --detach 0b17a763ba5643e32da1b2152f8140461b3b7345
+          test -f "$volk_dir/volk.h"
+          test -f "$volk_dir/volk.c"
+
+          # Arm ASR's VK backend includes <Volk/volk.h>; compile the loader
+          # implementation into its backend instead of relying on a missing system copy.
+          helper="third_party/ArmASR/src/backends/vk/CMakeLists.txt"
+          grep -q 'Khronos/Volk/volk.c' "$helper" || \
+            sed -i '/^add_library(Arm_ASR_backend STATIC /a target_sources(Arm_ASR_backend PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../Khronos/Volk/volk.c")' "$helper"
+          grep -q 'Khronos/Volk/volk.c' "$helper"
+
       - name: Run rendering source checks
         run: |
           python3 tools/check_frame_interpolation.py
