@@ -2,6 +2,8 @@
 
 ## Required architecture
 
+- Target Vulkan API level: Vulkan 1.1 on Android ARM64.
+
 - Geometry Dash continues to issue GLES commands through the validated ANGLE runtime.
 - ANGLE is the sole owner of the Vulkan instance, physical device, logical device, queues, command pools, command buffers, resource tracking, barriers and submissions.
 - Arm ASR must use the official Generic Library Vulkan backend and its original Vulkan/SPIR-V shader permutations. Do not translate the shaders to GLES.
