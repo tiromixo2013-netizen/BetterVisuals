@@ -27,6 +27,8 @@ ANDROID_EGL_INTEROP_FILES = {
     "src/render/AngleSharedResourceBridge.hpp",
     "src/render/PostProcessPipeline.cpp",
     "src/render/PostProcessPipeline.hpp",
+    "src/render/MotionVectorSidecar.cpp",
+    "src/render/MotionVectorSidecar.hpp",
 }
 
 OPTIONAL_GLES3_FILES = {
