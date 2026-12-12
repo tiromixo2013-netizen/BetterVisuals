@@ -38,7 +38,7 @@ def main() -> None:
     assert "c760e700bbbb30f92e928f02e30e12e0e0b1876c" in angle_source_script
     assert "checkout --detach FETCH_HEAD" in angle_source_script
     assert "ContextVk" in angle_source_script
-    assert "Renderer" in angle_source_script
+    assert "iname '*renderer*'" in angle_source_script
     assert "fetch_angle_source.sh" in workflow
 
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
