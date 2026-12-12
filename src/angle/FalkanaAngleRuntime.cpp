@@ -796,7 +796,7 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                 EGL_NONE
             };
             EGLDisplay angleDisplay = gAngleGetPlatformDisplayExt(
-                FALKANA_EGL_PLATFORM_ANGLE, reinterpret_cast<void*>(d), attrs);
+                FALKANA_EGL_PLATFORM_ANGLE, EGL_DEFAULT_DISPLAY, attrs);
             if (angleDisplay != EGL_NO_DISPLAY) {
                 gAngleGameThreadRouting.store(true);
                 if (gAngleEglGetDisplayCalls.fetch_add(1) == 0) {
