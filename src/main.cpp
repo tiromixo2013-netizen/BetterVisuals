@@ -17,6 +17,9 @@
 #ifdef GEODE_IS_ANDROID
 #include "render/AngleSharedResourceBridge.hpp"
 #endif
+#ifdef GEODE_IS_ANDROID64
+#include "render/ArmAsrVulkanRuntime.hpp"
+#endif
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
 
@@ -92,6 +95,7 @@ namespace {
         Sgsr,
         Sgsr2,
         Mwsr,
+        ArmAsr,
     };
 
     struct PostProcessConfig {
@@ -188,6 +192,12 @@ namespace {
     std::atomic<bool> g_temporarilyDisabled = false;
     std::atomic<bool> g_disablePopupShown = false;
     bv::render::PostProcessPipeline g_postProcessPipeline;
+#ifdef GEODE_IS_ANDROID64
+    bv::render::AngleSharedResourceBridge g_armAsrOutput;
+    GLsizei g_armAsrOutputWidth = 0;
+    GLsizei g_armAsrOutputHeight = 0;
+    std::atomic<bool> g_armAsrFallbackLogged = false;
+#endif
     bv::render::PostProcessRenderer g_fxaaRenderer;
     bv::render::PostProcessRenderer g_ssaaRenderer;
     bv::render::PostProcessRenderer g_renderScaleRenderer;
@@ -373,6 +383,10 @@ namespace {
         }
         if (value == "MWSR") {
             g_upscaleMethod.store(UpscaleMethod::Mwsr, std::memory_order_relaxed);
+            return;
+        }
+        if (value == "Arm ASR (Vulkan)") {
+            g_upscaleMethod.store(UpscaleMethod::ArmAsr, std::memory_order_relaxed);
             return;
         }
 
