@@ -1,0 +1,49 @@
+#pragma once
+
+#if defined(GEODE_IS_ANDROID)
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <vulkan/vulkan.h>
+#include <cstdint>
+
+namespace bv::render {
+
+// Non-owning view of ANGLE's existing Vulkan device. This class never creates
+// or destroys VkInstance/VkDevice/VkQueue and never creates a second swapchain.
+class AngleVulkanDeviceBridge final {
+public:
+    using GetProcAddress = __eglMustCastToProperFunctionPointerType (EGLAPIENTRYP)(const char*);
+
+    bool initialize(EGLDisplay display, GetProcAddress getProcAddress);
+    void reset();
+
+    bool ready() const { return m_display != EGL_NO_DISPLAY && m_device != VK_NULL_HANDLE; }
+    EGLDisplay display() const { return m_display; }
+    EGLDeviceEXT eglDevice() const { return m_eglDevice; }
+    VkInstance instance() const { return m_instance; }
+    VkPhysicalDevice physicalDevice() const { return m_physicalDevice; }
+    VkDevice device() const { return m_device; }
+    VkQueue queue() const { return m_queue; }
+    std::uint32_t queueFamily() const { return m_queueFamily; }
+    PFN_vkGetDeviceProcAddr deviceProcAddr() const { return m_getDeviceProcAddr; }
+
+    // ANGLE protects its own queue with these paired calls. Call on the same
+    // thread around submissions that use the borrowed ANGLE queue.
+    bool lockQueue() const;
+    void unlockQueue() const;
+
+private:
+    EGLDisplay m_display = EGL_NO_DISPLAY;
+    EGLDeviceEXT m_eglDevice = EGL_NO_DEVICE_EXT;
+    VkInstance m_instance = VK_NULL_HANDLE;
+    VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
+    VkDevice m_device = VK_NULL_HANDLE;
+    VkQueue m_queue = VK_NULL_HANDLE;
+    std::uint32_t m_queueFamily = UINT32_MAX;
+    PFN_vkGetDeviceProcAddr m_getDeviceProcAddr = nullptr;
+    void (EGLAPIENTRYP m_lockQueue)(EGLDisplay) = nullptr;
+    void (EGLAPIENTRYP m_unlockQueue)(EGLDisplay) = nullptr;
+};
+
+} // namespace bv::render
+#endif
