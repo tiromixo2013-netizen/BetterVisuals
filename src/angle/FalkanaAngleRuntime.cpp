@@ -818,9 +818,15 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
             const bool sharedVkReady = gAngleVulkanDeviceBridge.initialize(
                 d, gAngle_eglGetProcAddress);
             if (sharedVkReady) {
-                log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} owns_device=no owns_queue=no",
+                const bool ahbImportSupported = gAngleVulkanDeviceBridge.supportsDeviceExtension(
+                    "VK_ANDROID_external_memory_android_hardware_buffer");
+                const bool semaphoreFdSupported = gAngleVulkanDeviceBridge.supportsDeviceExtension(
+                    "VK_KHR_external_semaphore_fd");
+                log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_supported={} semaphore_fd_supported={} owns_device=no owns_queue=no",
                     gAngleVulkanDeviceBridge.device() != VK_NULL_HANDLE ? "ANGLE" : "none",
-                    gAngleVulkanDeviceBridge.queueFamily());
+                    gAngleVulkanDeviceBridge.queueFamily(),
+                    ahbImportSupported ? "yes" : "no",
+                    semaphoreFdSupported ? "yes" : "no");
             } else {
                 log::warn("FALKANA_ANGLE_SHARED_VULKAN status=UNAVAILABLE reason=ANGLE_DEVICE_QUERY_EXTENSION_OR_COMPUTE_QUEUE_MISSING fallback=EXISTING_GLES_PATH");
             }
