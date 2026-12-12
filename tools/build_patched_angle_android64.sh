@@ -15,10 +15,10 @@ export PATH="$DEPOT_TOOLS:$PATH"
 
 mkdir -p "$WORKSPACE"
 cd "$WORKSPACE"
-if [[ ! -d angle/.git ]]; then
+if [[ ! -d src/.git ]]; then
     fetch --nohooks angle
 fi
-cd angle
+cd src
 git fetch --depth=1 origin "$ANGLE_REV"
 git checkout --detach "$ANGLE_REV"
 cd "$WORKSPACE"
@@ -36,7 +36,7 @@ p.write_text(s)
 PY
 
 gclient sync --no-history --revision "angle@$ANGLE_REV"
-cd angle
+cd src
 
 # ANGLE's documented Linux prerequisites.
 sudo ./build/install-build-deps.sh --no-prompt
