@@ -6,6 +6,10 @@ on:
       - integration/angle-owned-arm-asr-vulkan
   workflow_dispatch:
 
+concurrency:
+  group: patched-angle-android64-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
