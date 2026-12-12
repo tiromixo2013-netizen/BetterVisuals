@@ -39,7 +39,7 @@ public:
     bool valid() const { return m_surface && m_swapchain && !m_images.empty(); }
 
 private:
-    VkInstance m_instance = VK_NULL_HANDLE;
+    VkInstance m_instance = VK_NULL_HANDLE;\n    VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
     VkQueue m_presentQueue = VK_NULL_HANDLE;\n    ANativeWindow* m_window = nullptr;
     VkSurfaceKHR m_surface = VK_NULL_HANDLE;
