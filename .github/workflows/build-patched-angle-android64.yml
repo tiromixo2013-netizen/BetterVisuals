@@ -33,70 +33,10 @@ jobs:
       - name: Verify staged libraries came from the custom build
         shell: bash
         run: |
-          grep -q '^ANGLE_CORE_LIBRARIES=CUSTOM_BUILD          grep -q '^ANGLE_SOURCE_REV=c760e700bbbb30f92e928f02e30e12e0e0b1876c$' resources/angle/ANGLE-BUILD-METADATA.txt
-          for lib in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
-            cmp "build/angle-custom-arm64/$lib" "resources/angle/$lib"
-          done
-
-      - name: Build Geometry Dash Geode mod for Android64
-        id: geode
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          target: Android64
-          android-min-sdk: 24
-          build-config: Release
-
-      - name: Upload pinned ANGLE runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: Falkana-ANGLE-Vulkan-Android64-Custom
-          path: |
-            build/angle-custom-arm64/*
-            resources/angle/ANGLE-BUILD-METADATA.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Geode Android64 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: BetterVisuals-Patched-ANGLE-Android64
-          path: ${{ steps.geode.outputs.build-output }}
-          if-no-files-found: error
-          retention-days: 14
- resources/angle/ANGLE-BUILD-METADATA.txt
-          grep -q '^ANGLE_FEATURE_SUPPORT_LIBRARY=CUSTOM_BUILD          grep -q '^ANGLE_SOURCE_REV=c760e700bbbb30f92e928f02e30e12e0e0b1876c$' resources/angle/ANGLE-BUILD-METADATA.txt
-          for lib in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so; do
-            cmp "build/angle-custom-arm64/$lib" "resources/angle/$lib"
-          done
-
-      - name: Build Geometry Dash Geode mod for Android64
-        id: geode
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          target: Android64
-          android-min-sdk: 24
-          build-config: Release
-
-      - name: Upload pinned ANGLE runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: Falkana-ANGLE-Vulkan-Android64-Custom
-          path: |
-            build/angle-custom-arm64/*
-            resources/angle/ANGLE-BUILD-METADATA.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Geode Android64 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: BetterVisuals-Patched-ANGLE-Android64
-          path: ${{ steps.geode.outputs.build-output }}
-          if-no-files-found: error
-          retention-days: 14
- resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_CORE_LIBRARIES=CUSTOM_BUILD$' resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_FEATURE_SUPPORT_LIBRARY=CUSTOM_BUILD$' resources/angle/ANGLE-BUILD-METADATA.txt
           grep -q '^ANGLE_SOURCE_REV=c760e700bbbb30f92e928f02e30e12e0e0b1876c$' resources/angle/ANGLE-BUILD-METADATA.txt
-          for lib in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so; do
+          for lib in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
             cmp "build/angle-custom-arm64/$lib" "resources/angle/$lib"
           done
 
