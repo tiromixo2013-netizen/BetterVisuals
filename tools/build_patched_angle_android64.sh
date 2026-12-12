@@ -35,7 +35,7 @@ elif "'android'" not in s and '"android"' not in s:
 p.write_text(s)
 PY
 
-gclient sync --no-history --revision "angle@$ANGLE_REV"
+gclient sync --no-history
 cd "$WORKSPACE/src"
 
 # ANGLE's documented Linux prerequisites must run from the ANGLE source root.
