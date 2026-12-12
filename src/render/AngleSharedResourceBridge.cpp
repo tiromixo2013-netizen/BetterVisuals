@@ -102,6 +102,22 @@ bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, 
     return true;
 }
 
+void AngleSharedResourceBridge::abandonContext() {
+    m_texture = 0;
+    if (m_image != EGL_NO_IMAGE_KHR) {
+        auto destroyImage = eglProc<DestroyImageFn>("eglDestroyImageKHR");
+        if (destroyImage && m_display != EGL_NO_DISPLAY)
+            (void)destroyImage(m_display, m_image);
+        m_image = EGL_NO_IMAGE_KHR;
+    }
+    if (m_buffer) {
+        if (auto releaseBuffer = hardwareBufferRelease()) releaseBuffer(m_buffer);
+        m_buffer = nullptr;
+    }
+    m_width = m_height = 0;
+    m_display = EGL_NO_DISPLAY;
+}
+
 void AngleSharedResourceBridge::reset() {
     if (m_texture) {
         glDeleteTextures(1, &m_texture);
