@@ -21,7 +21,7 @@ public:
     ArmAsrGlesBackend(const ArmAsrGlesBackend&) = delete;
     ArmAsrGlesBackend& operator=(const ArmAsrGlesBackend&) = delete;
 
-    bool initialize(arm::FfxmInterface& interface);
+    bool initialize(arm::FfxmInterface& ffxmInterface);
     void reset();
 
 private:
