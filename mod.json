@@ -389,8 +389,8 @@
     "angle-vulkan-experimental": {
       "type": "bool",
       "name": "ANGLE Vulkan Backend (Experimental)",
-      "description": "Experimental Cocos-only EGL/GLES routing through the bundled ANGLE Vulkan runtime. Disabled by default for display safety; enable only for ANGLE testing. System GLES remains the safe default.",
-      "default": false,
+      "description": "Routes the Geometry Dash render thread through the bundled ANGLE Vulkan EGL/GLES runtime. Includes one-shot first-frame presentation diagnostics.",
+      "default": true,
       "platforms": [
         "android"
       ]
