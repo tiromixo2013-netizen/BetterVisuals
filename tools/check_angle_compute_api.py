@@ -73,7 +73,7 @@ def main() -> None:
     # handshake confirms this exact current context is the patched ANGLE Vulkan backend.
     for token in ("eglFalkanaGetBridgeInfo", "glDispatchCompute", "glMemoryBarrier",
                   "glBindBufferBase", "glBindImageTexture", "glTexStorage2D",
-                  "glCreateShader", "GL_SHADER_STORAGE_BUFFER",
+                  "glCreateShader", "kShaderStorageBuffer = 0x90D2",
                   "createStorageTexture2D", "bindStorageImage",
                   "maxWorkGroupCount", "glGetIntegeri_v", "runComputeSelfTest",
                   "glMapBufferRange", "glUnmapBuffer", "kSelfTestValue"):
