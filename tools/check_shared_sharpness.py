@@ -30,6 +30,6 @@ assert settings["upscale-sharpness"]["min"] == 0
 assert settings["upscale-sharpness"]["max"] == 1
 assert "NVIDIA NIS" in settings["upscale-sharpness"]["description"]
 version = tuple(map(int, json.loads(Path("mod.json").read_text(encoding="utf-8"))["version"].split(".")))
-assert version >= (2, 4, 5)
+assert version >= (2, 4, 7)
 
 print("Shared sharpness routing passed for every registered upscaler (static only).")
