@@ -1190,6 +1190,11 @@ namespace {
                             g_armAsrOutputHeight = height;
                         }
                     }
+                    static auto lastAsrFrame = std::chrono::steady_clock::now();
+                    auto const nowAsrFrame = std::chrono::steady_clock::now();
+                    auto const asrDeltaMs = std::chrono::duration<float, std::milli>(
+                        nowAsrFrame - lastAsrFrame).count();
+                    lastAsrFrame = nowAsrFrame;
                     const bool dispatched = inputsReady && outputReady &&
                         bv::render::dispatchArmAsrFrame(
                             g_postProcessPipeline.currentEglImage(),
@@ -1199,7 +1204,7 @@ namespace {
                             static_cast<uint32_t>(internalWidth),
                             static_cast<uint32_t>(internalHeight),
                             static_cast<uint32_t>(width),
-                            static_cast<uint32_t>(height), 16.667f);
+                            static_cast<uint32_t>(height), asrDeltaMs);
                     if (dispatched) {
                         if (!g_armAsrSuccessLogged.exchange(true, std::memory_order_relaxed))
                             log::info("[Arm ASR] ANGLE Vulkan FFXM dispatch active; color/depth/motion/output imported");
