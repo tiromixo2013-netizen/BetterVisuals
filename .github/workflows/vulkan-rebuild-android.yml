@@ -1,0 +1,34 @@
+name: BetterVisuals Vulkan rebuild Android64
+
+on:
+  push:
+    branches:
+      - rebuild/vulkan-angle-sgsr2-arm-asr
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android64:
+    name: Build Vulkan migration foundation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build Geode Android64
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          sdk: 5.9.0
+          build-config: Release
+      - name: Upload Android64 Geode artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterVisuals-Vulkan-Rebuild-Android64
+          path: ${{ steps.build.outputs.build-output }}
+          if-no-files-found: error
+          retention-days: 14
