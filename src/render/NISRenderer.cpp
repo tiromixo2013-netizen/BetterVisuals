@@ -108,6 +108,7 @@ precision highp float;
 precision highp int;
 
 #define NIS_HLSL 0
+#define NIS_HLSL_6_2 0
 #define NIS_GLSL 1
 #define NIS_SCALER 1
 #define NIS_HDR_MODE 0
