@@ -74,6 +74,7 @@ bool VulkanImage::create(
     const auto required = requiredFormatFeatures(usage);
     if ((formatProperties.optimalTilingFeatures & required) != required) {
         error = "Requested Vulkan image format does not support the required optimal-tiling usage";
+        reset();
         return false;
     }
 
