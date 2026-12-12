@@ -978,7 +978,7 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
             gArmAsrVulkanRuntime.reset();
             gAngleVulkanDeviceBridge.reset();
             const bool sharedVkReady = gAngleVulkanDeviceBridge.initialize(
-                d, gAngle_eglGetProcAddress);
+                d, gAngle_eglGetProcAddress, gAngle_eglQueryString);
             if (sharedVkReady) {
                 const bool ahbImportEnabled = gAngleVulkanDeviceBridge.hasEnabledDeviceExtension(
                     "VK_ANDROID_external_memory_android_hardware_buffer");
