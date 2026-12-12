@@ -4,49 +4,43 @@ from pathlib import Path
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
     cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
-    runtime_h = (root / "src/render/VulkanRuntime.hpp").read_text(encoding="utf-8")
-    runtime_cpp = (root / "src/render/VulkanRuntime.cpp").read_text(encoding="utf-8")
-    image_h = (root / "src/render/VulkanImage.hpp").read_text(encoding="utf-8")
-    image_cpp = (root / "src/render/VulkanImage.cpp").read_text(encoding="utf-8")
-    main = (root / "src/main.cpp").read_text(encoding="utf-8")
-    swapchain = (root / "src/render/VulkanSwapchain.cpp").read_text(encoding="utf-8")
-    swappy = (root / "src/render/VulkanSwappy.cpp").read_text(encoding="utf-8")
+    main_cpp = (root / "src/main.cpp").read_text(encoding="utf-8")
+    angle = (root / "src/angle/FalkanaAngleRuntime.cpp").read_text(encoding="utf-8")
     mod = (root / "mod.json").read_text(encoding="utf-8")
+    workflow = (root / ".github/workflows/vulkan-rebuild-android.yml").read_text(encoding="utf-8")
 
-    assert '"version": "2.4.5"' in mod
-    assert "VK_API_VERSION_1_1" in runtime_cpp
-    assert "VK_VERSION_MINOR(loaderVersion) < 1" in runtime_cpp
-    assert "VK_QUEUE_GRAPHICS_BIT" in runtime_cpp
-    assert "VK_QUEUE_COMPUTE_BIT" in runtime_cpp
-    assert "vkCreateCommandPool" in runtime_cpp
-    assert "vkAllocateCommandBuffers" in runtime_cpp
-    assert "VK_FENCE_CREATE_SIGNALED_BIT" in runtime_cpp
-    assert "vkQueueSubmit" in runtime_cpp
-    assert "executeImmediate" in runtime_h
-    assert "VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT" in image_cpp
-    assert "vkGetImageMemoryRequirements" in image_cpp
-    assert "vkAllocateMemory" in image_cpp
-    assert "vkBindImageMemory" in image_cpp
-    assert "vkCreateImageView" in image_cpp
-    assert "VulkanImage" in image_h
-    assert "g_vulkanRuntime.initialize(vulkanError, &g_vulkanSwappy)" in main
-    assert "loadAndroidSwappyVulkanRuntime();" in main
-    assert "requiredDeviceExtensions(chosen)" in runtime_cpp
-    assert "Cocos/GLES presentation remains active until native renderer validation" in main
-    assert "loadAndroidSwappyVulkanRuntime();" in main
-    assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
-    assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" in cmake
-    assert "VulkanRuntime.cpp" in cmake and "VulkanImage.cpp" in cmake
-    assert "VK_KHR_android_surface" in runtime_cpp
-    assert "VK_KHR_swapchain" in runtime_cpp
-    assert "vkCreateAndroidSurfaceKHR" in swapchain
-    assert "vkCreateSwapchainKHR" in swapchain
-    assert "vkAcquireNextImageKHR" in swapchain
-    assert "SwappyVk_queuePresent" in swappy
-    assert "SwappyVk_setSwapIntervalNS" in swappy
-    assert "SwappyVk_destroySwapchain" in swappy
+    # The mod must use ANGLE's Vulkan backend, not a second native Vulkan renderer.
+    assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
+    assert "g_vulkanRuntime" not in main_cpp
+    assert "VulkanRuntime.hpp" not in main_cpp
+    assert "VulkanSwappy.hpp" not in main_cpp
+    assert "find_library(VULKAN_LIBRARY" not in cmake
+    assert "VK_API_VERSION_1_1" not in main_cpp
 
-    print("BetterVisuals Vulkan 1.1 foundation source checks passed (static only).")
+    # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
+    assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
+    assert "gAngleGetPlatformDisplayExt" in angle
+    assert "installAngleEglHooks()" in angle
+    assert "stageAndLoadAngleRuntime()" in angle
+    assert "GLTHREAD_ONLY" in angle
+    assert "isPinnedArm64Elf" in angle
+
+    # Four official ANGLE runtime libraries are packaged as Geode resources.
+    for name in (
+        "libEGL_angle.so",
+        "libGLESv2_angle.so",
+        "libGLESv1_CM_angle.so",
+        "libfeature_support_angle.so",
+    ):
+        assert name in angle
+        assert name in workflow
+    assert '"resources/angle"' in mod
+    assert "ANGLE_REV=5357b786820c7024f1a157c949b27c4d862e1087" in workflow
+    assert "readelf -h" in workflow
+    assert "resources/swappy" not in mod
+    assert "Swappy" not in workflow
+
+    print("BetterVisuals ANGLE Vulkan routing and packaging checks passed (static only).")
 
 
 if __name__ == "__main__":
