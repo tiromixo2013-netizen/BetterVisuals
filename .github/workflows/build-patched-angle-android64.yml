@@ -16,9 +16,9 @@ permissions:
 
 jobs:
   build-patched-angle-and-mod:
-    name: Compile pinned ANGLE, stage it, build Geode
+    name: Reuse verified ANGLE, stage it, build Geode
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 90
     steps:
       - name: Checkout BetterVisuals integration
         uses: actions/checkout@v4
@@ -52,118 +52,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q '^ANGLE_CORE_LIBRARIES=REUSED_VERIFIED_ARTIFACT
-
-      - name: Build Geometry Dash Geode mod for Android64
-        id: geode
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          target: Android64
-          android-min-sdk: 24
-          build-config: Release
-
-      - name: Upload pinned ANGLE runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: Falkana-ANGLE-Vulkan-Android64-Custom
-          path: |
-            build/angle-custom-arm64/*
-            resources/angle/ANGLE-BUILD-METADATA.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Geode Android64 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: BetterVisuals-Patched-ANGLE-Android64
-          path: ${{ steps.geode.outputs.build-output }}
-          if-no-files-found: error
-          retention-days: 14
- resources/angle/ANGLE-BUILD-METADATA.txt
-          grep -q '^ANGLE_ARTIFACT_ID=16619705124
-
-      - name: Build Geometry Dash Geode mod for Android64
-        id: geode
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          target: Android64
-          android-min-sdk: 24
-          build-config: Release
-
-      - name: Upload pinned ANGLE runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: Falkana-ANGLE-Vulkan-Android64-Custom
-          path: |
-            build/angle-custom-arm64/*
-            resources/angle/ANGLE-BUILD-METADATA.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Geode Android64 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: BetterVisuals-Patched-ANGLE-Android64
-          path: ${{ steps.geode.outputs.build-output }}
-          if-no-files-found: error
-          retention-days: 14
- resources/angle/ANGLE-BUILD-METADATA.txt
-          grep -q '^ANGLE_ARTIFACT_RUN_ID=48980873802
-
-      - name: Build Geometry Dash Geode mod for Android64
-        id: geode
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          target: Android64
-          android-min-sdk: 24
-          build-config: Release
-
-      - name: Upload pinned ANGLE runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: Falkana-ANGLE-Vulkan-Android64-Custom
-          path: |
-            build/angle-custom-arm64/*
-            resources/angle/ANGLE-BUILD-METADATA.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Geode Android64 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: BetterVisuals-Patched-ANGLE-Android64
-          path: ${{ steps.geode.outputs.build-output }}
-          if-no-files-found: error
-          retention-days: 14
- resources/angle/ANGLE-BUILD-METADATA.txt
-          grep -q '^ANGLE_ARTIFACT_COMMIT=95826f9b129bf4958b0ec95a73009e8947824270
-
-      - name: Build Geometry Dash Geode mod for Android64
-        id: geode
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          target: Android64
-          android-min-sdk: 24
-          build-config: Release
-
-      - name: Upload pinned ANGLE runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: Falkana-ANGLE-Vulkan-Android64-Custom
-          path: |
-            build/angle-custom-arm64/*
-            resources/angle/ANGLE-BUILD-METADATA.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Geode Android64 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: BetterVisuals-Patched-ANGLE-Android64
-          path: ${{ steps.geode.outputs.build-output }}
-          if-no-files-found: error
-          retention-days: 14
- resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_CORE_LIBRARIES=REUSED_VERIFIED_ARTIFACT$' resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_ARTIFACT_ID=16619705124$' resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_ARTIFACT_RUN_ID=48980873802$' resources/angle/ANGLE-BUILD-METADATA.txt
+          grep -q '^ANGLE_ARTIFACT_COMMIT=95826f9b129bf4958b0ec95a73009e8947824270$' resources/angle/ANGLE-BUILD-METADATA.txt
           for lib in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
             cmp "$FALKANA_ANGLE_REUSE_DIR/$lib" "resources/angle/$lib"
             readelf -h "resources/angle/$lib" | grep -q 'Class:.*ELF64'
@@ -178,13 +70,12 @@ jobs:
           android-min-sdk: 24
           build-config: Release
 
-      - name: Upload pinned ANGLE runtime
+      - name: Upload reused ANGLE runtime and provenance
         uses: actions/upload-artifact@v4
         with:
-          name: Falkana-ANGLE-Vulkan-Android64-Custom
+          name: Falkana-ANGLE-Vulkan-Android64-Reused
           path: |
-            build/angle-custom-arm64/*
-            resources/angle/ANGLE-BUILD-METADATA.txt
+            resources/angle/*
           if-no-files-found: error
           retention-days: 14
 
