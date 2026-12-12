@@ -47,11 +47,11 @@ jobs:
             sed -i '/set(FSR2_HLSL_BASE_ARGS/a\    -compiler=dxc' "$shader_cmake"
           grep -q -- '-compiler=dxc' "$shader_cmake"
 
-          # The upstream CMake helper accidentally combines "-I" and its
-          # directory into one argument. Keep them as two distinct argv items.
+          # Pass include roots in the compiler's attached -Ipath form.
+          # This avoids Wine/Windows argv parsing ambiguity for split -I args.
           helper="third_party/ArmASR/src/backends/vk/CMakeLists.txt"
-          sed -i 's/list(APPEND COMPILE_INCLUDE_ARGS "-I ${INC}")/list(APPEND COMPILE_INCLUDE_ARGS -I "${INC}")/' "$helper"
-          grep -F 'list(APPEND COMPILE_INCLUDE_ARGS -I "${INC}")' "$helper"
+          sed -i 's/list(APPEND COMPILE_INCLUDE_ARGS "-I ${INC}")/list(APPEND COMPILE_INCLUDE_ARGS "-I${INC}")/' "$helper"
+          grep -F 'list(APPEND COMPILE_INCLUDE_ARGS "-I${INC}")' "$helper"
 
       - name: Run Arm ASR shader compiler through Wine
         shell: bash
