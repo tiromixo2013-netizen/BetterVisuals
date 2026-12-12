@@ -33,6 +33,8 @@ public:
     PFN_vkGetDeviceProcAddr deviceProcAddr() const { return m_getDeviceProcAddr; }
     bool supportsDeviceExtension(char const* extensionName) const;
     bool hasEnabledDeviceExtension(char const* extensionName) const;
+    bool canExportEglImages() const { return m_exportVkImage != nullptr; }
+    bool exportEglImage(EGLImageKHR image, VkImage& vkImage, VkImageCreateInfo& createInfo) const;
     const char* const* enabledDeviceExtensions() const { return m_enabledDeviceExtensions; }
     const VkPhysicalDeviceFeatures2* enabledFeatures() const { return m_enabledFeatures; }
 
@@ -53,6 +55,8 @@ private:
     PFN_vkGetDeviceProcAddr m_getDeviceProcAddr = nullptr;
     const char* const* m_enabledDeviceExtensions = nullptr;
     const VkPhysicalDeviceFeatures2* m_enabledFeatures = nullptr;
+    using ExportVkImageFn = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLImageKHR, void*, void*);
+    ExportVkImageFn m_exportVkImage = nullptr;
     void (EGLAPIENTRYP m_lockQueue)(EGLDisplay) = nullptr;
     void (EGLAPIENTRYP m_unlockQueue)(EGLDisplay) = nullptr;
 };
