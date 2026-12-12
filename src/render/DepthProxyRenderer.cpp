@@ -148,7 +148,7 @@ bool DepthProxyRenderer::render(
 
     std::vector<DepthProxyHistory::GpuVertex> vertices;
     std::vector<DepthProxyHistory::DrawSpan> spans;
-    if (!history.appendGpuData(vertices, spans)) return false;
+    bool const hasGeometry = history.appendGpuData(vertices, spans);
 
     GlStateGuard state;
     gl::clearErrors();
@@ -182,6 +182,15 @@ bool DepthProxyRenderer::render(
     glStencilMask(~0u);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glClearDepthf(previousDepthClear);
+
+    // A scene with no textured sprites still has a valid far-depth input.
+    // Preserve the cleared depth buffer so SGSR2 can run with zero motion
+    // instead of falling back solely because the sprite list is empty.
+    if (!hasGeometry) {
+        m_valid = glGetError() == GL_NO_ERROR;
+        if (m_valid) log::info("[Depth proxy] Empty scene captured as far-depth fallback");
+        return m_valid;
+    }
 
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
     glBufferData(GL_ARRAY_BUFFER,
