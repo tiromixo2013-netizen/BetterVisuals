@@ -40,8 +40,22 @@ jobs:
           python3 tools/check_uer_spd.py
           python3 tools/check_vulkan_backend.py
 
-      - name: Ensure Arm ASR shader compiler is executable
-        run: chmod +x third_party/ArmASR/tools/bin/FidelityFX_SC.exe
+      - name: Run Arm ASR shader compiler through Wine
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wine64
+          compiler="third_party/ArmASR/tools/bin/FidelityFX_SC.exe"
+          mv "$compiler" "${compiler%.exe}.windows.exe"
+          cat > "$compiler" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          script_dir="$(cd "$(dirname "$0")" && pwd)"
+          wine_bin="$(command -v wine64 || command -v wine)"
+          exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "$@"
+          EOF
+          chmod +x "$compiler"
+          "$compiler" -help >/dev/null
 
       - name: Build Android64 Geode mod
         id: build
