@@ -21,7 +21,7 @@ assert "patchCocosGlesRelocations()" in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
 
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
-gles_patch = source.split("bool patchCocosGlesRelocations()", 1)[1].split(
+gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
     "void auditCocosGlesGot()", 1
 )[0]
 assert "mprotect(" in gles_patch
