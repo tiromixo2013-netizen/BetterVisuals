@@ -856,23 +856,58 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
         (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
     auto fn = angleRoute ? gAngle_eglCreateWindowSurface : gSystem_eglCreateWindowSurface;
     if (!fn) return EGL_NO_SURFACE;
+
+    EGLint visual = 0, configId = 0, surfaceBits = 0;
+    if (angleRoute && config != nullptr && gAngle_eglGetConfigAttrib) {
+        (void)gAngle_eglGetConfigAttrib(d, config, EGL_NATIVE_VISUAL_ID, &visual);
+        (void)gAngle_eglGetConfigAttrib(d, config, EGL_CONFIG_ID, &configId);
+        (void)gAngle_eglGetConfigAttrib(d, config, EGL_SURFACE_TYPE, &surfaceBits);
+    }
+
+    int nativeFormatBefore = 0, nativeFormatAfter = 0;
+    int nativeWidth = 0, nativeHeight = 0, geometryResult = 0;
+#if defined(GEODE_IS_ANDROID64)
+    if (angleRoute && window) {
+        auto* nativeWindow = reinterpret_cast<ANativeWindow*>(window);
+        nativeFormatBefore = ANativeWindow_getFormat(nativeWindow);
+        nativeFormatAfter = nativeFormatBefore;
+        nativeWidth = ANativeWindow_getWidth(nativeWindow);
+        nativeHeight = ANativeWindow_getHeight(nativeWindow);
+
+        // Android requires the native window buffer format to agree with a
+        // non-zero EGL_NATIVE_VISUAL_ID. ANGLE may report zero (unspecified);
+        // in that case preserve the platform-selected format and never guess.
+        if (visual > 0 && nativeFormatBefore != visual) {
+            geometryResult = ANativeWindow_setBuffersGeometry(nativeWindow, 0, 0, visual);
+            nativeFormatAfter = ANativeWindow_getFormat(nativeWindow);
+            log::warn("FALKANA_ANGLE_NATIVE_FORMAT action=ALIGN result={} visual={} before={} after={} size={}x{}",
+                geometryResult == 0 ? "SUCCESS" : "FAILED", visual,
+                nativeFormatBefore, nativeFormatAfter, nativeWidth, nativeHeight);
+        } else {
+            log::info("FALKANA_ANGLE_NATIVE_FORMAT action=KEEP reason={} visual={} format={} size={}x{}",
+                visual == 0 ? "EGL_VISUAL_UNSPECIFIED" : "ALREADY_MATCHED",
+                visual, nativeFormatBefore, nativeWidth, nativeHeight);
+        }
+    }
+#endif
+
     EGLSurface surface = fn(d, config, window, attrs);
     if (angleRoute) {
-        EGLint width = 0, height = 0, visual = 0, configId = 0, surfaceBits = 0;
+        EGLint width = 0, height = 0;
         if (surface != EGL_NO_SURFACE && gAngle_eglQuerySurface) {
             (void)gAngle_eglQuerySurface(d, surface, EGL_WIDTH, &width);
             (void)gAngle_eglQuerySurface(d, surface, EGL_HEIGHT, &height);
         }
-        if (config != nullptr && gAngle_eglGetConfigAttrib) {
-            (void)gAngle_eglGetConfigAttrib(d, config, EGL_NATIVE_VISUAL_ID, &visual);
-            (void)gAngle_eglGetConfigAttrib(d, config, EGL_CONFIG_ID, &configId);
-            (void)gAngle_eglGetConfigAttrib(d, config, EGL_SURFACE_TYPE, &surfaceBits);
-        }
+#if defined(GEODE_IS_ANDROID64)
+        if (window) nativeFormatAfter = ANativeWindow_getFormat(reinterpret_cast<ANativeWindow*>(window));
+#endif
         const EGLint error = gAngle_eglGetError ? gAngle_eglGetError() : EGL_NOT_INITIALIZED;
-        log::info("FALKANA_ANGLE_EGL_WINDOW_SURFACE success={} surface={} native_window={} size={}x{} config_id={} native_visual_id={} surface_bits=0x{:x} egl_error=0x{:x}",
+        log::info("FALKANA_ANGLE_EGL_WINDOW_SURFACE success={} surface={} native_window={} native_size={}x{} native_format_before={} native_format_after={} geometry_result={} config_id={} native_visual_id={} visual_match={} surface_size={}x{} surface_bits=0x{:x} egl_error=0x{:x}",
             surface != EGL_NO_SURFACE ? "yes" : "no", static_cast<void*>(surface),
-            static_cast<void*>(window), width, height, configId, visual,
-            static_cast<unsigned>(surfaceBits), static_cast<unsigned>(error));
+            static_cast<void*>(window), nativeWidth, nativeHeight,
+            nativeFormatBefore, nativeFormatAfter, geometryResult, configId, visual,
+            visual == 0 ? "unspecified" : (nativeFormatAfter == visual ? "yes" : "no"),
+            width, height, static_cast<unsigned>(surfaceBits), static_cast<unsigned>(error));
     }
     return surface;
 }
