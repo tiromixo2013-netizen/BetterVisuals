@@ -147,8 +147,6 @@ bool VulkanRuntime::executeImmediate(void (*record)(VkCommandBuffer, void*), voi
     }
     VkResult result = vkWaitForFences(m_device, 1, &m_immediateFence, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) { error = "vkWaitForFences failed: " + std::to_string(result); return false; }
-    result = vkResetFences(m_device, 1, &m_immediateFence);
-    if (result != VK_SUCCESS) { error = "vkResetFences failed: " + std::to_string(result); return false; }
     result = vkResetCommandBuffer(m_immediateCommandBuffer, 0);
     if (result != VK_SUCCESS) { error = "vkResetCommandBuffer failed: " + std::to_string(result); return false; }
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -158,6 +156,8 @@ bool VulkanRuntime::executeImmediate(void (*record)(VkCommandBuffer, void*), voi
     record(m_immediateCommandBuffer, userData);
     result = vkEndCommandBuffer(m_immediateCommandBuffer);
     if (result != VK_SUCCESS) { error = "vkEndCommandBuffer failed: " + std::to_string(result); return false; }
+    result = vkResetFences(m_device, 1, &m_immediateFence);
+    if (result != VK_SUCCESS) { error = "vkResetFences failed: " + std::to_string(result); return false; }
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1; submit.pCommandBuffers = &m_immediateCommandBuffer;
     result = vkQueueSubmit(m_graphicsQueue, 1, &submit, m_immediateFence);
