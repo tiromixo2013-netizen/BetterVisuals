@@ -2,6 +2,9 @@ name: Build Patched ANGLE Android64
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - integration/angle-vulkan-native-features
 
 permissions:
   contents: read
