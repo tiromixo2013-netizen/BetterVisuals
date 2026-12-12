@@ -27,6 +27,10 @@ def main() -> None:
     context_cpp = (root / "src/libANGLE/renderer/vulkan/ContextVk.cpp").read_text()
     helpers_h = (root / "src/libANGLE/renderer/vulkan/vk_helpers.h").read_text()
     helpers_cpp = (root / "src/libANGLE/renderer/vulkan/vk_helpers.cpp").read_text()
+    context_impl = (root / "src/libANGLE/renderer/ContextImpl.h").read_text()
+    bridge_cpp = (root / "src/libGLESv2/egl_falkana_bridge.cpp").read_text()
+    proc_table = (root / "src/libGLESv2/egl_stubs_getprocaddress_autogen.cpp").read_text()
+    source_list = (root / "src/libGLESv2.gni").read_text()
 
     # ContextVk owns the outside-render-pass command path and resource transition checks.
     require(context_h, "getOutsideRenderPassCommandBuffer(", "ContextVk.h")
@@ -48,6 +52,16 @@ def main() -> None:
     require(helpers_h, "onBufferComputeShaderWrite(", "vk_helpers.h")
     require(helpers_h, "angle::Result flushToPrimary(", "vk_helpers.h")
     require(helpers_cpp, "CommandResources::onResourceAccess(", "vk_helpers.cpp")
+
+    # The fork patch must expose only a context-ownership handshake, never Vulkan handles.
+    require(context_impl, "virtual bool getFalkanaBridgeInfo(unsigned int *flags) const", "ContextImpl.h")
+    require(context_h, "bool getFalkanaBridgeInfo(unsigned int *flags) const override", "ContextVk.h")
+    require(bridge_cpp, "eglFalkanaGetBridgeInfo", "egl_falkana_bridge.cpp")
+    require(bridge_cpp, "getFalkanaBridgeInfo(&bridgeFlags)", "egl_falkana_bridge.cpp")
+    require(proc_table, "eglFalkanaGetBridgeInfo", "egl_stubs_getprocaddress_autogen.cpp")
+    require(source_list, "src/libGLESv2/egl_falkana_bridge.cpp", "libGLESv2.gni")
+    if "vkQueueSubmit" in bridge_cpp or "VkDevice" in bridge_cpp or "VkQueue" in bridge_cpp:
+        raise SystemExit("Falkana EGL bridge must not export or submit native Vulkan objects")
 
     print(f"ANGLE_COMPUTE_SOURCE_CONTRACT=PASS revision={PINNED_REV}")
     print("ANGLE_OWNED_DEVICE_QUEUE=SOURCE_API_CONFIRMED")
