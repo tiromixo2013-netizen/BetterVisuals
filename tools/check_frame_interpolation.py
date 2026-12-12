@@ -42,6 +42,8 @@ for token in (
     "float second = 1.0",
     "bool inconsistent",
     "reverseBest > 0.055",
+    "if (!gameValid && !hardwareValid && !reuseValid)",
+    "vec2 reverseOffset = -bestOffset",
     "uniform float u_predictionFraction",
     "u_motionTexel",
     "glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)",
