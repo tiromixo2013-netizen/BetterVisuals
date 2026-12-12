@@ -1141,7 +1141,7 @@ namespace {
                     const bool depthReady = g_depthProxyRenderer.valid();
                     auto const sgsr2Texture = (motionReady && depthReady) ?
                         g_sgsr2Renderer.apply(
-                            sourceTexture, g_depthProxyRenderer.depthStencilTexture(),
+                            sourceTexture, g_depthProxyRenderer.depthTexture(),
                             g_motionVectorSidecar.texture(),
                             internalWidth, internalHeight, width, height
                         ) : 0;
