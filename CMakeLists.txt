@@ -11,24 +11,24 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 project(bettervisuals)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
-# ANGLE is the sole Vulkan backend for the Android GLES renderer. Do not build
-# a second native Vulkan device/queue/swapchain path into the mod.
+
+# ANGLE owns the only Vulkan instance/device/queues used by the game renderer.
+# Native Vulkan feature code must be integrated inside ANGLE; the Geode mod
+# must not create a second Vulkan device or submit work independently.
 list(FILTER SOURCES EXCLUDE REGEX "/src/render/Vulkan[^/]*\\.cpp$")
-# Falkana's EGL router and Arm ASR GLES bridge use Android-only APIs.
+list(REMOVE_ITEM SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/FeatureVulkanRuntime.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/ArmAsrFfxmResourceBridge.cpp"
+)
+list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
+
 if (NOT ANDROID)
     list(REMOVE_ITEM SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/angle/FalkanaAngleRuntime.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/render/ArmAsrFfxmResourceBridge.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/render/FeatureVulkanRuntime.cpp"
     )
-    list(FILTER SOURCES EXCLUDE REGEX "/src/render/ArmAsrGles[^/]*\\.cpp$")
 endif()
-add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
-# Arm ASR public headers are consumed by the GLES tight-integration backend.
-target_include_directories(${PROJECT_NAME} PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/include"
-)
+add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
 if (NOT DEFINED ENV{GEODE_SDK})
     message(FATAL_ERROR "Unable to find Geode SDK! Please define GEODE_SDK environment variable to point to Geode")
@@ -39,23 +39,19 @@ endif()
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
 if (ANDROID)
-    # Geometry Dash continues to issue GLES commands; the bundled ANGLE runtime
-    # translates them to Vulkan. Keep Android EGL and dl for the selective router.
+    # Geometry Dash uses GLES through ANGLE. The mod links no Vulkan loader
+    # and does not own Vulkan objects; Arm ASR Vulkan is built into ANGLE.
     if (ANDROID_PLATFORM MATCHES "android-([0-9]+)")
         set(BV_ANDROID_API_LEVEL "${CMAKE_MATCH_1}")
     elseif (CMAKE_SYSTEM_VERSION MATCHES "^[0-9]+$")
         set(BV_ANDROID_API_LEVEL "${CMAKE_SYSTEM_VERSION}")
     else()
-        message(FATAL_ERROR "Unable to determine Android API level for Vulkan")
+        message(FATAL_ERROR "Unable to determine Android API level for ANGLE")
     endif()
     if (BV_ANDROID_API_LEVEL LESS 24)
         message(FATAL_ERROR "ANGLE Vulkan backend requires Android API 24 or newer")
     endif()
-    set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
-        "Build Arm ASR API without its standalone Vulkan backend" FORCE)
-    add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
-    find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)
-    target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api ${BV_VULKAN_LIBRARY})
+    target_link_libraries(${PROJECT_NAME} EGL android dl)
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
