@@ -15,7 +15,6 @@
 #include "render/DepthProxyHistory.hpp"
 #include "render/DepthProxyRenderer.hpp"
 #ifdef GEODE_IS_ANDROID
-    #include "render/FeatureVulkanRuntime.hpp"
 #endif
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
@@ -178,7 +177,6 @@ namespace {
     std::vector<CCSprite*> g_depthSpritesScratch;
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
 #ifdef GEODE_IS_ANDROID
-    bv::render::FeatureVulkanRuntime g_featureVulkanRuntime;
 #endif
     // Keep CPU motion capture dormant until SGSR2 or Android frame generation consumes it.
     // This avoids per-sprite map/projection work in ordinary spatial-only rendering.
@@ -2127,9 +2125,9 @@ namespace {
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
     installAndroidEglSwapHook();
-    // A separate Vulkan 1.1 compute device is the first native feature layer.
-    // ANGLE continues to own the game's GLES presentation path.
-    (void)g_featureVulkanRuntime.initialize();
+    // Feature GPU work is intentionally not initialized here. The next
+    // implementation must enter ANGLE's Vulkan backend and reuse its device,
+    // command recording, resource tracking, and queue submission path.
 #endif
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
