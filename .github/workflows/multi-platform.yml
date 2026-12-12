@@ -63,10 +63,10 @@ jobs:
         shell: bash
         run: python3 tools/patch_arm_asr_angle_vulkan.py
 
-      - name: Stage pinned upstream ANGLE Vulkan runtime (ARM64)
+      - name: Build ANGLE Vulkan runtime with shared-device EGL extensions (ARM64)
         if: matrix.config.target == 'Android64'
         shell: bash
-        run: bash tools/stage_angle_runtime.sh
+        run: bash tools/build_angle_runtime.sh
 
       - name: Run Arm ASR shader compiler through Wine
         if: matrix.config.target == 'Android64'
