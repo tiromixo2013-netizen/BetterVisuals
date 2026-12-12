@@ -41,21 +41,19 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
         return false;
     }
 
+    m_angle = &angle;
     auto createFence = reinterpret_cast<PFN_vkCreateFence>(
         angle.deviceProcAddr()(angle.device(), "vkCreateFence"));
     m_destroyFence = reinterpret_cast<PFN_vkDestroyFence>(
         angle.deviceProcAddr()(angle.device(), "vkDestroyFence"));
     if (!createFence || !m_destroyFence) {
-        m_scratch.clear();
-        m_interface = {};
+        reset();
         return false;
     }
     VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     if (createFence(angle.device(), &fenceInfo, nullptr, &m_fence) != VK_SUCCESS ||
         m_fence == VK_NULL_HANDLE) {
-        m_scratch.clear();
-        m_interface = {};
-        m_destroyFence = nullptr;
+        reset();
         return false;
     }
 
@@ -66,8 +64,7 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     m_destroyCommandPool = reinterpret_cast<PFN_vkDestroyCommandPool>(
         angle.deviceProcAddr()(angle.device(), "vkDestroyCommandPool"));
     if (!createCommandPool || !allocateCommandBuffers || !m_destroyCommandPool) {
-        m_scratch.clear();
-        m_interface = {};
+        reset();
         return false;
     }
 
@@ -76,12 +73,9 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     poolInfo.queueFamilyIndex = angle.queueFamily();
     if (createCommandPool(angle.device(), &poolInfo, nullptr, &m_commandPool) != VK_SUCCESS ||
         m_commandPool == VK_NULL_HANDLE) {
-        m_scratch.clear();
-        m_interface = {};
+        reset();
         return false;
     }
-    // Set the borrowed-device owner before any later failure can call reset().
-    m_angle = &angle;
 
     VkCommandBufferAllocateInfo commandInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     commandInfo.commandPool = m_commandPool;
