@@ -118,7 +118,6 @@ bool MotionVectorSidecar::resize(GLsizei width, GLsizei height) {
     m_exportedTexture.reset();
 #endif
 #if defined(GEODE_IS_ANDROID)
-    m_exportedTexture.reset();
     if (m_sharedTextureActive) {
         m_sharedTexture.reset();
         m_sharedTextureActive = false;
@@ -264,7 +263,9 @@ void MotionVectorSidecar::abandonContext() {
 #if defined(GEODE_IS_ANDROID)
     if (m_sharedTextureActive) m_sharedTexture.abandonContext();
     m_sharedTextureActive = false;
+#if defined(GEODE_IS_ANDROID64)
     m_exportedTexture.abandonContext();
+#endif
 #endif
     m_program = m_texture = m_framebuffer = 0;
     m_positionLocation = m_motionLocation = m_confidenceLocation = -1;
