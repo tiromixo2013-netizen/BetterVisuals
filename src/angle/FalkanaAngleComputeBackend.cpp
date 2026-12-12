@@ -14,7 +14,6 @@ constexpr GLenum kCurrentProgram = 0x8B8D;
 constexpr GLenum kComputeShader = 0x91B9;
 constexpr GLenum kCompileStatus = 0x8B81;
 constexpr GLenum kLinkStatus = 0x8B82;
-constexpr GLenum kInfoLogLength = 0x8B84;
 }
 
 bool FalkanaAngleComputeBackend::initialize(Limits* limits) {
@@ -81,7 +80,7 @@ GLuint FalkanaAngleComputeBackend::createComputeProgram(
     const char* source, char* logBuffer, GLsizei logCapacity
 ) {
     if (!isReady() || !source || !*source) return 0;
-    if (logBuffer && logCapacity > 0) logBuffer[0] = '\\0';
+    if (logBuffer && logCapacity > 0) logBuffer[0] = '\0';
 
     GLuint shader = glCreateShader(kComputeShader);
     if (!shader) return 0;
@@ -94,7 +93,7 @@ GLuint FalkanaAngleComputeBackend::createComputeProgram(
         if (logBuffer && logCapacity > 0) {
             GLsizei written = 0;
             glGetShaderInfoLog(shader, logCapacity - 1, &written, logBuffer);
-            logBuffer[written < logCapacity ? written : logCapacity - 1] = '\\0';
+            logBuffer[written < logCapacity ? written : logCapacity - 1] = '\0';
         }
         glDeleteShader(shader);
         return 0;
@@ -115,7 +114,7 @@ GLuint FalkanaAngleComputeBackend::createComputeProgram(
         if (logBuffer && logCapacity > 0) {
             GLsizei written = 0;
             glGetProgramInfoLog(program, logCapacity - 1, &written, logBuffer);
-            logBuffer[written < logCapacity ? written : logCapacity - 1] = '\\0';
+            logBuffer[written < logCapacity ? written : logCapacity - 1] = '\0';
         }
         glDeleteProgram(program);
         return 0;
