@@ -384,6 +384,15 @@
       "name": "MWSR 4:4:4 Edge Detection",
       "description": "Uses the steepest RGB channel instead of luma to detect coloured edges. Off matches the upstream MWSR default; enable to compare RGB edge detection in Geometry Dash.",
       "default": false
+    },
+    "angle-vulkan-enabled": {
+      "type": "bool",
+      "name": "ANGLE Vulkan Backend (Validated)",
+      "description": "Route only the identified Geometry Dash GLThread through the bundled ANGLE Vulkan runtime. Other threads stay on system EGL/GLES; if preflight or routing fails, BetterVisuals keeps the original system GLES path.",
+      "default": true,
+      "platforms": [
+        "android"
+      ]
     }
   }
 }
