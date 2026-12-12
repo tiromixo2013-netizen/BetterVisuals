@@ -24,7 +24,7 @@ if (NOT ANDROID)
 endif()
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
-# Arm FFXM API headers are used by the resource adapter only; no ASR execution backend is wired yet.
+# Arm FFXM headers are shared by the GLES adapter and Android64 ANGLE-backed Vulkan runtime.
 target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/include"
 )
