@@ -56,7 +56,7 @@ def main() -> None:
     # The fork patch must expose only a context-ownership handshake, never Vulkan handles.
     require(context_impl, "virtual bool getFalkanaBridgeInfo(unsigned int *flags) const", "ContextImpl.h")
     require(context_h, "bool getFalkanaBridgeInfo(unsigned int *flags) const override", "ContextVk.h")
-    require(bridge_cpp, "eglFalkanaGetBridgeInfo", "egl_falkana_bridge.cpp")
+    require(bridge_cpp, "EGL_FalkanaGetBridgeInfo", "egl_falkana_bridge.cpp")
     require(bridge_cpp, "getFalkanaBridgeInfo(&bridgeFlags)", "egl_falkana_bridge.cpp")
     require(proc_table, "eglFalkanaGetBridgeInfo", "egl_stubs_getprocaddress_autogen.cpp")
     require(source_list, "src/libGLESv2/egl_falkana_bridge.cpp", "libGLESv2.gni")
