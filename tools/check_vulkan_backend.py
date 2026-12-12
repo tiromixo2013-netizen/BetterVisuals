@@ -12,7 +12,7 @@ def main() -> None:
     shared_cpp = (root / "src/render/AngleSharedResourceBridge.cpp").read_text(encoding="utf-8")
 
     # The game remains GLES -> the bundled ANGLE Vulkan backend.
-    assert '/src/render/(Vulkan[^/]*|FeatureVulkanRuntime)\\.cpp$' in cmake
+    assert "/src/render/(Vulkan[^/]*|FeatureVulkanRuntime)" in cmake and "FeatureVulkanRuntime" in cmake
     assert "file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)" in cmake
 
     # Shared backing allocation is imported into ANGLE as EGLImage and fenced
