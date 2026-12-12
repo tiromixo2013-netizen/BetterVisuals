@@ -75,7 +75,8 @@ def main() -> None:
                   "glBindBufferBase", "glBindImageTexture", "glTexStorage2D",
                   "glCreateShader", "GL_SHADER_STORAGE_BUFFER",
                   "createStorageTexture2D", "bindStorageImage",
-                  "maxWorkGroupCount", "glGetIntegeri_v"):
+                  "maxWorkGroupCount", "glGetIntegeri_v", "runComputeSelfTest",
+                  "glMapBufferRange", "glUnmapBuffer", "kSelfTestValue"):
         require(feature_backend, token, "FalkanaAngleComputeBackend.cpp")
     require(feature_header, "class FalkanaAngleComputeBackend", "FalkanaAngleComputeBackend.hpp")
     for forbidden in ("VkDevice", "VkQueue", "vkQueueSubmit", "vkCreateInstance", "vkCreateDevice"):
@@ -85,6 +86,7 @@ def main() -> None:
     print("STORAGE_BUFFERS=YES")
     print("STORAGE_IMAGES=YES")
     print("COMPUTE_LIMIT_VALIDATION=YES")
+    print("GPU_DISPATCH_READBACK_SELF_TEST=REQUIRED_AT_INIT")
     print("ANGLE_CONTEXTVK_OWNS_VULKAN_SUBMISSION=YES")
     print("MOD_NATIVE_VULKAN_HANDLES=NONE")
 
