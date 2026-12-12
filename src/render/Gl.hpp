@@ -1,13 +1,16 @@
 #pragma once
 
 #include <Geode/cocos/platform/CCGL.h>
+#if defined(GEODE_IS_ANDROID)
 #include <EGL/egl.h>
+#endif
 
 namespace bv::render::gl {
 
     // GLES2 headers do not declare the GLES3 core invalidation entrypoint.
     // Resolve the GLES3 core symbol at runtime; silently skip on GLES2 devices.
     inline void discardFramebufferAttachment(GLenum target, GLenum attachment) {
+#if defined(GEODE_IS_ANDROID)
         using DiscardProc = void (*)(GLenum, GLsizei, GLenum const*);
         static auto invalidate = reinterpret_cast<DiscardProc>(
             eglGetProcAddress("glInvalidateFramebuffer")
@@ -15,6 +18,12 @@ namespace bv::render::gl {
         if (!invalidate) return;
         GLenum const attachments[] = {attachment};
         invalidate(target, 1, attachments);
+#else
+        // Framebuffer invalidation is an Android GLES optimization. Other
+        // Geode targets retain their normal driver-managed attachment lifetime.
+        (void)target;
+        (void)attachment;
+#endif
     }
 
     inline void clearErrors() {
@@ -49,7 +58,7 @@ namespace bv::render::gl {
         return uploadTexture(GL_RGBA, width, height, GL_RGBA, nullptr);
     }
 
-} // namespace bv::render::gl
+} // namespace bv::render
 
 #ifndef GL_DEPTH_STENCIL
 #define GL_DEPTH_STENCIL 0x84F9
