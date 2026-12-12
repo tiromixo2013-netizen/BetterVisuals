@@ -63,6 +63,12 @@ jobs:
         shell: bash
         run: python3 tools/patch_arm_asr_angle_vulkan.py
 
+      - name: Select Python 3.13 for ANGLE depot_tools and gsutil
+        if: matrix.config.target == 'Android64'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
       - name: Build ANGLE Vulkan runtime with shared-device EGL extensions (ARM64)
         if: matrix.config.target == 'Android64'
         shell: bash
