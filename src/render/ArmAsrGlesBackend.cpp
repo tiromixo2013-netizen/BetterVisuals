@@ -23,29 +23,29 @@ ArmAsrGlesBackend::ArmAsrGlesBackend(
     m_schedulerContext.utilityUserData = this;
 }
 
-ArmAsrGlesBackend* ArmAsrGlesBackend::self(arm::FfxmInterface* interface) {
-    return interface ? static_cast<ArmAsrGlesBackend*>(interface->device) : nullptr;
+ArmAsrGlesBackend* ArmAsrGlesBackend::self(arm::FfxmInterface* ffxmInterface) {
+    return ffxmInterface ? static_cast<ArmAsrGlesBackend*>(ffxmInterface->device) : nullptr;
 }
 
-bool ArmAsrGlesBackend::initialize(arm::FfxmInterface& interface) {
-    if (m_initialized) return m_interface == &interface;
-    interface.fpGetSDKVersion = &getSdkVersion;
-    interface.fpCreateBackendContext = &createContext;
-    interface.fpGetDeviceCapabilities = &getCapabilities;
-    interface.fpDestroyBackendContext = &destroyContext;
-    interface.fpCreateResource = &createResource;
-    interface.fpRegisterResource = &registerResource;
-    interface.fpGetResource = &getResource;
-    interface.fpUnregisterResources = &unregisterResources;
-    interface.fpGetResourceDescription = &getResourceDescription;
-    interface.fpDestroyResource = &destroyResource;
-    interface.fpCreateComputePipeline = &createComputePipeline;
-    interface.fpCreateGraphicsPipeline = &createGraphicsPipeline;
-    interface.fpDestroyPipeline = &destroyPipeline;
-    interface.fpScheduleGpuJob = &scheduleJob;
-    interface.fpExecuteGpuJobs = &executeJobs;
-    interface.device = this;
-    m_interface = &interface;
+bool ArmAsrGlesBackend::initialize(arm::FfxmInterface& ffxmInterface) {
+    if (m_initialized) return m_interface == &ffxmInterface;
+    ffxmInterface.fpGetSDKVersion = &getSdkVersion;
+    ffxmInterface.fpCreateBackendContext = &createContext;
+    ffxmInterface.fpGetDeviceCapabilities = &getCapabilities;
+    ffxmInterface.fpDestroyBackendContext = &destroyContext;
+    ffxmInterface.fpCreateResource = &createResource;
+    ffxmInterface.fpRegisterResource = &registerResource;
+    ffxmInterface.fpGetResource = &getResource;
+    ffxmInterface.fpUnregisterResources = &unregisterResources;
+    ffxmInterface.fpGetResourceDescription = &getResourceDescription;
+    ffxmInterface.fpDestroyResource = &destroyResource;
+    ffxmInterface.fpCreateComputePipeline = &createComputePipeline;
+    ffxmInterface.fpCreateGraphicsPipeline = &createGraphicsPipeline;
+    ffxmInterface.fpDestroyPipeline = &destroyPipeline;
+    ffxmInterface.fpScheduleGpuJob = &scheduleJob;
+    ffxmInterface.fpExecuteGpuJobs = &executeJobs;
+    ffxmInterface.device = this;
+    m_interface = &ffxmInterface;
     m_initialized = true;
     return true;
 }
@@ -65,15 +65,15 @@ arm::FfxmUInt32 ArmAsrGlesBackend::getSdkVersion(arm::FfxmInterface*) {
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::createContext(
-    arm::FfxmInterface* interface, arm::FfxmUInt32* contextId) {
-    if (!self(interface) || !contextId) return arm::FFXM_ERROR_INVALID_POINTER;
+    arm::FfxmInterface* ffxmInterface, arm::FfxmUInt32* contextId) {
+    if (!self(ffxmInterface) || !contextId) return arm::FFXM_ERROR_INVALID_POINTER;
     *contextId = 0;
     return arm::FFXM_OK;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::getCapabilities(
-    arm::FfxmInterface* interface, arm::FfxmDeviceCapabilities* capabilities) {
-    if (!self(interface) || !capabilities) return arm::FFXM_ERROR_INVALID_POINTER;
+    arm::FfxmInterface* ffxmInterface, arm::FfxmDeviceCapabilities* capabilities) {
+    if (!self(ffxmInterface) || !capabilities) return arm::FFXM_ERROR_INVALID_POINTER;
     const auto caps = probeArmAsrGlesCapabilities();
     if (!caps.supportsAsrGles32()) return arm::FFXM_ERROR_BACKEND_API_ERROR;
     *capabilities = {};
@@ -92,8 +92,8 @@ arm::FfxmErrorCode ArmAsrGlesBackend::getCapabilities(
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::destroyContext(
-    arm::FfxmInterface* interface, arm::FfxmUInt32 contextId) {
-    auto* backend = self(interface);
+    arm::FfxmInterface* ffxmInterface, arm::FfxmUInt32 contextId) {
+    auto* backend = self(ffxmInterface);
     if (!backend) return arm::FFXM_ERROR_INVALID_POINTER;
     if (!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     backend->m_scheduler.clear();
@@ -102,9 +102,9 @@ arm::FfxmErrorCode ArmAsrGlesBackend::destroyContext(
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::createResource(
-    arm::FfxmInterface* interface, const arm::FfxmCreateResourceDescription* description,
+    arm::FfxmInterface* ffxmInterface, const arm::FfxmCreateResourceDescription* description,
     arm::FfxmUInt32 contextId, arm::FfxmResourceInternal* output) {
-    auto* backend = self(interface);
+    auto* backend = self(ffxmInterface);
     if (!backend || !description || !output) return arm::FFXM_ERROR_INVALID_POINTER;
     if (!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     if (description->initDataSize || description->initData)
@@ -114,9 +114,9 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createResource(
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::registerResource(
-    arm::FfxmInterface* interface, const arm::FfxmResource* resource,
+    arm::FfxmInterface* ffxmInterface, const arm::FfxmResource* resource,
     arm::FfxmUInt32 contextId, arm::FfxmResourceInternal* output) {
-    auto* backend = self(interface);
+    auto* backend = self(ffxmInterface);
     if (!backend || !resource || !output) return arm::FFXM_ERROR_INVALID_POINTER;
     if (!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     return backend->m_resources.registerResource(*resource, *output)
@@ -124,14 +124,14 @@ arm::FfxmErrorCode ArmAsrGlesBackend::registerResource(
 }
 
 arm::FfxmResource ArmAsrGlesBackend::getResource(
-    arm::FfxmInterface* interface, arm::FfxmResourceInternal resource) {
-    auto* backend = self(interface);
+    arm::FfxmInterface* ffxmInterface, arm::FfxmResourceInternal resource) {
+    auto* backend = self(ffxmInterface);
     return backend ? backend->m_resources.getResource(resource) : arm::FfxmResource{};
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::unregisterResources(
-    arm::FfxmInterface* interface, arm::FfxmCommandList, arm::FfxmUInt32 contextId) {
-    auto* backend = self(interface);
+    arm::FfxmInterface* ffxmInterface, arm::FfxmCommandList, arm::FfxmUInt32 contextId) {
+    auto* backend = self(ffxmInterface);
     if (!backend) return arm::FFXM_ERROR_INVALID_POINTER;
     if (!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     backend->m_resources.unregisterExternalResources();
@@ -139,33 +139,33 @@ arm::FfxmErrorCode ArmAsrGlesBackend::unregisterResources(
 }
 
 arm::FfxmResourceDescription ArmAsrGlesBackend::getResourceDescription(
-    arm::FfxmInterface* interface, arm::FfxmResourceInternal resource) {
-    auto* backend = self(interface);
+    arm::FfxmInterface* ffxmInterface, arm::FfxmResourceInternal resource) {
+    auto* backend = self(ffxmInterface);
     return backend ? backend->m_resources.getResourceDescription(resource)
                    : arm::FfxmResourceDescription{};
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::destroyResource(
-    arm::FfxmInterface* interface, arm::FfxmResourceInternal resource) {
-    auto* backend = self(interface);
+    arm::FfxmInterface* ffxmInterface, arm::FfxmResourceInternal resource) {
+    auto* backend = self(ffxmInterface);
     if (!backend) return arm::FFXM_ERROR_INVALID_POINTER;
     return backend->m_resources.destroyResource(resource)
         ? arm::FFXM_OK : arm::FFXM_ERROR_INVALID_ARGUMENT;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
-    arm::FfxmInterface* interface, arm::FfxmEffect, arm::FfxmPass,
+    arm::FfxmInterface* ffxmInterface, arm::FfxmEffect, arm::FfxmPass,
     arm::FfxmShaderQuality, uint32_t, const arm::FfxmPipelineDescription* description,
     arm::FfxmUInt32 contextId, arm::FfxmPipelineState* output) {
-    if (!self(interface) || !description || !output) return arm::FFXM_ERROR_INVALID_POINTER;
-    if (!self(interface)->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
+    if (!self(ffxmInterface) || !description || !output) return arm::FFXM_ERROR_INVALID_POINTER;
+    if (!self(ffxmInterface)->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     // Do not substitute Vulkan SPIR-V or an unrelated shader. The GLES 3.2
     // permutation catalog must provide the exact Arm ASR pass source first.
     return arm::FFXM_ERROR_BACKEND_API_ERROR;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
-    arm::FfxmInterface* interface, arm::FfxmEffect effect, arm::FfxmPass pass,
+    arm::FfxmInterface* ffxmInterface, arm::FfxmEffect effect, arm::FfxmPass pass,
     arm::FfxmShaderQuality quality, uint32_t permutationOptions,
     const arm::FfxmPipelineDescription* description,
     arm::FfxmUInt32 contextId, arm::FfxmPipelineState* output) {
@@ -176,9 +176,9 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
     (void)pass;
     (void)quality;
     (void)permutationOptions;
-    if (!self(interface) || !description || !output)
+    if (!self(ffxmInterface) || !description || !output)
         return arm::FFXM_ERROR_INVALID_POINTER;
-    if (!self(interface)->validContext(contextId))
+    if (!self(ffxmInterface)->validContext(contextId))
         return arm::FFXM_ERROR_INVALID_ARGUMENT;
     // Keep graphics pipeline creation fail-closed until the GLES catalog and
     // graphics-program linker are available.
@@ -186,21 +186,21 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::destroyPipeline(
-    arm::FfxmInterface* interface, arm::FfxmPipelineState*, arm::FfxmUInt32) {
-    return self(interface) ? arm::FFXM_ERROR_INVALID_ARGUMENT : arm::FFXM_ERROR_INVALID_POINTER;
+    arm::FfxmInterface* ffxmInterface, arm::FfxmPipelineState*, arm::FfxmUInt32) {
+    return self(ffxmInterface) ? arm::FFXM_ERROR_INVALID_ARGUMENT : arm::FFXM_ERROR_INVALID_POINTER;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::scheduleJob(
-    arm::FfxmInterface* interface, const arm::FfxmGpuJobDescription* job) {
-    auto* backend = self(interface);
+    arm::FfxmInterface* ffxmInterface, const arm::FfxmGpuJobDescription* job) {
+    auto* backend = self(ffxmInterface);
     if (!backend || !job) return arm::FFXM_ERROR_INVALID_POINTER;
     return backend->m_scheduler.schedule(*job)
         ? arm::FFXM_OK : arm::FFXM_ERROR_OUT_OF_RANGE;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::executeJobs(
-    arm::FfxmInterface* interface, arm::FfxmCommandList) {
-    auto* backend = self(interface);
+    arm::FfxmInterface* ffxmInterface, arm::FfxmCommandList) {
+    auto* backend = self(ffxmInterface);
     if (!backend) return arm::FFXM_ERROR_INVALID_POINTER;
     return backend->m_scheduler.execute(&ArmAsrGlesJobExecutor::schedulerCallback,
         &backend->m_schedulerContext)
