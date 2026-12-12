@@ -66,23 +66,16 @@ new = """FfxmDevice ffxmGetDeviceVK(VkDeviceContext* vkDeviceContext)
 
     sVkDeviceContext = *vkDeviceContext;
     sAngleGetInstanceProcAddr = vkDeviceContext->vkInstanceProcAddr;
-    sAngleEnumerateDeviceExtensionProperties =
-        reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
-            sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkEnumerateDeviceExtensionProperties"));
     sAngleGetPhysicalDeviceMemoryProperties =
         reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
             sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkGetPhysicalDeviceMemoryProperties"));
     sAngleGetPhysicalDeviceProperties2 =
         reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
             sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkGetPhysicalDeviceProperties2"));
-    sAngleGetPhysicalDeviceFeatures2 =
-        reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
-            sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkGetPhysicalDeviceFeatures2"));
 
-    if (!sAngleEnumerateDeviceExtensionProperties ||
+    if (!vkDeviceContext->vkEnabledDeviceExtensions || !vkDeviceContext->vkEnabledFeatures ||
         !sAngleGetPhysicalDeviceMemoryProperties ||
-        !sAngleGetPhysicalDeviceProperties2 ||
-        !sAngleGetPhysicalDeviceFeatures2)
+        !sAngleGetPhysicalDeviceProperties2)
         return nullptr;
 
     return reinterpret_cast<FfxmDevice>(&sVkDeviceContext);
@@ -136,7 +129,7 @@ new_enabled_enum = """backendContext->numDeviceExtensions = 0;
             if (backendContext->numDeviceExtensions >= 256)
                 return FFXM_ERROR_OUT_OF_RANGE;
             auto& property = backendContext->extensionProperties[backendContext->numDeviceExtensions++];
-            std::strncpy(property.extensionName, *extension, VK_MAX_EXTENSION_NAME_SIZE - 1);
+            strncpy(property.extensionName, *extension, VK_MAX_EXTENSION_NAME_SIZE - 1);
             property.extensionName[VK_MAX_EXTENSION_NAME_SIZE - 1] = '\\0';
             property.specVersion = 1;
         }"""
