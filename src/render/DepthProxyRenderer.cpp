@@ -13,6 +13,14 @@ using namespace geode::prelude;
 
 namespace {
 
+void setDepthClearValue(GLfloat value) {
+#if defined(GL_ES_VERSION_3_0) || defined(GL_ES_VERSION_2_0)
+    glClearDepthf(value);
+#else
+    glClearDepth(static_cast<GLdouble>(value));
+#endif
+}
+
 constexpr char kVertex[] = R"glsl(#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_position;
@@ -178,10 +186,10 @@ bool DepthProxyRenderer::render(
     glClearColor(0.f, 0.f, 0.f, 0.f);
     GLfloat previousDepthClear = 1.f;
     glGetFloatv(GL_DEPTH_CLEAR_VALUE, &previousDepthClear);
-    glClearDepthf(1.f);
+    setDepthClearValue(1.f);
     glStencilMask(~0u);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-    glClearDepthf(previousDepthClear);
+    setDepthClearValue(previousDepthClear);
 
     // A scene with no textured sprites still has a valid far-depth input.
     // Preserve the cleared depth buffer so SGSR2 can run with zero motion
