@@ -124,4 +124,51 @@ for old_call, new_call in repls.items():
 
 header.write_text(h)
 source.write_text(c)
-print("Applied ANGLE Vulkan instance-loader adaptation to pinned Arm ASR source.")
+
+# Build the official Vulkan backend against Android NDK Vulkan headers and
+# ANGLE's borrowed dispatch table. Do not link Volk or generate shaders with
+# the upstream Windows-only FidelityFX_SC.exe in Android CI; use the pinned
+# upstream prebuilt SPIR-V permutation headers instead.
+vk_cmake = ROOT / "src/backends/vk/CMakeLists.txt"
+vk_shader_cmake = ROOT / "src/backends/vk/CMakeShadersFSR2.txt"
+vkcm = vk_cmake.read_text()
+old_volk = "target_compile_definitions(Arm_ASR_backend PUBLIC FFXM_VKLOADER_VOLK=1)"
+if old_volk in vkcm:
+    vkcm = vkcm.replace(old_volk, "# Android uses Vulkan loader headers and ANGLE-provided vkGet*ProcAddr; no Volk.")
+elif "FFXM_VKLOADER_VOLK=1" in vkcm:
+    raise SystemExit("Unexpected Volk compile-definition layout")
+
+old_shader_block = """set(FFXM_SC_DEPENDENT_TARGET ffxm_backend_hlsl_shaders)
+add_custom_target(${FFXM_SC_DEPENDENT_TARGET})
+
+if(${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.20.0")
+\tcmake_policy(SET CMP0116 OLD)
+endif()
+
+# add pass shaders for all the components
+target_compile_definitions(Arm_ASR_backend PRIVATE FFXM_FSR)
+include (CMakeShadersFSR2.txt)
+
+add_custom_target(ffxm_shader_permutations_vk DEPENDS ${FFXM_SC_PERMUTATION_OUTPUTS})
+add_dependencies(${FFXM_SC_DEPENDENT_TARGET} ffxm_shader_permutations_vk)
+
+# Make sure shader builds are a dependency of the backend
+add_dependencies(Arm_ASR_backend ffxm_shader_permutations_vk)
+"""
+new_shader_block = """# Use the upstream prebuilt Vulkan SPIR-V permutation metadata. This avoids
+# invoking FidelityFX_SC.exe on Linux/Android builders and keeps the exact
+# shader set tied to the pinned Arm ASR source revision.
+target_compile_definitions(Arm_ASR_backend PRIVATE FFXM_FSR)
+get_filename_component(FFXM_PASS_SHADER_OUTPUT_PATH ${CMAKE_CURRENT_BINARY_DIR}/../shaders/vk ABSOLUTE)
+file(MAKE_DIRECTORY ${FFXM_PASS_SHADER_OUTPUT_PATH})
+file(COPY "${FFXM_SRC_BACKENDS_PATH}/shared/blob_accessors/prebuilt_shaders/"
+     DESTINATION "${FFXM_PASS_SHADER_OUTPUT_PATH}")
+include_directories("${FFXM_SRC_BACKENDS_PATH}/shared/blob_accessors/prebuilt_shaders")
+"""
+if old_shader_block in vkcm:
+    vkcm = vkcm.replace(old_shader_block, new_shader_block, 1)
+elif "prebuilt_shaders" not in vkcm:
+    raise SystemExit("Could not locate audited Arm ASR Vulkan shader-generation block")
+
+vk_cmake.write_text(vkcm)
+print("Applied ANGLE Vulkan loader adaptation and enabled the pinned Arm ASR Vulkan backend with upstream prebuilt SPIR-V permutations.")
