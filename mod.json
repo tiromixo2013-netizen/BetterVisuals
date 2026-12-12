@@ -8,7 +8,7 @@
   },
   "id": "tiromixo2013.bettervisuals-gsr",
   "name": "Better Visuals and FPS",
-  "version": "2.4.6",
+  "version": "2.4.7",
   "developer": "tiromixo2013",
   "description": "Neat upscaling and post-processing mod.",
   "tags": [
@@ -387,8 +387,8 @@
     },
     "angle-vulkan-enabled": {
       "type": "bool",
-      "name": "ANGLE Vulkan Backend (Validated)",
-      "description": "Route only the identified Geometry Dash GLThread through the bundled ANGLE Vulkan runtime. Other threads stay on system EGL/GLES; if preflight or routing fails, BetterVisuals keeps the original system GLES path.",
+      "name": "ANGLE Vulkan Backend (Experimental)",
+      "description": "Experimental Cocos-only EGL/GLES routing through the bundled ANGLE Vulkan runtime. Framework EGL remains unchanged; if the Cocos import preflight or first-context routing fails, BetterVisuals keeps the system EGL/GLES fallback.",
       "default": true,
       "platforms": [
         "android"
