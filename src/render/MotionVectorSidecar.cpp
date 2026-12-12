@@ -114,9 +114,32 @@ bool MotionVectorSidecar::initialize() {
 
 bool MotionVectorSidecar::resize(GLsizei width, GLsizei height) {
     if (width == m_width && height == m_height) return true;
+#if defined(GEODE_IS_ANDROID)
+    if (m_sharedTextureActive) {
+        m_sharedTexture.reset();
+        m_sharedTextureActive = false;
+        m_texture = 0;
+    }
+    if (m_texture) glDeleteTextures(1, &m_texture);
+    m_texture = 0;
+    auto const display = eglGetCurrentDisplay();
+    if (display != EGL_NO_DISPLAY &&
+        m_sharedTexture.createRgba16f(display, static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
+        m_texture = m_sharedTexture.texture();
+        m_sharedTextureActive = true;
+    } else {
+        glGenTextures(1, &m_texture);
+        if (!m_texture) return false;
+        gl::configureTexture(m_texture);
+        glBindTexture(GL_TEXTURE_2D, m_texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0,
+            GL_RGBA, GL_HALF_FLOAT, nullptr);
+    }
+#else
     glBindTexture(GL_TEXTURE_2D, m_texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0,
         GL_RGBA, GL_HALF_FLOAT, nullptr);
+#endif
     if (glGetError() != GL_NO_ERROR) return false;
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
@@ -220,6 +243,10 @@ void MotionVectorSidecar::reset() { destroy(); }
 
 void MotionVectorSidecar::abandonContext() {
     m_stream.abandonContext();
+#if defined(GEODE_IS_ANDROID)
+    if (m_sharedTextureActive) m_sharedTexture.abandonContext();
+    m_sharedTextureActive = false;
+#endif
     m_program = m_texture = m_framebuffer = 0;
     m_positionLocation = m_motionLocation = m_confidenceLocation = -1;
     m_width = m_height = 0;
@@ -230,6 +257,12 @@ void MotionVectorSidecar::destroy() {
     if (m_program) glDeleteProgram(m_program);
     m_stream.reset();
     m_vertices.clear();
+#if defined(GEODE_IS_ANDROID)
+    if (m_sharedTextureActive) {
+        m_sharedTexture.reset();
+        m_sharedTextureActive = false;
+    } else
+#endif
     if (m_texture) glDeleteTextures(1, &m_texture);
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
     m_program = m_texture = m_framebuffer = 0;
