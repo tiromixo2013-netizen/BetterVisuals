@@ -1,6 +1,9 @@
 #pragma once
 
 #include "DepthProxyHistory.hpp"
+#if defined(GEODE_IS_ANDROID)
+#include "AngleSharedResourceBridge.hpp"
+#endif
 
 #include <Geode/cocos/platform/CCGL.h>
 #include <vector>
@@ -17,6 +20,8 @@ public:
 
     bool render(DepthProxyHistory const& history, GLsizei width, GLsizei height);
     GLuint depthStencilTexture() const { return m_depthStencilTexture; }
+    // Shared RGBA8 texture: RGB stores the exact 24-bit painter-depth proxy; A stores reactivity.
+    GLuint depthTexture() const { return m_colorTexture; }
     GLuint reactiveTexture() const { return m_colorTexture; }
     bool valid() const { return m_valid; }
     bool isGeometricDepth() const { return false; }
@@ -31,6 +36,10 @@ private:
     GLuint m_vbo = 0;
     GLuint m_depthStencilTexture = 0;
     GLuint m_colorTexture = 0;
+#if defined(GEODE_IS_ANDROID)
+    AngleSharedResourceBridge m_sharedDepthTexture;
+    bool m_sharedDepthTextureActive = false;
+#endif
     GLuint m_framebuffer = 0;
     GLint m_spriteUniform = -1;
     GLsizei m_width = 0;
