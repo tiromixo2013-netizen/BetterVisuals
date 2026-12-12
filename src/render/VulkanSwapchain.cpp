@@ -45,7 +45,7 @@ bool VulkanSwapchain::create(VulkanRuntime& runtime, ANativeWindow* window,
         return false;
     }
 
-    auto const physical = runtime.physicalDevice();
+    auto const physical = runtime.physicalDevice();\n    m_physicalDevice = physical;
     auto const graphicsFamily = runtime.deviceInfo().graphicsQueueFamily;
     VkBool32 canPresent = VK_FALSE;
     result = vkGetPhysicalDeviceSurfaceSupportKHR(physical, graphicsFamily, m_surface, &canPresent);
@@ -178,7 +178,7 @@ bool VulkanSwapchain::attachSwappy(VulkanSwappy& swappy, JNIEnv* env, jobject ac
         return false;
     }
     std::uint64_t refreshDurationNs = 0;
-    if (!swappy.attach(env, activity, VK_NULL_HANDLE, m_device, m_presentQueue,
+    if (!swappy.attach(env, activity, m_physicalDevice, m_device, m_presentQueue,
                        m_queueFamily, m_swapchain, m_window, refreshDurationNs, error)) {
         return false;
     }
