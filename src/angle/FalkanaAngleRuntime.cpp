@@ -886,11 +886,12 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
                 const bool asrBackendReady = surfaceSizeReady &&
                     gArmAsrVulkanRuntime.initialize(gAngleVulkanDeviceBridge,
                         static_cast<uint32_t>(asrWidth), static_cast<uint32_t>(asrHeight));
-                log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_enabled={} semaphore_fd_enabled={} owns_device=no owns_queue=no",
+                log::info("FALKANA_ANGLE_SHARED_VULKAN status=READY api=1.1 device={} queue_family={} ahb_import_enabled={} semaphore_fd_enabled={} egl_image_export_enabled={} owns_device=no owns_queue=no",
                     gAngleVulkanDeviceBridge.device() != VK_NULL_HANDLE ? "ANGLE" : "none",
                     gAngleVulkanDeviceBridge.queueFamily(),
                     ahbImportEnabled ? "yes" : "no",
-                    semaphoreFdEnabled ? "yes" : "no");
+                    semaphoreFdEnabled ? "yes" : "no",
+                    gAngleVulkanDeviceBridge.canExportEglImages() ? "yes" : "no");
                 if (asrBackendReady) {
                     log::info("FALKANA_ARM_ASR_VULKAN_BACKEND status=READY interface=OFFICIAL_FFXM command_buffer=READY effect_context=LAZY device_owner=ANGLE");
                 } else {
