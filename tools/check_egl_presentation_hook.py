@@ -41,39 +41,14 @@ def main() -> None:
     assert "Mod::get()->hook(" in source
     assert "tulip::hook::TulipConvention::Cdecl" in source
     assert "installAndroidEglSwapHook();" in source
+
     # Feature execution is disabled at the Geode layer until ANGLE's internal
     # Vulkan bridge exists. No private Vulkan device or GLES ASR backend.
-    assert '/src/render/FeatureVulkanRuntime\\\\.cpp
+    assert "/src/render/FeatureVulkanRuntime" in cmake
+    assert "/src/render/ArmAsrGles" in cmake
+    assert "/src/render/ArmAsrFfxmResourceBridge" in cmake
     assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
-    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
-    assert "g_featureVulkanRuntime" not in source
-    assert "vkCreateInstance" not in source
-    assert "vkCreateDevice" not in source
-    assert "vkQueueSubmit" not in source
-
-    print("Android EGL real-first predictive presentation checks passed (static only).")
-
-
-if __name__ == "__main__":
-    main()
- in cmake
-    assert '/src/render/ArmAsrGles' in cmake
-    assert '/src/render/ArmAsrFfxmResourceBridge\\\\.cpp
-    assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
-    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
-    assert "g_featureVulkanRuntime" not in source
-    assert "vkCreateInstance" not in source
-    assert "vkCreateDevice" not in source
-    assert "vkQueueSubmit" not in source
-
-    print("Android EGL real-first predictive presentation checks passed (static only).")
-
-
-if __name__ == "__main__":
-    main()
- in cmake
-    assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
-    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
+    assert "target_link_libraries(\${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
     assert "g_featureVulkanRuntime" not in source
     assert "vkCreateInstance" not in source
     assert "vkCreateDevice" not in source
