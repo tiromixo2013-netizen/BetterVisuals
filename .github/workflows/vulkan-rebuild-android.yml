@@ -25,7 +25,11 @@ jobs:
         run: python3 tools/apply_angle_falkana_bridge.py build/angle-source
       - name: Verify ANGLE native compute integration points
         run: python3 tools/check_angle_compute_api.py build/angle-source
-      - name: Stage pinned upstream ANGLE Vulkan runtime (ARM64)
+      - name: Validate patched ANGLE builder
+        run: bash -n tools/build_patched_angle_android64.sh
+      - name: Build patched ANGLE Vulkan ARM64 from source
+        run: bash tools/build_patched_angle_android64.sh
+      - name: Stage patched ANGLE Vulkan runtime (ARM64)
         run: bash tools/stage_angle_runtime.sh
       - name: Run ANGLE Vulkan source checks
         run: python3 tools/check_vulkan_backend.py
