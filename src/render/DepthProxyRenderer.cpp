@@ -167,9 +167,9 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         GL_TEXTURE_2D, m_colorTexture, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
+#if defined(GEODE_IS_ANDROID64)
     GLenum drawBuffers[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
     bool asrDepthReady = false;
-#if defined(GEODE_IS_ANDROID64)
     auto const* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
     if (extensions && std::strstr(extensions, "GL_EXT_color_buffer_float")) {
         if (m_asrDepthImage.valid()) m_asrDepthImage.reset();
