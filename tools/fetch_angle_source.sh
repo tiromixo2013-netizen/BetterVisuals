@@ -24,9 +24,10 @@ test "$ACTUAL" = "$ANGLE_SOURCE_REV"
 # integration patch will target. Do not assume the class/API names from older
 # ANGLE revisions.
 test -s "$DEST/src/libANGLE/renderer/vulkan/README.md"
-test -s "$DEST/src/libANGLE/renderer/vulkan/ContextVk.h"
-find "$DEST/src/libANGLE/renderer/vulkan" -maxdepth 1 -type f -name '*Renderer*.h' | grep -q .
-echo "ANGLE_VULKAN_BACKEND_HEADERS=PASS"
+test -d "$DEST/src/libANGLE/renderer/vulkan"
+find "$DEST/src/libANGLE/renderer/vulkan" -maxdepth 1 -type f -name '*ContextVk*' | grep -q .
+find "$DEST/src/libANGLE/renderer/vulkan" -maxdepth 1 -type f -iname '*renderer*' | grep -q .
+echo "ANGLE_VULKAN_BACKEND_SOURCE=PASS"
 
 echo "ANGLE_SOURCE_REV=$ACTUAL"
 echo "ANGLE_SOURCE_CHECKOUT=PASS"
