@@ -20,6 +20,7 @@ public:
     AngleSharedResourceBridge& operator=(const AngleSharedResourceBridge&) = delete;
 
     bool createRgba8(EGLDisplay display, uint32_t width, uint32_t height);
+    bool createRgba16f(EGLDisplay display, uint32_t width, uint32_t height);
     void reset();
     // Drop GL names after EGL context loss without issuing GL deletes in the replacement context.
     void abandonContext();
@@ -38,6 +39,7 @@ public:
     bool waitNativeFenceFd(int fd) const;
 
 private:
+    bool create(EGLDisplay display, uint32_t width, uint32_t height, uint32_t format);
     using GetNativeClientBufferFn = EGLClientBuffer (EGLAPIENTRYP)(const AHardwareBuffer*);
     using CreateImageFn = EGLImageKHR (EGLAPIENTRYP)(EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint*);
     using DestroyImageFn = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLImageKHR);
