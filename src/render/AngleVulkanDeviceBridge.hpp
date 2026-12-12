@@ -31,6 +31,7 @@ public:
     std::uint32_t queueFamily() const { return m_queueFamily; }
     PFN_vkGetInstanceProcAddr instanceProcAddr() const { return m_getInstanceProcAddr; }
     PFN_vkGetDeviceProcAddr deviceProcAddr() const { return m_getDeviceProcAddr; }
+    bool supportsDeviceExtension(char const* extensionName) const;
 
     // ANGLE protects its own queue with these paired calls. Call on the same
     // thread around submissions that use the borrowed ANGLE queue.
