@@ -29,7 +29,9 @@ def main() -> None:
     assert "vkBindImageMemory" in image_cpp
     assert "vkCreateImageView" in image_cpp
     assert "VulkanImage" in image_h
-    assert "g_vulkanRuntime.initialize(vulkanError)" in main
+    assert "g_vulkanRuntime.initialize(vulkanError, &g_vulkanSwappy)" in main
+    assert "loadAndroidSwappyVulkanRuntime();" in main
+    assert "requiredDeviceExtensions(chosen)" in runtime_cpp
     assert "Cocos/GLES presentation remains active until native renderer validation" in main
     assert "loadAndroidSwappyVulkanRuntime();" in main
     assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
