@@ -739,7 +739,7 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
             EGLDisplay angleDisplay = gAngleGetPlatformDisplayExt(FALKANA_EGL_PLATFORM_ANGLE, reinterpret_cast<void*>(d), attrs);
             if (angleDisplay != EGL_NO_DISPLAY) {
                 gAngleGameThreadRouting.store(true);
-                if (gAngleEglGetDisplayCalls.fetch_add(1) == 0) log::info("FALKANA_ANGLE_EGL_CALL eglGetDisplay routed=ANGLE backend=VULKAN tid={} display={}", tid, static_cast<void*>(angleDisplay));
+                if (gAngleEglGetDisplayCalls.fetch_add(1) == 0) log::info("FALKANA_ANGLE_EGL_CALL eglGetDisplay routed=ANGLE backend=VULKAN device=HARDWARE validation_layers=OFF tid={} display={}", tid, static_cast<void*>(angleDisplay));
                 return angleDisplay;
             }
             const bool restored = rollbackGlesRelocationPatches("ANGLE_GET_PLATFORM_DISPLAY_FAILED");
@@ -875,7 +875,7 @@ bool resolveAngleEglFunctions() {
 // has been redirected to ANGLE.
 void runAnglePrivateVulkanProbe() {
 #if defined(GEODE_IS_ANDROID64)
-    log::info("FALKANA_ANGLE_PRIVATE_PROBE status=START backend=VULKAN surface=PBUFFER thread=WORKER");
+    log::info("FALKANA_ANGLE_PRIVATE_PROBE status=START backend=VULKAN device=HARDWARE validation_layers=OFF surface=PBUFFER thread=WORKER");
     if (!resolveAngleEglFunctions()) {
         log::error("FALKANA_ANGLE_PRIVATE_PROBE status=FAIL stage=RESOLVE_ANGLE_EGL");
         return;
@@ -1944,7 +1944,7 @@ $on_mod(Loaded) {
     installTouchSafetyGuard();
     modLoadedNs.store(nowNs());
     const bool angleEnabled = Mod::get()->getSettingValue<bool>("angle-vulkan-enabled");
-    log::info("BETTERVISUALS_ANGLE startup enabled={} minimum_backend=Vulkan-1.1 policy=GLTHREAD_ONLY",
+    log::info("BETTERVISUALS_ANGLE startup enabled={} backend=VULKAN device=HARDWARE validation_layers=OFF policy=GLTHREAD_ONLY",
         angleEnabled ? "yes" : "no");
     if (!angleEnabled) {
         log::info("BETTERVISUALS_ANGLE status=DISABLED system_gles=UNCHANGED");
