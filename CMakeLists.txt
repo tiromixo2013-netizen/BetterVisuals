@@ -67,6 +67,10 @@ if (ANDROID)
         # to the main mod target as well as the Arm_ASR_backend target.
         target_include_directories(${PROJECT_NAME} PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/Khronos")
+        # Volk must be selected before any Vulkan header is included (including
+        # the Geode precompiled header); its function table replaces prototypes.
+        target_compile_definitions(${PROJECT_NAME} PRIVATE VK_NO_PROTOTYPES=1)
+        target_compile_definitions(Arm_ASR_backend PUBLIC VK_NO_PROTOTYPES=1)
         target_link_libraries(${PROJECT_NAME} EGL android dl vulkan Arm_ASR_api Arm_ASR_backend)
     else()
         target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)
