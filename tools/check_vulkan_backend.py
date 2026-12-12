@@ -22,6 +22,9 @@ def main() -> None:
     assert "vkCreateInstance" not in main_cpp
     assert "vkCreateDevice" not in main_cpp
     assert "vkQueueSubmit" not in main_cpp
+    # A worker-thread EGL pbuffer probe would create a second ANGLE RendererVk
+    # and potentially a second VkDevice; only the game's display/context is allowed.
+    assert "runAnglePrivateVulkanProbe(); }).detach()" not in angle
 
     # The ASR API is retained, but neither the GLES backend nor the standalone
     # Vulkan backend is built into the Geode mod.
