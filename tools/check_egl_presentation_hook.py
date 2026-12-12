@@ -6,8 +6,9 @@ def main() -> None:
     source = (root / "src/main.cpp").read_text(encoding="utf-8")
     cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
 
-    assert '#include "render/VulkanRuntime.hpp"' in source
-    assert '#include "render/VulkanSwappy.hpp"' in source
+    assert '#include "render/VulkanRuntime.hpp"' not in source
+    assert '#include "render/VulkanSwappy.hpp"' not in source
+    assert "g_vulkanRuntime" not in source
     assert '#include <EGL/egl.h>' in source
     assert '#include <EGL/eglext.h>' in source
     assert "EGLBoolean betterVisualsEglSwapBuffers(EGLDisplay display, EGLSurface surface)" in source
@@ -41,10 +42,11 @@ def main() -> None:
     assert "tulip::hook::TulipConvention::Cdecl" in source
     assert "installAndroidEglSwapHook();" in source
     assert "add_subdirectory(third_party/ArmASR" in cmake
-    assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" in cmake
+    assert "find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)" not in cmake
+    assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
     assert "BV_ANDROID_API_LEVEL LESS 24" in cmake
     assert "Android API 24 or newer" in cmake
-    assert "target_link_libraries(${PROJECT_NAME} EGL android dl ${VULKAN_LIBRARY} Arm_ASR_api)" in cmake
+    assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
 
     print("Android EGL real-first predictive presentation checks passed (static only).")
 
