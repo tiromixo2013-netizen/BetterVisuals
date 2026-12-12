@@ -1,13 +1,14 @@
 #pragma once
 
 #include "ArmAsrGlesResourceRegistry.hpp"
-#include "AngleSharedResourceBridge.hpp"
 #include "../../third_party/ArmASR/include/host/ffxm_interface.h"
 
 #include <unordered_map>
 #include <vector>
 
 namespace bv::render {
+
+class AngleSharedResourceBridge;
 
 // Maps Arm's public FfxmResource handles to owned or borrowed GLES objects.
 class ArmAsrFfxmResourceBridge final {
