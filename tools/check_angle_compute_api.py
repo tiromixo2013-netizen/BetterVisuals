@@ -72,13 +72,19 @@ def main() -> None:
     # Falkana's compute backend uses GLES entry points only after the private
     # handshake confirms this exact current context is the patched ANGLE Vulkan backend.
     for token in ("eglFalkanaGetBridgeInfo", "glDispatchCompute", "glMemoryBarrier",
-                  "glBindBufferBase", "glCreateShader", "GL_SHADER_STORAGE_BUFFER"):
+                  "glBindBufferBase", "glBindImageTexture", "glTexStorage2D",
+                  "glCreateShader", "GL_SHADER_STORAGE_BUFFER",
+                  "createStorageTexture2D", "bindStorageImage",
+                  "maxWorkGroupCount", "glGetIntegeri_v"):
         require(feature_backend, token, "FalkanaAngleComputeBackend.cpp")
     require(feature_header, "class FalkanaAngleComputeBackend", "FalkanaAngleComputeBackend.hpp")
     for forbidden in ("VkDevice", "VkQueue", "vkQueueSubmit", "vkCreateInstance", "vkCreateDevice"):
         if forbidden in feature_backend or forbidden in feature_header:
             raise SystemExit(f"mod feature backend must not use native Vulkan symbol {forbidden}")
     print("FEATURE_COMPUTE_BACKEND=IMPLEMENTED_VIA_GLES_TO_ANGLE")
+    print("STORAGE_BUFFERS=YES")
+    print("STORAGE_IMAGES=YES")
+    print("COMPUTE_LIMIT_VALIDATION=YES")
     print("ANGLE_CONTEXTVK_OWNS_VULKAN_SUBMISSION=YES")
     print("MOD_NATIVE_VULKAN_HANDLES=NONE")
 
