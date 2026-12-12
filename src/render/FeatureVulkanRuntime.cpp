@@ -4,6 +4,7 @@
 #include <Geode/Geode.hpp>
 
 #include <algorithm>
+#include <cstring>
 #include <vector>
 
 namespace bv::render {
@@ -84,6 +85,33 @@ bool FeatureVulkanRuntime::initialize() {
         return false;
     }
 
+    // Android HardwareBuffer import is the intended zero-copy hand-off between
+    // EGL/ANGLE and the native feature device. Enable it only when advertised.
+    std::uint32_t extensionCount = 0;
+    if (vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr,
+            &extensionCount, nullptr) != VK_SUCCESS) {
+        log::warn("[VulkanFeatures] device extension enumeration failed");
+        reset();
+        return false;
+    }
+    std::vector<VkExtensionProperties> extensions(extensionCount);
+    if (extensionCount && vkEnumerateDeviceExtensionProperties(m_physicalDevice,
+            nullptr, &extensionCount, extensions.data()) != VK_SUCCESS) {
+        log::warn("[VulkanFeatures] device extension list failed");
+        reset();
+        return false;
+    }
+    constexpr char ahbExtension[] = "VK_ANDROID_external_memory_android_hardware_buffer";
+    m_supportsAndroidHardwareBuffer = std::any_of(extensions.begin(), extensions.end(),
+        [](VkExtensionProperties const& extension) {
+            return std::strcmp(extension.extensionName,
+                "VK_ANDROID_external_memory_android_hardware_buffer") == 0;
+        });
+    std::vector<char const*> enabledExtensions;
+    if (m_supportsAndroidHardwareBuffer) {
+        enabledExtensions.push_back(ahbExtension);
+    }
+
     float const queuePriority = 1.0f;
     VkDeviceQueueCreateInfo queueInfo{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     queueInfo.queueFamilyIndex = m_computeQueueFamily;
@@ -95,6 +123,8 @@ bool FeatureVulkanRuntime::initialize() {
     deviceInfo.queueCreateInfoCount = 1;
     deviceInfo.pQueueCreateInfos = &queueInfo;
     deviceInfo.pEnabledFeatures = &enabledFeatures;
+    deviceInfo.enabledExtensionCount = static_cast<std::uint32_t>(enabledExtensions.size());
+    deviceInfo.ppEnabledExtensionNames = enabledExtensions.empty() ? nullptr : enabledExtensions.data();
     if (vkCreateDevice(m_physicalDevice, &deviceInfo, nullptr, &m_device) != VK_SUCCESS) {
         log::warn("[VulkanFeatures] vkCreateDevice failed");
         reset();
@@ -128,7 +158,8 @@ bool FeatureVulkanRuntime::initialize() {
         return false;
     }
 
-    log::info("[VulkanFeatures] Vulkan 1.1 compute runtime ready: {}", m_deviceName);
+    log::info("[VulkanFeatures] Vulkan 1.1 compute runtime ready: {} (AHardwareBuffer interop: {})",
+        m_deviceName, m_supportsAndroidHardwareBuffer ? "available" : "unavailable");
     return true;
 }
 
@@ -148,6 +179,7 @@ void FeatureVulkanRuntime::reset() {
     m_commandBuffer = VK_NULL_HANDLE;
     m_fence = VK_NULL_HANDLE;
     m_deviceName.clear();
+    m_supportsAndroidHardwareBuffer = false;
     m_recording = false;
     m_submitted = false;
 }
