@@ -38,7 +38,8 @@ def main() -> None:
     assert "tulip::hook::TulipConvention::Cdecl" in source
     assert "installAndroidEglSwapHook();" in source
     assert "add_subdirectory(third_party/ArmASR" in cmake
-    assert "target_link_libraries(${PROJECT_NAME} EGL Arm_ASR_api)" in cmake
+    assert "find_library(VULKAN_LIBRARY vulkan REQUIRED)" in cmake
+    assert "target_link_libraries(${PROJECT_NAME} EGL ${VULKAN_LIBRARY} Arm_ASR_api)" in cmake
 
     print("Android EGL real-first predictive presentation checks passed (static only).")
 
