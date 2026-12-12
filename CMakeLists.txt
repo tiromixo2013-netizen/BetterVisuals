@@ -35,10 +35,10 @@ if (ANDROID)
     # runtime is introduced independently; Arm ASR's official Vulkan backend
     # will be enabled after its shader compiler and Volk dependencies are pinned.
     # Vulkan is part of the Android NDK public platform libraries from API 24 onward.
-    if (ANDROID_PLATFORM_LEVEL LESS 24)
+    if (CMAKE_SYSTEM_VERSION LESS 24)
         message(FATAL_ERROR "BetterVisuals native Vulkan backend requires Android API 24 or newer")
     endif()
-    find_library(VULKAN_LIBRARY NAMES vulkan PATHS "${CMAKE_SYSROOT}/usr/lib/${CMAKE_ANDROID_ARCH_ABI}/24" REQUIRED)
+    find_library(VULKAN_LIBRARY NAMES vulkan REQUIRED)
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
         "Build Arm ASR API only during native Vulkan backend bring-up" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
