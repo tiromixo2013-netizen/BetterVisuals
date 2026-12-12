@@ -11,7 +11,6 @@
 #include <GLES2/gl2.h>
 #include <android/native_window.h>
 #include <sys/utsname.h>
-#include <sys/system_properties.h>
 #include <dlfcn.h>
 #include <link.h>
 #include <elf.h>
@@ -77,33 +76,6 @@ std::string currentThreadName() {
     char name[64]{};
     const int result = prctl(PR_GET_NAME, name, 0, 0, 0);
     return result == 0 && name[0] ? std::string(name) : std::string("unavailable");
-}
-
-bool propertyContainsIgnoreCase(const char* key, const char* token) {
-    char value[PROP_VALUE_MAX]{};
-    if (!key || !token || __system_property_get(key, value) <= 0) return false;
-    const std::size_t tokenLength = std::strlen(token);
-    if (!tokenLength) return false;
-    for (const char* p = value; *p; ++p) {
-        std::size_t i = 0;
-        while (i < tokenLength && p[i]) {
-            const char a = (p[i] >= 'A' && p[i] <= 'Z') ? char(p[i] - 'A' + 'a') : p[i];
-            const char b = (token[i] >= 'A' && token[i] <= 'Z') ? char(token[i] - 'A' + 'a') : token[i];
-            if (a != b) break;
-            ++i;
-        }
-        if (i == tokenLength) return true;
-    }
-    return false;
-}
-
-// The Qualcomm/Adreno path is deliberately kept on the system EGL/GLES driver
-// until ANGLE's Vulkan window-surface presentation is validated on Adreno.
-// This check runs before any Cocos EGL/GLES relocation is patched.
-bool isQualcommDeviceForAngleFallback() {
-    return propertyContainsIgnoreCase("ro.hardware", "qcom") ||
-           propertyContainsIgnoreCase("ro.board.platform", "sm6225") ||
-           propertyContainsIgnoreCase("ro.soc.manufacturer", "qualcomm");
 }
 
 bool isGlSurfaceViewThreadName(const std::string& name) {
@@ -755,12 +727,6 @@ bool rollbackGlesRelocationPatches(const char* reason);
 EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
     // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
-    if (gAngleHandoffEnabled.load() && isQualcommDeviceForAngleFallback()) {
-        gAngleHandoffEnabled.store(false);
-        log::warn("FALKANA_ANGLE_ROUTE status=SYSTEM_EGL_SAFE_FALLBACK reason=QUALCOMM_ADRENO_VULKAN_PRESENTATION_NOT_VALIDATED tid={} hardware_path=UNCHANGED_NATIVE_GLES",
-            tid);
-        return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
-    }
     // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
     // identifies the game's EGL lifecycle.
     if (gAngleHandoffEnabled.load()) {
