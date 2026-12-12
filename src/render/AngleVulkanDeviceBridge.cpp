@@ -128,6 +128,25 @@ bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getP
     return true;
 }
 
+bool AngleVulkanDeviceBridge::supportsDeviceExtension(char const* extensionName) const {
+    if (!ready() || !extensionName || !*extensionName || !m_getInstanceProcAddr)
+        return false;
+    auto enumerateExtensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
+        m_getInstanceProcAddr(m_instance, "vkEnumerateDeviceExtensionProperties"));
+    if (!enumerateExtensions) return false;
+    std::uint32_t count = 0;
+    if (enumerateExtensions(m_physicalDevice, nullptr, &count, nullptr) != VK_SUCCESS || !count)
+        return false;
+    std::vector<VkExtensionProperties> extensions(count);
+    if (enumerateExtensions(m_physicalDevice, nullptr, &count, extensions.data()) != VK_SUCCESS)
+        return false;
+    for (auto const& extension : extensions) {
+        if (std::strcmp(extension.extensionName, extensionName) == 0)
+            return true;
+    }
+    return false;
+}
+
 void AngleVulkanDeviceBridge::reset() {
     // All Vulkan handles are borrowed from ANGLE. Never destroy them here.
     m_display = EGL_NO_DISPLAY;
