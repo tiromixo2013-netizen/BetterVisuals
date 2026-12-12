@@ -2127,9 +2127,12 @@ namespace {
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
     installAndroidEglSwapHook();
-    // A separate Vulkan 1.1 compute device is the first native feature layer.
-    // ANGLE continues to own the game's GLES presentation path.
-    (void)g_featureVulkanRuntime.initialize();
+    // ANGLE remains the sole owner of the game's GLES -> Vulkan device,
+    // queue, images, and presentation path. A separately-created VkDevice
+    // cannot access ANGLE's private VkImage/VkDevice resources, so do not
+    // initialize the old standalone feature device here. Feature work must
+    // use an explicit shared-resource bridge (AHardwareBuffer/EGLImage plus
+    // cross-API synchronization) before it can be enabled safely.
 #endif
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
