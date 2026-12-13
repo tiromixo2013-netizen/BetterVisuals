@@ -32,16 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         config:
-        - name: Windows
-          os: windows-2022
-
-        - name: macOS
-          os: macos-latest
-
-        - name: Android32
-          os: ubuntu-latest
-          target: Android32
-
+        # Diagnostic branch: Android64 only.
         - name: Android64
           os: ubuntu-latest
           target: Android64
@@ -58,6 +49,10 @@ jobs:
         if: matrix.config.target == 'Android64'
         shell: bash
         run: python3 tools/patch_arm_asr_angle_vulkan.py
+
+      - name: Apply black-screen and Arm ASR diagnostics
+        shell: bash
+        run: python3 tools/apply_diagnostics.py
 
       - name: Select Python 3.13 for ANGLE depot_tools and gsutil
         if: matrix.config.target == 'Android64'
