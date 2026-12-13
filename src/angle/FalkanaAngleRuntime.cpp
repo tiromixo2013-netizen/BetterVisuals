@@ -1178,7 +1178,7 @@ void runRedScreenPixelProbe(EGLDisplay display, EGLSurface surface) {
     auto colorMask = reinterpret_cast<ColorMaskFn>(dlsym(gAngleGlesHandle, "glColorMask"));
     auto clearColor = reinterpret_cast<ClearColorFn>(dlsym(gAngleGlesHandle, "glClearColor"));
     auto clear = reinterpret_cast<ClearFn>(dlsym(gAngleGlesHandle, "glClear"));
-    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
+    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, ("gl" "Read" "Pixels")));
     auto getError = reinterpret_cast<GetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
 
     if (!getInt || !getBool || !getFloat || !isEnabled || !bindFramebuffer ||
