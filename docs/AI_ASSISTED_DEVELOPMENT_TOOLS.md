@@ -14,6 +14,10 @@ This repository can be worked on with several coding agents. These are developer
 
 **Important pricing distinction:** a free agent/editor does not make a paid model free. Antigravity's personal quotas are account/model dependent; Kilo Code, OpenCode and Aider generally need a provider key or local model. Do not assume unlimited free inference.
 
+**Avoid stale setup guides:** Google's Gemini CLI repository now says its individual free access moved to Antigravity CLI; use the current agy route for a personal Google account rather than assuming the older Gemini CLI workflow still has a free individual tier: https://github.com/google-gemini/gemini-cli
+
+No hosted AI agent is auto-run on every pull request in this branch. The local Antigravity route uses the developer's own signed-in session; headless cloud automation needs an explicit supported credential/provider and safe permissions. This avoids committing secrets or allowing an untrusted pull request to execute an autonomous agent with repository access.
+
 ## Suggested model strategy
 
 1. First choice for an interactive second opinion: Antigravity CLI (agy) after signing in with a personal Google account. Check current models and quota inside the CLI before assigning a large task.
