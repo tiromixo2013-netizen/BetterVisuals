@@ -22,21 +22,17 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
         return false;
     }
 
-    // The ANGLE-adapted Arm backend requires the complete borrowed device
-    // context. Supplying only VkDevice/VkPhysicalDevice leaves vkInstance and
-    // the instance loader null, so ffxmGetDeviceVK rejects the interface.
+    // Arm ASR's VkDeviceContext API intentionally contains only the logical
+    // device, physical device, and device-proc loader. ANGLE owns the instance,
+    // queue, and enabled-feature/extension state; those are not fields in this
+    // backend descriptor and must not be written here.
     arm::VkDeviceContext deviceContext{};
-    deviceContext.vkInstance = angle.instance();
     deviceContext.vkDevice = angle.device();
     deviceContext.vkPhysicalDevice = angle.physicalDevice();
-    deviceContext.vkInstanceProcAddr = angle.instanceProcAddr();
     deviceContext.vkDeviceProcAddr = angle.deviceProcAddr();
-    deviceContext.vkEnabledDeviceExtensions = angle.enabledDeviceExtensions();
-    deviceContext.vkEnabledFeatures = angle.enabledFeatures();
 
-    if (!deviceContext.vkInstance || !deviceContext.vkInstanceProcAddr ||
-        !deviceContext.vkDeviceProcAddr || !deviceContext.vkEnabledDeviceExtensions ||
-        !deviceContext.vkEnabledFeatures) {
+    if (!deviceContext.vkDevice || !deviceContext.vkPhysicalDevice ||
+        !deviceContext.vkDeviceProcAddr) {
         m_failureReason = "incomplete_angle_borrowed_vk_context";
         return false;
     }
