@@ -2336,6 +2336,47 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             auditLoadedAngleLibraries();
         }
         CCDirector::drawScene();
+
+        // Capture GL state after Cocos has completed its scene draw, on the
+        // actual drawScene caller thread. This avoids interpreting swap-time
+        // state as proof of what the scene renderer submitted.
+        static std::atomic<unsigned> postSceneProbeFrames{0};
+        const unsigned postSceneFrame = postSceneProbeFrames.fetch_add(1) + 1;
+        if (postSceneFrame <= 5 && gAngleGlesDispatchReady.load() && gAngleGlesHandle) {
+            using GetIntegervFn = void (*)(unsigned int, int*);
+            using GetFloatvFn = void (*)(unsigned int, float*);
+            using IsEnabledFn = unsigned char (*)(unsigned int);
+            auto getInt = reinterpret_cast<GetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
+            auto getFloat = reinterpret_cast<GetFloatvFn>(dlsym(gAngleGlesHandle, "glGetFloatv"));
+            auto isEnabled = reinterpret_cast<IsEnabledFn>(dlsym(gAngleGlesHandle, "glIsEnabled"));
+            if (getInt && getFloat && isEnabled) {
+                int program = -1, framebuffer = -1, arrayBuffer = -1, elementBuffer = -1;
+                int viewport[4]{}, activeTexture = -1, texture2d = -1;
+                float clearColor[4]{};
+                getInt(0x8B8Du, &program);       // GL_CURRENT_PROGRAM
+                getInt(0x8CA6u, &framebuffer);   // GL_FRAMEBUFFER_BINDING
+                getInt(0x8894u, &arrayBuffer);   // GL_ARRAY_BUFFER_BINDING
+                getInt(0x8895u, &elementBuffer); // GL_ELEMENT_ARRAY_BUFFER_BINDING
+                getInt(0x0BA2u, viewport);       // GL_VIEWPORT
+                getInt(0x84E0u, &activeTexture); // GL_ACTIVE_TEXTURE
+                getInt(0x8069u, &texture2d);     // GL_TEXTURE_BINDING_2D
+                getFloat(0x0C22u, clearColor);   // GL_COLOR_CLEAR_VALUE
+                const auto tid = static_cast<long long>(syscall(SYS_gettid));
+                log::info("FALKANA_POST_SCENE_GL_STATE frame={} tid={} thread={} context={} surface={} program={} framebuffer={} array_buffer={} element_buffer={} viewport={},{},{},{} active_texture=0x{:x} texture_2d={} blend={} scissor_test={} clear_color={},{},{},{}",
+                    postSceneFrame, tid, currentThreadName(),
+                    reinterpret_cast<void*>(gCocosCurrentContext.load()),
+                    reinterpret_cast<void*>(gCocosCurrentSurface.load()),
+                    program, framebuffer, arrayBuffer, elementBuffer,
+                    viewport[0], viewport[1], viewport[2], viewport[3],
+                    activeTexture, texture2d,
+                    isEnabled(0x0BE2u) ? "yes" : "no",
+                    isEnabled(0x0C11u) ? "yes" : "no",
+                    clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+            } else {
+                log::warn("FALKANA_POST_SCENE_GL_STATE frame={} status=SKIPPED reason=ANGLE_QUERY_ENTRYPOINT_MISSING",
+                    postSceneFrame);
+            }
+        }
     }
 };
 
