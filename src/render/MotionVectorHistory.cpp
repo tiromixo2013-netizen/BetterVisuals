@@ -146,13 +146,23 @@ bool MotionVectorHistory::getSample(cocos2d::CCNode const* node, Sample& out) co
     out.previousCorners = corners(entry.previous);
     out.currentCorners = corners(entry.current);
     out.motionVectorsNdc = {};
+    out.confidence = 0.f;
+    out.maxMotionNdc = 0.f;
+    out.reactive = true;
     if (entry.valid) {
+        float maxMotionSquared = 0.f;
         for (std::size_t i = 0; i < out.motionVectorsNdc.size(); ++i) {
-            out.motionVectorsNdc[i] = {
-                out.currentCorners[i].x - out.previousCorners[i].x,
-                out.currentCorners[i].y - out.previousCorners[i].y
-            };
+            auto const dx = out.currentCorners[i].x - out.previousCorners[i].x;
+            auto const dy = out.currentCorners[i].y - out.previousCorners[i].y;
+            out.motionVectorsNdc[i] = {dx, dy};
+            maxMotionSquared = std::max(maxMotionSquared, dx * dx + dy * dy);
         }
+        out.maxMotionNdc = std::sqrt(maxMotionSquared);
+        // Conservative proxy confidence: this stream covers sprite quads, not every
+        // possible Cocos draw primitive. Large discontinuities reduce temporal trust.
+        out.confidence = out.maxMotionNdc > 1.0f ? 0.15f :
+            (out.maxMotionNdc > 0.5f ? 0.35f : 0.65f);
+        out.reactive = out.maxMotionNdc > 0.5f;
     }
     out.previousVertexZ = entry.previous.vertexZ;
     out.currentVertexZ = entry.current.vertexZ;
@@ -177,17 +187,28 @@ std::size_t MotionVectorHistory::writeGpuVertices(GpuVertex* out, std::size_t ca
         if (!entry.valid || !entry.current.visible || !entry.current.projected || !entry.previous.projected) continue;
         auto const current = corners(entry.current);
         auto const previous = corners(entry.previous);
+        float maxMotionSquared = 0.f;
+        bool finiteQuad = true;
+        for (std::size_t i = 0; i < current.size(); ++i) {
+            auto const dx = current[i].x - previous[i].x;
+            auto const dy = current[i].y - previous[i].y;
+            finiteQuad = finiteQuad && std::isfinite(current[i].x) &&
+                std::isfinite(current[i].y) && std::isfinite(dx) && std::isfinite(dy);
+            maxMotionSquared = std::max(maxMotionSquared, dx * dx + dy * dy);
+        }
+        if (!finiteQuad) continue;
+        float const maxMotion = std::sqrt(maxMotionSquared);
+        // This is a sprite-only approximation. Never advertise it as perfect
+        // per-pixel motion: confidence is intentionally below 1.0.
+        float const confidence = maxMotion > 1.0f ? 0.15f :
+            (maxMotion > 0.5f ? 0.35f : 0.65f);
         for (auto index : indices) {
             auto const& position = current[index];
             auto const& before = previous[index];
             auto const dx = position.x - before.x;
             auto const dy = position.y - before.y;
-            if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
-                !std::isfinite(dx) || !std::isfinite(dy)) {
-                continue;
-            }
-            if (written >= capacity) return written;
-            out[written++] = {position.x, position.y, dx, dy, 1.f};
+            if (written + 3u > capacity) return written;
+            out[written++] = {position.x, position.y, dx, dy, confidence};
         }
     }
     return written;
@@ -203,14 +224,25 @@ void MotionVectorHistory::appendGpuVertices(std::vector<GpuVertex>& out) const {
         if (!entry.valid || !entry.current.visible || !entry.current.projected || !entry.previous.projected) continue;
         auto const current = corners(entry.current);
         auto const previous = corners(entry.previous);
+        float maxMotionSquared = 0.f;
+        bool finiteQuad = true;
+        for (std::size_t i = 0; i < current.size(); ++i) {
+            auto const dx = current[i].x - previous[i].x;
+            auto const dy = current[i].y - previous[i].y;
+            finiteQuad = finiteQuad && std::isfinite(current[i].x) &&
+                std::isfinite(current[i].y) && std::isfinite(dx) && std::isfinite(dy);
+            maxMotionSquared = std::max(maxMotionSquared, dx * dx + dy * dy);
+        }
+        if (!finiteQuad) continue;
+        float const maxMotion = std::sqrt(maxMotionSquared);
+        float const confidence = maxMotion > 1.0f ? 0.15f :
+            (maxMotion > 0.5f ? 0.35f : 0.65f);
         for (auto index : indices) {
             auto const& position = current[index];
             auto const& before = previous[index];
             auto const dx = position.x - before.x;
             auto const dy = position.y - before.y;
-            if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
-                !std::isfinite(dx) || !std::isfinite(dy)) continue;
-            out.push_back({position.x, position.y, dx, dy, 1.f});
+            out.push_back({position.x, position.y, dx, dy, confidence});
         }
     }
 }
