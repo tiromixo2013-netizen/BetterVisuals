@@ -1,3 +1,4 @@
+# Diagnostic branch: keep the Android64 build enabled for ANGLE framebuffer tracing.
 name: Android ARM64 build
 
 on:
