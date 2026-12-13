@@ -978,7 +978,7 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
             gArmAsrVulkanRuntime.reset();
             gAngleVulkanDeviceBridge.reset();
             const bool sharedVkReady = gAngleVulkanDeviceBridge.initialize(
-                d, gAngle_eglGetProcAddress);
+                d, gAngle_eglGetProcAddress, gAngle_eglQueryString);
             if (sharedVkReady) {
                 const bool ahbImportEnabled = gAngleVulkanDeviceBridge.hasEnabledDeviceExtension(
                     "VK_ANDROID_external_memory_android_hardware_buffer");
@@ -1070,6 +1070,21 @@ void inspectAnglePresentationState(EGLDisplay display, EGLSurface surface) {
         isEnabled(0x0C11u) ? "yes" : "no", // GL_SCISSOR_TEST
         isEnabled(0x0B71u) ? "yes" : "no", // GL_DEPTH_TEST
         isEnabled(0x0B90u) ? "yes" : "no"); // GL_STENCIL_TEST
+
+    // Query the clear color without reading framebuffer pixels or changing GL state.
+    if (probe == 1) {
+        using GetFloatvFn = void (*)(unsigned int, float*);
+        auto getFloatv = reinterpret_cast<GetFloatvFn>(
+            gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glGetFloatv") : nullptr);
+        float clearColor[4]{};
+        if (getFloatv) {
+            getFloatv(0x0C22u, clearColor); // GL_COLOR_CLEAR_VALUE
+            log::info("FALKANA_ANGLE_CLEAR_STATE framebuffer={} program={} clear_color={},{},{},{}",
+                framebuffer, program, clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+        } else {
+            log::warn("FALKANA_ANGLE_CLEAR_STATE status=SKIPPED reason=GL_GET_FLOATV_UNAVAILABLE");
+        }
+    }
 }
 
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {

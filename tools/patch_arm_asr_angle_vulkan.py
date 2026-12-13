@@ -49,6 +49,8 @@ static PFN_vkEnumerateDeviceExtensionProperties sAngleEnumerateDeviceExtensionPr
 static PFN_vkGetPhysicalDeviceMemoryProperties sAngleGetPhysicalDeviceMemoryProperties = nullptr;
 static PFN_vkGetPhysicalDeviceProperties2 sAngleGetPhysicalDeviceProperties2 = nullptr;
 static PFN_vkGetPhysicalDeviceFeatures2 sAngleGetPhysicalDeviceFeatures2 = nullptr;
+static PFN_vkCmdSetViewport sAngleCmdSetViewport = nullptr;
+static PFN_vkCmdSetScissor sAngleCmdSetScissor = nullptr;
 
 """
     c = c.replace(marker, insert + marker, 1)
@@ -73,9 +75,15 @@ new = """FfxmDevice ffxmGetDeviceVK(VkDeviceContext* vkDeviceContext)
         reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
             sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkGetPhysicalDeviceProperties2"));
 
+    sAngleCmdSetViewport = reinterpret_cast<PFN_vkCmdSetViewport>(
+        vkDeviceContext->vkDeviceProcAddr(vkDeviceContext->vkDevice, "vkCmdSetViewport"));
+    sAngleCmdSetScissor = reinterpret_cast<PFN_vkCmdSetScissor>(
+        vkDeviceContext->vkDeviceProcAddr(vkDeviceContext->vkDevice, "vkCmdSetScissor"));
+
     if (!vkDeviceContext->vkEnabledDeviceExtensions || !vkDeviceContext->vkEnabledFeatures ||
         !sAngleGetPhysicalDeviceMemoryProperties ||
-        !sAngleGetPhysicalDeviceProperties2)
+        !sAngleGetPhysicalDeviceProperties2 ||
+        !sAngleCmdSetViewport || !sAngleCmdSetScissor)
         return nullptr;
 
     return reinterpret_cast<FfxmDevice>(&sVkDeviceContext);
@@ -98,6 +106,29 @@ if old in c:
     c = c.replace(old, new, 1)
 elif "kMaxDeviceExtensions = 256" not in c:
     raise SystemExit("Scratch-size extension enumeration block not found")
+
+# Vulkan prototypes are disabled in the Geode Android build. Resolve the two
+# graphics commands through the borrowed ANGLE device dispatch table instead
+# of relying on global loader symbols.
+old_fallback = """        // if vkGetDeviceProcAddr is NULL, use the one from the vulkan header
+        if (vkDeviceContext->vkDeviceProcAddr == NULL)
+            vkDeviceContext->vkDeviceProcAddr = vkGetDeviceProcAddr;"""
+if old_fallback not in c:
+    raise SystemExit("Could not find Arm ASR global Vulkan loader fallback")
+c = c.replace(old_fallback, "", 1)
+
+old_viewport = "    vkCmdSetViewport(vkCommandBuffer, 0, 1, &viewport);"
+new_viewport = "    sAngleCmdSetViewport(vkCommandBuffer, 0, 1, &viewport);"
+if old_viewport in c:
+    c = c.replace(old_viewport, new_viewport, 1)
+elif new_viewport not in c:
+    raise SystemExit("Could not find vkCmdSetViewport call")
+old_scissor = "    vkCmdSetScissor(vkCommandBuffer, 0, 1, &scissor);"
+new_scissor = "    sAngleCmdSetScissor(vkCommandBuffer, 0, 1, &scissor);"
+if old_scissor in c:
+    c = c.replace(old_scissor, new_scissor, 1)
+elif new_scissor not in c:
+    raise SystemExit("Could not find vkCmdSetScissor call")
 
 repls = {
     "vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);":

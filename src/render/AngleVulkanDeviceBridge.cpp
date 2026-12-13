@@ -38,23 +38,24 @@ bool hasExtension(char const* list, char const* wanted) {
 }
 }
 
-bool AngleVulkanDeviceBridge::initialize(EGLDisplay display, GetProcAddress getProcAddress) {
+bool AngleVulkanDeviceBridge::initialize(
+    EGLDisplay display, GetProcAddress getProcAddress, QueryString queryString
+) {
     reset();
     auto fail = [this](char const* reason) { m_failureReason = reason; return false; };
     if (display == EGL_NO_DISPLAY || !getProcAddress) return fail("invalid_display_or_proc_address");
+    if (!queryString) return fail("missing_egl_query_string_core_entrypoint");
 
     using QueryDisplayAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLint, EGLAttrib*);
     using QueryDeviceAttrib = EGLBoolean (EGLAPIENTRYP)(EGLDeviceEXT, EGLint, EGLAttrib*);
     using QueryDeviceString = const char* (EGLAPIENTRYP)(EGLDeviceEXT, EGLint);
-    using QueryString = const char* (EGLAPIENTRYP)(EGLDisplay, EGLint);
     auto queryDisplay = proc<QueryDisplayAttrib>(getProcAddress, "eglQueryDisplayAttribEXT");
     auto queryDevice = proc<QueryDeviceAttrib>(getProcAddress, "eglQueryDeviceAttribEXT");
     auto queryDeviceString = proc<QueryDeviceString>(getProcAddress, "eglQueryDeviceStringEXT");
-    auto queryString = proc<QueryString>(getProcAddress, "eglQueryString");
     auto lockQueue = proc<decltype(m_lockQueue)>(getProcAddress, "eglLockVulkanQueueANGLE");
     auto unlockQueue = proc<decltype(m_unlockQueue)>(getProcAddress, "eglUnlockVulkanQueueANGLE");
     auto exportVkImage = proc<ExportVkImageFn>(getProcAddress, "eglExportVkImageANGLE");
-    if (!queryDisplay || !queryDevice || !queryDeviceString || !queryString || !lockQueue || !unlockQueue)
+    if (!queryDisplay || !queryDevice || !queryDeviceString || !lockQueue || !unlockQueue)
         return fail("missing_egl_device_query_entrypoints");
 
     EGLAttrib rawDevice = 0;
