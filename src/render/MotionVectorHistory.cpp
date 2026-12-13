@@ -202,12 +202,12 @@ std::size_t MotionVectorHistory::writeGpuVertices(GpuVertex* out, std::size_t ca
         // per-pixel motion: confidence is intentionally below 1.0.
         float const confidence = maxMotion > 1.0f ? 0.15f :
             (maxMotion > 0.5f ? 0.35f : 0.65f);
+        if (written + indices.size() > capacity) return written;
         for (auto index : indices) {
             auto const& position = current[index];
             auto const& before = previous[index];
             auto const dx = position.x - before.x;
             auto const dy = position.y - before.y;
-            if (written + 3u > capacity) return written;
             out[written++] = {position.x, position.y, dx, dy, confidence};
         }
     }
