@@ -30,6 +30,8 @@ public:
         arm::FfxmResourceStates state, wchar_t const* name, arm::FfxmResource& outResource);
     void reset();
     bool ready() const { return m_ready; }
+    const char* failureReason() const { return m_failureReason; }
+    int lastFfxmErrorCode() const { return m_lastFfxmErrorCode; }
     arm::FfxmInterface* interface() { return m_ready ? &m_interface : nullptr; }
     VkCommandBuffer commandBuffer() const { return m_commandBuffer; }
     bool historyNeedsReset() const { return m_resetHistory; }
@@ -63,6 +65,8 @@ private:
     bool m_contextCreated = false;
     bool m_ready = false;
     bool m_resetHistory = true;
+    const char* m_failureReason = "not_initialized";
+    int m_lastFfxmErrorCode = 0;
 };
 
 // Called on the ANGLE GL thread after the GLES scene inputs have been rendered.
