@@ -2019,9 +2019,14 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
     const bool eglHooksReady = installAngleEglHooks();
-    log::info("FALKANA_EGL_ROUTER startup hooks={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
-        eglHooksReady ? "armed" : "blocked");
-    if (!eglHooksReady) gAngleHandoffEnabled.store(false);
+    // The libEGL detours alone do not reliably intercept Cocos' already-bound
+    // ELF imports. Redirect only libcocos2dcpp.so's EGL relocation slots so its
+    // EGL lifecycle enters the thread-selective router; Android framework EGL
+    // and all other modules remain untouched.
+    const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();
+    log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
+        eglHooksReady ? "armed" : "blocked", cocosEglGotReady ? "patched" : "unchanged");
+    if (!eglHooksReady || !cocosEglGotReady) rollbackAngleEglHooks();
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
 #endif
