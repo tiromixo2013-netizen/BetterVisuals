@@ -20,6 +20,13 @@ assert "isGlSurfaceViewThreadName" not in get_display
 assert "patchCocosGlesRelocations()" in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
 
+# Startup must patch only Cocos' EGL relocation slots after the safe detours are armed.
+startup = source.split('$on_mod(Loaded)', 1)[1]
+assert "const bool eglHooksReady = installAngleEglHooks();" in startup
+assert "const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();" in startup
+assert startup.index("installAngleEglHooks()") < startup.index("patchCocosEglRelocations()")
+assert "if (!eglHooksReady || !cocosEglGotReady) rollbackAngleEglHooks();" in startup
+
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
 gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
     "void auditCocosGlesGot()", 1
