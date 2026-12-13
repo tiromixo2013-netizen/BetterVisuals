@@ -3134,16 +3134,21 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
     const bool eglHooksReady = installAngleEglHooks();
-    // Cocos imports EGL through its own ELF relocation table. Arm the selective
-    // GOT route before the engine creates its first EGL display/context; global
-    // hooks alone do not redirect those already-bound imports.
+    // Cocos may expose no EGL imports in its dynamic relocation tables (some
+    // Android builds resolve EGL through the platform loader). In that case the
+    // selective function hooks remain the only safe interception point. Keep
+    // them armed in pass-through mode and wait for the next GLThread EGL
+    // lifecycle (for example after pause/resume); do not tear them down merely
+    // because the optional Cocos EGL GOT table is empty.
     const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();
     log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
         eglHooksReady ? "armed" : "blocked",
-        cocosEglGotReady ? "patched" : "blocked");
-    if (!cocosEglGotReady) {
+        cocosEglGotReady ? "patched" : "not_available_wait_for_egl_recreate");
+    if (!eglHooksReady) {
         rollbackAngleEglHooks();
         gAngleHandoffEnabled.store(false);
+    } else if (!cocosEglGotReady) {
+        log::warn("FALKANA_EGL_ROUTER status=WAITING_FOR_GLTHREAD_EGL_RECREATE hooks_retained=yes route=PASS_THROUGH_UNTIL_GLTHREAD_DISPLAY");
     }
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
