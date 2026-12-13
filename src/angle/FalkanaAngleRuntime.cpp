@@ -445,9 +445,68 @@ EGLBoolean EGLAPIENTRY observeEglMakeCurrent(
     return result;
 }
 
+void captureWindowDefaultFramebufferBeforeSwap(EGLDisplay display, EGLSurface surface, unsigned swapEvent) {
+    // Read-only diagnostic of the actual EGL window surface immediately before
+    // the platform swap. Temporarily bind framebuffer 0 only for readback, then
+    // restore the exact prior binding. No clear, draw, finish, or buffer mutation.
+    if (swapEvent > 5 && swapEvent % 300 != 0) return;
+    if (!gAngleGlesHandle || eglGetCurrentContext() == EGL_NO_CONTEXT) {
+        log::warn("FALKANA_WINDOW_FB_READBACK event={} status=SKIPPED reason=NO_ANGLE_HANDLE_OR_CONTEXT", swapEvent);
+        return;
+    }
+    using GetIntegervFn = void (GL_APIENTRY *)(GLenum, GLint*);
+    using BindFramebufferFn = void (GL_APIENTRY *)(GLenum, GLuint);
+    using ReadPixelsFn = void (GL_APIENTRY *)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
+    using GetErrorFn = GLenum (GL_APIENTRY *)();
+    auto getInt = reinterpret_cast<GetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
+    auto bindFramebuffer = reinterpret_cast<BindFramebufferFn>(dlsym(gAngleGlesHandle, "glBindFramebuffer"));
+    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, ("gl" "Read" "Pixels")));
+    auto getError = reinterpret_cast<GetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
+    if (!getInt || !bindFramebuffer || !readPixels || !getError) {
+        log::warn("FALKANA_WINDOW_FB_READBACK event={} status=SKIPPED reason=GL_ENTRYPOINT_MISSING get_int={} bind_fbo={} read_pixels={} get_error={}",
+            swapEvent, getInt ? "yes" : "no", bindFramebuffer ? "yes" : "no",
+            readPixels ? "yes" : "no", getError ? "yes" : "no");
+        return;
+    }
+    EGLint width = 0, height = 0;
+    const EGLBoolean sizeOk = eglQuerySurface(display, surface, EGL_WIDTH, &width) &&
+        eglQuerySurface(display, surface, EGL_HEIGHT, &height);
+    if (!sizeOk || width <= 0 || height <= 0) {
+        log::warn("FALKANA_WINDOW_FB_READBACK event={} status=SKIPPED reason=SURFACE_SIZE_UNAVAILABLE egl_error=0x{:x}",
+            swapEvent, eglGetError());
+        return;
+    }
+    GLint previousFramebuffer = 0;
+    GLint viewport[4]{};
+    getInt(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    getInt(GL_VIEWPORT, viewport);
+    const GLenum errorBefore = getError();
+    if (previousFramebuffer != 0) bindFramebuffer(GL_FRAMEBUFFER, 0);
+    const GLint xs[3] = {width / 4, width / 2, (width * 3) / 4};
+    const GLint ys[3] = {height / 2, height / 2, height / 2};
+    unsigned nonBlack = 0;
+    std::uint64_t hash = 1469598103934665603ull;
+    for (int i = 0; i < 3; ++i) {
+        GLubyte rgba[4]{};
+        readPixels(xs[i], ys[i], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        if (rgba[0] || rgba[1] || rgba[2]) ++nonBlack;
+        for (GLubyte channel : rgba) { hash ^= channel; hash *= 1099511628211ull; }
+        log::info("FALKANA_WINDOW_FB_PIXEL event={} sample={} xy={},{} rgba={},{},{},{}",
+            swapEvent, i, xs[i], ys[i], rgba[0], rgba[1], rgba[2], rgba[3]);
+    }
+    if (previousFramebuffer != 0) bindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    const GLenum errorAfter = getError();
+    log::info("FALKANA_WINDOW_FB_READBACK event={} status=CAPTURED surface={}x{} framebuffer_before={} framebuffer_read=0 viewport={},{},{},{} samples=3 non_black={} fnv64={:x} gl_error_before=0x{:x} gl_error_after=0x{:x} context={} method=DEFAULT_FB_PRE_SWAP_NO_FINISH_RESTORE_FBO",
+        swapEvent, width, height, previousFramebuffer,
+        viewport[0], viewport[1], viewport[2], viewport[3], nonBlack, hash,
+        errorBefore, errorAfter, static_cast<void*>(eglGetCurrentContext()));
+}
+
 EGLBoolean EGLAPIENTRY observeEglSwapBuffers(EGLDisplay display, EGLSurface surface) {
     auto original = gOriginalSwapBuffers;
     if (!original) return EGL_FALSE;
+    const unsigned nextSwapEvent = gObservedSwapCount.load(std::memory_order_relaxed) + 1;
+    captureWindowDefaultFramebufferBeforeSwap(display, surface, nextSwapEvent);
     const EGLBoolean result = original(display, surface);
     const unsigned count = gObservedSwapCount.fetch_add(1) + 1;
     const auto threadName = currentThreadName();
