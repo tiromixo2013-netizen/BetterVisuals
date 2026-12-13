@@ -1804,9 +1804,12 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
 #if defined(GEODE_IS_ANDROID64)
     const EGLuint64KHR androidFrameId = beginAndroidPresentationProbe(d, s);
 #endif
-    // Diagnostic-only branch: sample the window framebuffer and flash red
-    // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
-    runRedScreenPixelProbe(d, s);
+    // The former red-flash probe modified 120 presented frames and could
+    // obscure the original symptom. Keep this path non-invasive; the new
+    // post-scene pixel sampler observes the bound framebuffer without clearing it.
+    static std::atomic<bool> redProbeDisabledLogged{false};
+    if (!redProbeDisabledLogged.exchange(true))
+        log::info("FALKANA_RED_PROBE status=DISABLED reason=NON_INVASIVE_POST_SCENE_READBACK");
     // Emit a pre-call marker: if ANGLE blocks inside Vulkan acquire/present,
     // this line survives in logcat even though the post-call marker never runs.
     const unsigned attempt = gAngleEglSwapCalls.load(std::memory_order_relaxed) + 1;
