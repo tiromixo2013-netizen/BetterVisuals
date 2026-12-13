@@ -1676,6 +1676,87 @@ void runRedScreenPixelProbe(EGLDisplay display, EGLSurface surface) {
     }
 }
 
+#if defined(GEODE_IS_ANDROID64)
+#ifndef EGL_REQUESTED_PRESENT_TIME_ANDROID
+#define EGL_REQUESTED_PRESENT_TIME_ANDROID 0x3140
+#define EGL_RENDERING_COMPLETE_TIME_ANDROID 0x3141
+#define EGL_COMPOSITION_LATCH_TIME_ANDROID 0x3142
+#define EGL_DISPLAY_PRESENT_TIME_ANDROID 0x3146
+#define EGL_DEQUEUE_READY_TIME_ANDROID 0x3147
+#define EGL_READS_DONE_TIME_ANDROID 0x3148
+#endif
+namespace {
+using GetNextFrameIdAndroidFn = EGLBoolean (EGLAPIENTRYP)(EGLDisplay, EGLSurface, EGLuint64KHR*);
+using GetFrameTimestampsAndroidFn = EGLBoolean (EGLAPIENTRYP)(
+    EGLDisplay, EGLSurface, EGLuint64KHR, EGLint, const EGLint*, EGLnsecsANDROID*);
+struct AndroidPresentationProbe {
+    bool initialized = false;
+    bool available = false;
+    GetNextFrameIdAndroidFn getNextFrameId = nullptr;
+    GetFrameTimestampsAndroidFn getFrameTimestamps = nullptr;
+    EGLuint64KHR previousFrameId = 0;
+};
+AndroidPresentationProbe gAndroidPresentationProbe;
+
+EGLuint64KHR beginAndroidPresentationProbe(EGLDisplay display, EGLSurface surface) {
+    auto& probe = gAndroidPresentationProbe;
+    if (!probe.initialized) {
+        probe.initialized = true;
+        const char* extensions = gAngle_eglQueryString
+            ? gAngle_eglQueryString(display, EGL_EXTENSIONS) : nullptr;
+        const bool advertised = extensions &&
+            std::strstr(extensions, "EGL_ANDROID_get_frame_timestamps");
+        if (advertised && gAngle_eglGetProcAddress) {
+            probe.getNextFrameId = reinterpret_cast<GetNextFrameIdAndroidFn>(
+                gAngle_eglGetProcAddress("eglGetNextFrameIdANDROID"));
+            probe.getFrameTimestamps = reinterpret_cast<GetFrameTimestampsAndroidFn>(
+                gAngle_eglGetProcAddress("eglGetFrameTimestampsANDROID"));
+        }
+        probe.available = advertised && probe.getNextFrameId && probe.getFrameTimestamps;
+        log::info("FALKANA_ANDROID_PRESENT_TIMESTAMPS support={} get_next={} get_timestamps={}",
+            probe.available ? "yes" : "no",
+            probe.getNextFrameId ? "yes" : "no",
+            probe.getFrameTimestamps ? "yes" : "no");
+    }
+
+    if (!probe.available) return 0;
+    if (probe.previousFrameId) {
+        constexpr EGLint keys[] = {
+            EGL_REQUESTED_PRESENT_TIME_ANDROID,
+            EGL_RENDERING_COMPLETE_TIME_ANDROID,
+            EGL_COMPOSITION_LATCH_TIME_ANDROID,
+            EGL_DISPLAY_PRESENT_TIME_ANDROID,
+            EGL_DEQUEUE_READY_TIME_ANDROID,
+            EGL_READS_DONE_TIME_ANDROID
+        };
+        EGLnsecsANDROID values[sizeof(keys) / sizeof(keys[0])]{};
+        const EGLBoolean ok = probe.getFrameTimestamps(
+            display, surface, probe.previousFrameId,
+            static_cast<EGLint>(sizeof(keys) / sizeof(keys[0])), keys, values);
+        log::info("FALKANA_ANDROID_PRESENT_FRAME frame_id={} query={} requested={} render_done={} latch={} display_present={} dequeue_ready={} reads_done={}",
+            static_cast<unsigned long long>(probe.previousFrameId),
+            ok == EGL_TRUE ? "ok" : "not_ready_or_unavailable",
+            static_cast<long long>(values[0]), static_cast<long long>(values[1]),
+            static_cast<long long>(values[2]), static_cast<long long>(values[3]),
+            static_cast<long long>(values[4]), static_cast<long long>(values[5]));
+    }
+    EGLuint64KHR frameId = 0;
+    if (probe.getNextFrameId(display, surface, &frameId) != EGL_TRUE) {
+        log::warn("FALKANA_ANDROID_PRESENT_FRAME_ID status=UNAVAILABLE");
+        return 0;
+    }
+    return frameId;
+}
+
+void endAndroidPresentationProbe(EGLuint64KHR frameId, EGLBoolean swapResult) {
+    if (!frameId) return;
+    if (swapResult == EGL_TRUE) gAndroidPresentationProbe.previousFrameId = frameId;
+    else log::warn("FALKANA_ANDROID_PRESENT_FRAME_ID frame_id={} swap=FAILED",
+        static_cast<unsigned long long>(frameId));
+}
+} // namespace
+#endif
+
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     const bool gameThreadRoute = isAngleGameThread();
     const bool trackedSurfaceRoute = isAngleTrackedGameSurface(d, s);
@@ -1685,10 +1766,18 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
     runFullGraphicsStateCapture(d, s);
     inspectAnglePresentationState(d, s);
+    // Correlate ANGLE swaps with Android's compositor-side frame timestamps.
+    // This is query-only and does not alter the native window or swap behavior.
+#if defined(GEODE_IS_ANDROID64)
+    const EGLuint64KHR androidFrameId = beginAndroidPresentationProbe(d, s);
+#endif
     // Diagnostic-only branch: sample the window framebuffer and flash red
     // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
     runRedScreenPixelProbe(d, s);
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
+#if defined(GEODE_IS_ANDROID64)
+    endAndroidPresentationProbe(androidFrameId, r);
+#endif
     unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
     if (n == 1 || n % 120 == 0) {
         const auto tid = static_cast<long long>(syscall(SYS_gettid));
