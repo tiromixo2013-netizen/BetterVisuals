@@ -25,6 +25,14 @@ checks = {
         "ffxmGetInterfaceVK(" in ASR and "ffxmFsr2ContextCreate(" in ASR,
     "ASR dispatch records official FSR2 work":
         "ffxmFsr2ContextDispatch(" in ASR and "ffxmGetCommandListVK(" in ASR,
+    "first ASR fence is created signaled":
+        "fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;" in ASR,
+    "queue lock is acquired before fence reset":
+        ASR.find("if (!m_angle->lockQueue())") < ASR.find("resetFences(m_angle->device()"),
+    "failed submit restores a signaled fence for retry":
+        "recoveryInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;" in ASR,
+    "motion vectors are scaled from NDC to render pixels":
+        "renderWidth) * 0.5f" in ROUTER and "-static_cast<float>(renderHeight) * 0.5f" in ROUTER,
     "ASR frame dispatch is declared and invoked":
         "bool dispatchArmAsrFrame(" in ASR_HEADER and
         "bv::render::dispatchArmAsrFrame(" in MAIN,
