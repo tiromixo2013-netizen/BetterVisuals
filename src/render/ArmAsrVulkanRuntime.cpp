@@ -6,10 +6,21 @@ namespace bv::render {
 ArmAsrVulkanRuntime::~ArmAsrVulkanRuntime() { reset(); }
 
 bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint32_t width, uint32_t height) {
-    if (m_ready) return m_angle == &angle && angle.ready() && m_width == width && m_height == height;
-    if (width < 16 || height < 16) return false;
-    if (!angle.ready() || !angle.instanceProcAddr() || !angle.deviceProcAddr())
+    m_failureReason = "initializing";
+    m_lastFfxmErrorCode = 0;
+    if (m_ready) {
+        const bool matches = m_angle == &angle && angle.ready() && m_width == width && m_height == height;
+        m_failureReason = matches ? "none" : "already_initialized_for_different_device_or_size";
+        return matches;
+    }
+    if (width < 16 || height < 16) {
+        m_failureReason = "invalid_surface_dimensions";
         return false;
+    }
+    if (!angle.ready() || !angle.instanceProcAddr() || !angle.deviceProcAddr()) {
+        m_failureReason = "angle_vulkan_device_or_proc_address_unavailable";
+        return false;
+    }
 
     // The ANGLE-adapted Arm backend requires the complete borrowed device
     // context. Supplying only VkDevice/VkPhysicalDevice leaves vkInstance and
@@ -25,17 +36,24 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
 
     if (!deviceContext.vkInstance || !deviceContext.vkInstanceProcAddr ||
         !deviceContext.vkDeviceProcAddr || !deviceContext.vkEnabledDeviceExtensions ||
-        !deviceContext.vkEnabledFeatures)
+        !deviceContext.vkEnabledFeatures) {
+        m_failureReason = "incomplete_angle_borrowed_vk_context";
         return false;
+    }
 
     const arm::FfxmDevice device = arm::ffxmGetDeviceVK(&deviceContext);
-    if (!device) return false;
+    if (!device) {
+        m_failureReason = "ffxmGetDeviceVK_rejected_angle_context";
+        return false;
+    }
 
     constexpr size_t kMaxContexts = 1;
     const size_t scratchBytes = arm::ffxmGetScratchMemorySizeVK(
         angle.physicalDevice(), kMaxContexts);
-    if (!scratchBytes || scratchBytes > (64u * 1024u * 1024u))
+    if (!scratchBytes || scratchBytes > (64u * 1024u * 1024u)) {
+        m_failureReason = "invalid_ffxm_vk_scratch_size";
         return false;
+    }
     const size_t wordCount = (scratchBytes + sizeof(std::max_align_t) - 1) /
         sizeof(std::max_align_t);
     m_scratch.resize(wordCount);
@@ -44,6 +62,8 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
         &m_interface, device, m_scratch.data(),
         m_scratch.size() * sizeof(std::max_align_t), kMaxContexts);
     if (interfaceResult != arm::FFXM_OK) {
+        m_lastFfxmErrorCode = static_cast<int>(interfaceResult);
+        m_failureReason = "ffxmGetInterfaceVK_failed";
         m_scratch.clear();
         m_interface = {};
         return false;
@@ -55,13 +75,16 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     m_destroyFence = reinterpret_cast<PFN_vkDestroyFence>(
         angle.deviceProcAddr()(angle.device(), "vkDestroyFence"));
     if (!createFence || !m_destroyFence) {
+        m_failureReason = "angle_vk_fence_entrypoints_missing";
         reset();
+        m_failureReason = "angle_vk_fence_entrypoints_missing";
         return false;
     }
     VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     if (createFence(angle.device(), &fenceInfo, nullptr, &m_fence) != VK_SUCCESS ||
         m_fence == VK_NULL_HANDLE) {
         reset();
+        m_failureReason = "vkCreateFence_failed";
         return false;
     }
 
@@ -73,6 +96,7 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
         angle.deviceProcAddr()(angle.device(), "vkDestroyCommandPool"));
     if (!createCommandPool || !allocateCommandBuffers || !m_destroyCommandPool) {
         reset();
+        m_failureReason = "angle_vk_command_pool_entrypoints_missing";
         return false;
     }
 
@@ -82,6 +106,7 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     if (createCommandPool(angle.device(), &poolInfo, nullptr, &m_commandPool) != VK_SUCCESS ||
         m_commandPool == VK_NULL_HANDLE) {
         reset();
+        m_failureReason = "vkCreateCommandPool_failed";
         return false;
     }
 
@@ -92,6 +117,7 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     if (allocateCommandBuffers(angle.device(), &commandInfo, &m_commandBuffer) != VK_SUCCESS ||
         m_commandBuffer == VK_NULL_HANDLE) {
         reset();
+        m_failureReason = "vkAllocateCommandBuffers_failed";
         return false;
     }
 
@@ -102,6 +128,8 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     m_maxRenderWidth = width;
     m_maxRenderHeight = height;
     m_ready = true;
+    m_failureReason = "none";
+    m_lastFfxmErrorCode = 0;
     return true;
 }
 
