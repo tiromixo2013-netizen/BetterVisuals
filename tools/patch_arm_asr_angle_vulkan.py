@@ -68,12 +68,18 @@ new = """FfxmDevice ffxmGetDeviceVK(VkDeviceContext* vkDeviceContext)
 
     sVkDeviceContext = *vkDeviceContext;
     sAngleGetInstanceProcAddr = vkDeviceContext->vkInstanceProcAddr;
+    sAngleEnumerateDeviceExtensionProperties =
+        reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
+            sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkEnumerateDeviceExtensionProperties"));
     sAngleGetPhysicalDeviceMemoryProperties =
         reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
             sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkGetPhysicalDeviceMemoryProperties"));
     sAngleGetPhysicalDeviceProperties2 =
         reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
             sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkGetPhysicalDeviceProperties2"));
+    sAngleGetPhysicalDeviceFeatures2 =
+        reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
+            sAngleGetInstanceProcAddr(vkDeviceContext->vkInstance, "vkGetPhysicalDeviceFeatures2"));
 
     sAngleCmdSetViewport = reinterpret_cast<PFN_vkCmdSetViewport>(
         vkDeviceContext->vkDeviceProcAddr(vkDeviceContext->vkDevice, "vkCmdSetViewport"));
@@ -81,8 +87,10 @@ new = """FfxmDevice ffxmGetDeviceVK(VkDeviceContext* vkDeviceContext)
         vkDeviceContext->vkDeviceProcAddr(vkDeviceContext->vkDevice, "vkCmdSetScissor"));
 
     if (!vkDeviceContext->vkEnabledDeviceExtensions || !vkDeviceContext->vkEnabledFeatures ||
+        !sAngleEnumerateDeviceExtensionProperties ||
         !sAngleGetPhysicalDeviceMemoryProperties ||
         !sAngleGetPhysicalDeviceProperties2 ||
+        !sAngleGetPhysicalDeviceFeatures2 ||
         !sAngleCmdSetViewport || !sAngleCmdSetScissor)
         return nullptr;
 
