@@ -2852,6 +2852,11 @@ class $modify(FalkanaProbeDirector, CCDirector) {
                 gLastSurfaceWidth.load(), gLastSurfaceHeight.load(),
                 gLastRed.load(), gLastGreen.load(), gLastBlue.load(), gLastAlpha.load(),
                 gLastDepth.load(), gLastStencil.load());
+            log::info("FALKANA_REPORT_ANGLE_WINDOW surface_events={} native_window={} surface={} display={} config={} visual_id={} config_id={} native_format_before={} native_format_after={}",
+                gAngleWindowSurfaceCount.load(), reinterpret_cast<void*>(gAngleNativeWindow.load()),
+                reinterpret_cast<void*>(gLastGlSurface.load()), reinterpret_cast<void*>(gLastGlDisplay.load()),
+                reinterpret_cast<void*>(gAngleWindowConfig.load()), gAngleNativeVisual.load(),
+                gAngleConfigId.load(), gAngleNativeFormatBefore.load(), gAngleNativeFormatAfter.load());
             log::info("FALKANA_REPORT_THREAD_CORRELATION validated={} early_tid={} first_cocos_draw_tid={} routing_tid={} policy=GLTHREAD_ONLY_ANGLE_OTHER_THREADS_SYSTEM",
                 gCocosThreadCorrelationValidated.load() ? "yes" : "no",
                 gFirstGlThreadTid.load(), gFirstCocosDrawTid.load(), gGlThreadTid.load());
