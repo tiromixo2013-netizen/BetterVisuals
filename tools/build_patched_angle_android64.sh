@@ -54,7 +54,7 @@ include = '#include "common/debug.h"'
 if '#include <atomic>' not in s:
     if include not in s:
         raise SystemExit("ANGLE patch failed: common/debug.h include anchor missing")
-    s = s.replace(include, include + "\n\n#include <atomic>", 1)
+    s = s.replace(include, include + "\n\n#include <atomic>\n#include <cstdint>", 1)
 
 present = """    VkResult presentResult =
         renderer->queuePresent(contextVk, contextVk->getPriority(), presentInfo);
