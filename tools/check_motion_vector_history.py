@@ -6,6 +6,8 @@ from pathlib import Path
 header = Path("src/render/MotionVectorHistory.hpp").read_text(encoding="utf-8")
 source = Path("src/render/MotionVectorHistory.cpp").read_text(encoding="utf-8")
 sidecar = Path("src/render/MotionVectorSidecar.cpp").read_text(encoding="utf-8")
+sgsr2 = Path("src/render/Sgsr2Renderer.cpp").read_text(encoding="utf-8")
+sgsr2_shader = Path("src/render/Sgsr2Shaders.hpp").read_text(encoding="utf-8")
 main = Path("src/main.cpp").read_text(encoding="utf-8")
 depth = Path("src/render/DepthProxyHistory.cpp").read_text(encoding="utf-8")
 
@@ -19,6 +21,8 @@ checks = {
     "triangle-aligned capacity guard": "written + indices.size() > capacity" in source,
     "bounded sidecar upload": "safeVertexCapacity" in sidecar and "writeGpuVertices(mapped, safeVertexCapacity)" in sidecar,
     "sidecar preserves confidence channel": "clamp(v_confidence, 0.0, 1.0)" in sidecar,
+    "SGSR2 velocity pass preserves confidence": "vec4(encoded, 0.0, rawMotion.a)" in sgsr2,
+    "SGSR2 temporal clip confidence uses proxy confidence": "depthclip * motionConfidence" in sgsr2_shader and "clamp(EncodedVelocity.a, 0.0, 1.0)" in sgsr2_shader,
     "frame history starts and ends": "g_motionVectorHistory.beginFrame()" in main and "g_motionVectorHistory.endFrame()" in main,
     "proxy depth explicitly painter-order": "Later painter-order sprites are nearer" in depth,
     "no physical depth inferred from zOrder": "zOrder is not physical depth" in source,
