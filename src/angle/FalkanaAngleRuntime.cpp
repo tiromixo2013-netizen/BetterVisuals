@@ -1071,42 +1071,18 @@ void inspectAnglePresentationState(EGLDisplay display, EGLSurface surface) {
         isEnabled(0x0B71u) ? "yes" : "no", // GL_DEPTH_TEST
         isEnabled(0x0B90u) ? "yes" : "no"); // GL_STENCIL_TEST
 
-    // One-shot framebuffer readback distinguishes "ANGLE swapped successfully"
-    // from "the game actually rendered visible pixels". Nine 1-pixel samples
-    // are taken only on the first frame; glReadPixels does not modify GL state.
+    // Query the clear color without reading framebuffer pixels or changing GL state.
     if (probe == 1) {
-        using ReadPixelsFn = void (*)(int, int, int, int, unsigned int, unsigned int, void*);
         using GetFloatvFn = void (*)(unsigned int, float*);
-        auto readPixels = reinterpret_cast<ReadPixelsFn>(
-            gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glReadPixels") : nullptr);
         auto getFloatv = reinterpret_cast<GetFloatvFn>(
             gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glGetFloatv") : nullptr);
         float clearColor[4]{};
-        if (getFloatv) getFloatv(0x0C22u, clearColor); // GL_COLOR_CLEAR_VALUE
-        unsigned nonBlack = 0;
-        unsigned samples = 0;
-        std::string sampleText;
-        if (readPixels) {
-            constexpr int fractions[3] = {1, 2, 3};
-            for (int fy : fractions) {
-                for (int fx : fractions) {
-                    const int x = std::clamp((width - 1) * fx / 4, 0, width - 1);
-                    const int y = std::clamp((height - 1) * fy / 4, 0, height - 1);
-                    unsigned char rgba[4]{};
-                    readPixels(x, y, 1, 1, 0x1908u, 0x1401u, rgba); // RGBA/UNSIGNED_BYTE
-                    if (rgba[0] || rgba[1] || rgba[2]) ++nonBlack;
-                    ++samples;
-                    if (!sampleText.empty()) sampleText += ";";
-                    sampleText += std::to_string(rgba[0]) + "," +
-                        std::to_string(rgba[1]) + "," + std::to_string(rgba[2]) + "," +
-                        std::to_string(rgba[3]);
-                }
-            }
-            log::info("FALKANA_ANGLE_PIXEL_AUDIT status=COMPLETE framebuffer={} samples={} non_black={} clear_color={},{},{},{} rgb_grid={}",
-                framebuffer, samples, nonBlack,
-                clearColor[0], clearColor[1], clearColor[2], clearColor[3], sampleText);
+        if (getFloatv) {
+            getFloatv(0x0C22u, clearColor); // GL_COLOR_CLEAR_VALUE
+            log::info("FALKANA_ANGLE_CLEAR_STATE framebuffer={} program={} clear_color={},{},{},{}",
+                framebuffer, program, clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
         } else {
-            log::warn("FALKANA_ANGLE_PIXEL_AUDIT status=SKIPPED reason=GL_READ_PIXELS_UNAVAILABLE");
+            log::warn("FALKANA_ANGLE_CLEAR_STATE status=SKIPPED reason=GL_GET_FLOATV_UNAVAILABLE");
         }
     }
 }
