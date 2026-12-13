@@ -731,10 +731,11 @@ bool rollbackGlesRelocationPatches(const char* reason);
 #define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_##name) return gAngle_##name args; return gSystem_##name ? gSystem_##name args : fallback; }
 EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
-    // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
-    // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
-    // identifies the game's EGL lifecycle.
-    if (gAngleHandoffEnabled.load()) {
+    const auto threadName = currentThreadName();
+    // EGL hooks are process-wide. Never let an Android framework/UI caller
+    // become the ANGLE owner just because it happened to call eglGetDisplay
+    // first; only the actual GLSurfaceView GLThread may claim the game route.
+    if (gAngleHandoffEnabled.load() && isGlSurfaceViewThreadName(threadName)) {
         long long expected = 0;
         (void)gGlThreadTid.compare_exchange_strong(expected, tid);
         long long firstExpected = 0;
