@@ -1931,6 +1931,35 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     captureWindowDefaultFramebufferBeforeSwap(d, s, windowProbeEvent);
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     const auto swapEndNs = nowNs();
+#if defined(GEODE_IS_ANDROID64)
+    // App-side handoff checkpoint: snapshot the exact ANativeWindow associated
+    // with the ANGLE EGL window surface on both sides of eglSwapBuffers.
+    // This does NOT claim visibility into BufferQueue's private dequeue/queue
+    // callbacks; it records the native-window identity and post-swap EGL status.
+    if (attempt <= 8 || attempt % 120 == 0 || r != EGL_TRUE) {
+        auto* nativeWindow = reinterpret_cast<ANativeWindow*>(gAngleNativeWindow.load(
+            std::memory_order_acquire));
+        int nativeWidth = 0, nativeHeight = 0, nativeFormat = 0;
+        if (nativeWindow) {
+            nativeWidth = ANativeWindow_getWidth(nativeWindow);
+            nativeHeight = ANativeWindow_getHeight(nativeWindow);
+            nativeFormat = ANativeWindow_getFormat(nativeWindow);
+        }
+        EGLint surfaceWidth = 0, surfaceHeight = 0;
+        const EGLBoolean widthOk = gAngle_eglQuerySurface
+            ? gAngle_eglQuerySurface(d, s, EGL_WIDTH, &surfaceWidth) : EGL_FALSE;
+        const EGLBoolean heightOk = gAngle_eglQuerySurface
+            ? gAngle_eglQuerySurface(d, s, EGL_HEIGHT, &surfaceHeight) : EGL_FALSE;
+        const EGLint postSwapError = gAngle_eglGetError
+            ? gAngle_eglGetError() : EGL_BAD_ACCESS;
+        log::info("FALKANA_NATIVE_HANDOFF_CHECK attempt={} swap_success={} native_window={} native_size={}x{} native_format={} surface={} surface_query={} surface_size={}x{} post_swap_egl_error=0x{:x} evidence=NATIVE_WINDOW_SNAPSHOT_ONLY bufferqueue_callbacks=NOT_OBSERVED",
+            attempt, r == EGL_TRUE ? "yes" : "no",
+            static_cast<void*>(nativeWindow), nativeWidth, nativeHeight,
+            nativeFormat, static_cast<void*>(s),
+            widthOk == EGL_TRUE && heightOk == EGL_TRUE ? "ok" : "failed",
+            surfaceWidth, surfaceHeight, postSwapError);
+    }
+#endif
     static std::uint64_t lastLoggedArrays = 0;
     static std::uint64_t lastLoggedElements = 0;
     const auto totalArrays = gCocosDrawArraysCalls.load(std::memory_order_relaxed);
