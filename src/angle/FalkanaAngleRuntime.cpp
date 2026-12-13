@@ -1510,7 +1510,9 @@ void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
     std::string errorList;
     for (unsigned i = 0; i < errorCount; ++i) {
         if (!errorList.empty()) errorList += ",";
-        errorList += fmt::format("0x{:x}", errors[i]);
+        char errorText[16]{};
+        std::snprintf(errorText, sizeof(errorText), "0x%x", errors[i]);
+        errorList += errorText;
     }
     log::info("FALKANA_DEEP_GL_ERRORS capture={} pending_count={} values={} overflow_possible={}",
         capture, errorCount, errorList.empty() ? "none" : errorList,
