@@ -1,0 +1,28 @@
+name: Build instrumented ANGLE Vulkan Android64
+
+on:
+  push:
+    branches:
+      - integration/angle-owned-arm-asr-vulkan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  angle-android64:
+    name: Build patched ANGLE Vulkan WSI
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout BetterVisuals
+        uses: actions/checkout@v4
+      - name: Build pinned and instrumented ANGLE
+        run: bash tools/build_patched_angle_android64.sh
+      - name: Upload instrumented ANGLE runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANGLE-Android64-Vulkan-WSI-Instrumented
+          path: build/angle-custom-arm64/
+          if-no-files-found: error
+          retention-days: 14
