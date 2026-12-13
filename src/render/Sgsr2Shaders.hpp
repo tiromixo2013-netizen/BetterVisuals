@@ -103,12 +103,16 @@ void main()
     vec4 EncodedVelocity = texelFetch(InputVelocity, ivec2(InputPos), 0);
 
     vec2 motion;
+    float motionConfidence = clamp(EncodedVelocity.a, 0.0, 1.0);
     if (EncodedVelocity.x > 0.0)
     {
         motion = decodeVelocityFromTexture(EncodedVelocity.xy);
     }
     else
     {
+        // The matrix-reprojection fallback is also approximate in this 2D game.
+        // Keep its temporal trust deliberately low when no sprite sample exists.
+        motionConfidence = 0.15;
 #ifdef REQUEST_NDC_Y_UP
         vec2 ScreenPos = vec2(2.0f * texCoord.x - 1.0f, 1.0f - 2.0f * texCoord.y);
 #else
@@ -119,7 +123,9 @@ void main()
         vec2 PreScreen = PreClip.xy / PreClip.w;
         motion = Position.xy - PreScreen;
     }
-    MotionDepthClipAlphaBuffer = vec4(motion, depthclip, 0.0);
+    // Fold sprite-motion confidence into SGSR2's depth-clip confidence.
+    // Lower confidence tightens history clamping and reduces ghosting from proxy data.
+    MotionDepthClipAlphaBuffer = vec4(motion, depthclip * motionConfidence, 0.0);
 
 }
 )SGSR2";
