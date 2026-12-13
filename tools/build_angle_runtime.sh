@@ -20,9 +20,11 @@ if [[ ! -d "$DEPOT" ]]; then
     git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$DEPOT"
 fi
 export PATH="$DEPOT:$PATH"
-# Do not disable depot_tools bootstrap: ANGLE's dependency installer invokes
-# vpython3 and requires python3_bin_reldir.txt to be generated first.
-export VPYTHON_BYPASS="manually managed python not supported by chrome operations"
+# Initialize depot_tools' managed Python bootstrap explicitly. Chromium's
+# install-build-deps.py expects python3_bin_reldir.txt; merely adding depot_tools
+# to PATH is not sufficient on a fresh runner.
+update_depot_tools
+ensure_bootstrap
 gclient --version
 
 if [[ ! -d "$WORK/.git" ]]; then
