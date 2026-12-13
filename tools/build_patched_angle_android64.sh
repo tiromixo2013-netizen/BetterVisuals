@@ -44,16 +44,72 @@ PY
 gclient sync --no-history
 cd "$WORKSPACE/src"
 
+# Patch the exact pinned ANGLE source used by this build. These diagnostics run
+# inside ANGLE's Vulkan WSI path and report the actual acquire/present VkResults.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("src/libANGLE/renderer/vulkan/SurfaceVk.cpp")
+s = p.read_text()
+include = '#include "common/debug.h"'
+if '#include <atomic>' not in s:
+    if include not in s:
+        raise SystemExit("ANGLE patch failed: common/debug.h include anchor missing")
+    s = s.replace(include, include + "\n\n#include <atomic>", 1)
+
+present = """    VkResult presentResult =
+        renderer->queuePresent(contextVk, contextVk->getPriority(), presentInfo);
+"""
+present_trace = present + """
+    static std::atomic<uint64_t> falkanaPresentTraceCount{0};
+    const uint64_t falkanaPresentTraceSeq = ++falkanaPresentTraceCount;
+    if (falkanaPresentTraceSeq <= 8 || falkanaPresentTraceSeq % 120 == 0 ||
+        presentResult != VK_SUCCESS)
+    {
+        INFO() << "[FALKANA_ANGLE_VK_PRESENT] seq=" << falkanaPresentTraceSeq
+               << " result=" << static_cast<int>(presentResult)
+               << " image=" << mCurrentSwapchainImageIndex
+               << " extent=" << mWidth << "x" << mHeight
+               << " frame=" << mFrameCount;
+    }
+"""
+if "[FALKANA_ANGLE_VK_PRESENT]" not in s:
+    if s.count(present) != 1:
+        raise SystemExit("ANGLE patch failed: vkQueuePresentKHR call anchor missing/ambiguous")
+    s = s.replace(present, present_trace, 1)
+
+acquire = """    result->result = VK_CALL(vkAcquireNextImageKHR, device, swapchain, UINT64_MAX,
+                             result->acquireSemaphore, VK_NULL_HANDLE, &result->imageIndex);
+"""
+acquire_trace = acquire + """
+    static std::atomic<uint64_t> falkanaAcquireTraceCount{0};
+    const uint64_t falkanaAcquireTraceSeq = ++falkanaAcquireTraceCount;
+    if (falkanaAcquireTraceSeq <= 8 || falkanaAcquireTraceSeq % 120 == 0 ||
+        IsImageAcquireFailed(result->result))
+    {
+        INFO() << "[FALKANA_ANGLE_VK_ACQUIRE] seq=" << falkanaAcquireTraceSeq
+               << " result=" << static_cast<int>(result->result)
+               << " image=" << result->imageIndex;
+    }
+"""
+if "[FALKANA_ANGLE_VK_ACQUIRE]" not in s:
+    if s.count(acquire) != 1:
+        raise SystemExit("ANGLE patch failed: vkAcquireNextImageKHR call anchor missing/ambiguous")
+    s = s.replace(acquire, acquire_trace, 1)
+
+p.write_text(s)
+print("ANGLE_WSI_TRACE_PATCH=PASS")
+PY
+
 gn gen out/Android --args='target_os="android" target_cpu="arm64" arm_control_flow_integrity="none" is_component_build=false is_debug=false angle_enable_vulkan=true angle_libs_suffix="_angle" angle_assert_always_on=false'
 
 # Build the four shared-library targets directly. The pinned ANGLE revision
 # does not expose the historical angle_apk aggregate target in this GN config.
 # Validate every label first so a missing target fails with useful diagnostics.
 ANGLE_TARGETS=(
-    //:libEGL
-    //:libGLESv2
-    //:libGLESv1_CM
-    //:libfeature_support
+    :libEGL
+    :libGLESv2
+    :libGLESv1_CM
+    :libfeature_support
 )
 for target in "${ANGLE_TARGETS[@]}"; do
     if ! gn desc out/Android "$target" >/dev/null 2>&1; then
