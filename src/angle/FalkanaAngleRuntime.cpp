@@ -1139,6 +1139,106 @@ void inspectAnglePresentationState(EGLDisplay display, EGLSurface surface) {
     }
 }
 
+
+void runRedScreenPixelProbe(EGLDisplay display, EGLSurface surface) {
+    static std::atomic<unsigned> probeFrame{0};
+    const unsigned frame = probeFrame.fetch_add(1) + 1;
+    if (frame < 300 || frame >= 420) return;
+
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT) {
+        if (frame == 300) log::warn("FALKANA_RED_PROBE status=SKIPPED reason=NO_CURRENT_EGL_CONTEXT");
+        return;
+    }
+    if (!gAngleGlesHandle) {
+        if (frame == 300) log::warn("FALKANA_RED_PROBE status=SKIPPED reason=ANGLE_GLES_HANDLE_MISSING");
+        return;
+    }
+
+    using GetIntegervFn = void (*)(GLenum, GLint*);
+    using GetBooleanvFn = void (*)(GLenum, GLboolean*);
+    using GetFloatvFn = void (*)(GLenum, GLfloat*);
+    using IsEnabledFn = GLboolean (*)(GLenum);
+    using BindFramebufferFn = void (GL_APIENTRY *)(GLenum, GLuint);
+    using EnableDisableFn = void (GL_APIENTRY *)(GLenum);
+    using ScissorFn = void (GL_APIENTRY *)(GLint, GLint, GLsizei, GLsizei);
+    using ColorMaskFn = void (GL_APIENTRY *)(GLboolean, GLboolean, GLboolean, GLboolean);
+    using ClearColorFn = void (GL_APIENTRY *)(GLfloat, GLfloat, GLfloat, GLfloat);
+    using ClearFn = void (GL_APIENTRY *)(GLbitfield);
+    using ReadPixelsFn = void (GL_APIENTRY *)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
+    using GetErrorFn = GLenum (GL_APIENTRY *)();
+
+    auto getInt = reinterpret_cast<GetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
+    auto getBool = reinterpret_cast<GetBooleanvFn>(dlsym(gAngleGlesHandle, "glGetBooleanv"));
+    auto getFloat = reinterpret_cast<GetFloatvFn>(dlsym(gAngleGlesHandle, "glGetFloatv"));
+    auto isEnabled = reinterpret_cast<IsEnabledFn>(dlsym(gAngleGlesHandle, "glIsEnabled"));
+    auto bindFramebuffer = reinterpret_cast<BindFramebufferFn>(dlsym(gAngleGlesHandle, "glBindFramebuffer"));
+    auto enable = reinterpret_cast<EnableDisableFn>(dlsym(gAngleGlesHandle, "glEnable"));
+    auto disable = reinterpret_cast<EnableDisableFn>(dlsym(gAngleGlesHandle, "glDisable"));
+    auto scissor = reinterpret_cast<ScissorFn>(dlsym(gAngleGlesHandle, "glScissor"));
+    auto colorMask = reinterpret_cast<ColorMaskFn>(dlsym(gAngleGlesHandle, "glColorMask"));
+    auto clearColor = reinterpret_cast<ClearColorFn>(dlsym(gAngleGlesHandle, "glClearColor"));
+    auto clear = reinterpret_cast<ClearFn>(dlsym(gAngleGlesHandle, "glClear"));
+    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
+    auto getError = reinterpret_cast<GetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
+
+    if (!getInt || !getBool || !getFloat || !isEnabled || !bindFramebuffer ||
+        !enable || !disable || !scissor || !colorMask || !clearColor ||
+        !clear || !readPixels || !getError) {
+        if (frame == 300) log::warn("FALKANA_RED_PROBE status=SKIPPED reason=ANGLE_GL_ENTRYPOINT_MISSING");
+        return;
+    }
+
+    GLint previousFramebuffer = 0;
+    GLint previousScissorBox[4]{};
+    GLboolean previousColorMask[4]{};
+    GLfloat previousClearColor[4]{};
+    const bool scissorWasEnabled = isEnabled(GL_SCISSOR_TEST) == GL_TRUE;
+    getInt(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    getInt(GL_SCISSOR_BOX, previousScissorBox);
+    getBool(GL_COLOR_WRITEMASK, previousColorMask);
+    getFloat(GL_COLOR_CLEAR_VALUE, previousClearColor);
+
+    // Read from the EGL window's default framebuffer, not an intermediate Cocos FBO.
+    bindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (frame == 300) {
+        GLint viewport[4]{};
+        getInt(GL_VIEWPORT, viewport);
+        const GLint x = viewport[2] > 0 ? viewport[2] / 2 : 0;
+        const GLint y = viewport[3] > 0 ? viewport[3] / 2 : 0;
+        GLubyte pixel[4]{};
+        const GLenum errorBeforeRead = getError();
+        readPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        const GLenum errorAfterRead = getError();
+        log::info("FALKANA_RED_PROBE_PIXEL frame={} xy={},{} rgba={},{},{},{} framebuffer_before={} viewport={},{},{},{} gl_error_before=0x{:x} gl_error_after=0x{:x} display={} surface={}",
+            frame, x, y, pixel[0], pixel[1], pixel[2], pixel[3],
+            previousFramebuffer, viewport[0], viewport[1], viewport[2], viewport[3],
+            errorBeforeRead, errorAfterRead,
+            static_cast<void*>(display), static_cast<void*>(surface));
+    }
+
+    // Force a visible red diagnostic frame while preserving all touched GL state.
+    disable(GL_SCISSOR_TEST);
+    colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    clearColor(1.f, 0.f, 0.f, 1.f);
+    clear(GL_COLOR_BUFFER_BIT);
+    const GLenum clearError = getError();
+
+    clearColor(previousClearColor[0], previousClearColor[1],
+        previousClearColor[2], previousClearColor[3]);
+    colorMask(previousColorMask[0], previousColorMask[1],
+        previousColorMask[2], previousColorMask[3]);
+    scissor(previousScissorBox[0], previousScissorBox[1],
+        previousScissorBox[2], previousScissorBox[3]);
+    if (scissorWasEnabled) enable(GL_SCISSOR_TEST);
+    else disable(GL_SCISSOR_TEST);
+    bindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+
+    if (frame == 300 || frame == 419) {
+        log::info("FALKANA_RED_PROBE_CLEAR frame={} active=yes clear_error=0x{:x} framebuffer_restored={} scissor_restored={} color_mask_restored=yes clear_color_restored=yes",
+            frame, clearError, previousFramebuffer, scissorWasEnabled ? "enabled" : "disabled");
+    }
+}
+
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     const bool gameThreadRoute = isAngleGameThread();
     const bool trackedSurfaceRoute = isAngleTrackedGameSurface(d, s);
@@ -1147,6 +1247,9 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
     inspectAnglePresentationState(d, s);
+    // Diagnostic-only branch: sample the window framebuffer and flash red
+    // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
+    runRedScreenPixelProbe(d, s);
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
     if (n == 1 || n % 120 == 0) {
