@@ -42,7 +42,9 @@ p.write_text(s)
 PY
 
 gclient sync --no-history
-cd "$WORKSPACE/src"
+# The gclient solution is rooted at $WORKSPACE; ANGLE source files live under
+# $WORKSPACE/src, while GN output paths are rooted at the solution root.
+cd "$WORKSPACE"
 
 # Patch the exact pinned ANGLE source used by this build. These diagnostics run
 # inside ANGLE's Vulkan WSI path and report the actual acquire/present VkResults.
