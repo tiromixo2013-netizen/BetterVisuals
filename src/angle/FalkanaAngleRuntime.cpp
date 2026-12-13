@@ -1001,7 +1001,8 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
                 if (asrBackendReady) {
                     log::info("FALKANA_ARM_ASR_VULKAN_BACKEND status=READY interface=OFFICIAL_FFXM command_buffer=READY effect_context=LAZY device_owner=ANGLE");
                 } else {
-                    log::warn("FALKANA_ARM_ASR_VULKAN_BACKEND status=UNAVAILABLE reason=FFXM_INTERFACE_OR_SHADER_PIPELINE_CONTEXT_INIT_FAILED surface_size_ready={} surface={}x{}",
+                    log::warn("FALKANA_ARM_ASR_VULKAN_BACKEND status=UNAVAILABLE stage=RUNTIME_INITIALIZE reason={} surface_size_ready={} surface={}x{}",
+                        gArmAsrVulkanRuntime.failureReason(),
                         surfaceSizeReady ? "yes" : "no", asrWidth, asrHeight);
                 }
             } else {
