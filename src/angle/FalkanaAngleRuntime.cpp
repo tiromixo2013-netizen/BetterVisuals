@@ -494,6 +494,52 @@ void captureWindowDefaultFramebufferBeforeSwap(EGLDisplay display, EGLSurface su
         log::info("FALKANA_WINDOW_FB_PIXEL event={} sample={} xy={},{} rgba={},{},{},{}",
             swapEvent, i, xs[i], ys[i], rgba[0], rgba[1], rgba[2], rgba[3]);
     }
+    // A single compact thumbnail distinguishes a genuinely rendered game frame
+    // from isolated non-black pixels. This is a one-shot read-only diagnostic at
+    // swap 300, after startup/loading has settled; it does not draw or clear.
+    if (swapEvent == 300) {
+        const std::size_t fullBytes = static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) * 4u;
+        std::vector<GLubyte> fullPixels(fullBytes);
+        readPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, fullPixels.data());
+        const GLenum thumbnailReadError = getError();
+        if (thumbnailReadError == GL_NO_ERROR) {
+            constexpr int thumbWidth = 48;
+            constexpr int thumbHeight = 27;
+            std::string ppm = "P6\\n48 27\\n255\\n";
+            ppm.reserve(ppm.size() + thumbWidth * thumbHeight * 3);
+            for (int ty = 0; ty < thumbHeight; ++ty) {
+                const int sy = std::min(height - 1, ((ty * 2 + 1) * height) / (thumbHeight * 2));
+                for (int tx = 0; tx < thumbWidth; ++tx) {
+                    const int sx = std::min(width - 1, ((tx * 2 + 1) * width) / (thumbWidth * 2));
+                    const std::size_t offset = (static_cast<std::size_t>(sy) *
+                        static_cast<std::size_t>(width) + static_cast<std::size_t>(sx)) * 4u;
+                    ppm.push_back(static_cast<char>(fullPixels[offset]));
+                    ppm.push_back(static_cast<char>(fullPixels[offset + 1]));
+                    ppm.push_back(static_cast<char>(fullPixels[offset + 2]));
+                }
+            }
+            static constexpr char b64[] =
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            std::string encoded;
+            encoded.reserve(((ppm.size() + 2) / 3) * 4);
+            for (std::size_t i = 0; i < ppm.size(); i += 3) {
+                const unsigned a = static_cast<unsigned char>(ppm[i]);
+                const unsigned b = i + 1 < ppm.size() ? static_cast<unsigned char>(ppm[i + 1]) : 0u;
+                const unsigned c = i + 2 < ppm.size() ? static_cast<unsigned char>(ppm[i + 2]) : 0u;
+                const unsigned triple = (a << 16) | (b << 8) | c;
+                encoded.push_back(b64[(triple >> 18) & 63]);
+                encoded.push_back(b64[(triple >> 12) & 63]);
+                encoded.push_back(i + 1 < ppm.size() ? b64[(triple >> 6) & 63] : '=');
+                encoded.push_back(i + 2 < ppm.size() ? b64[triple & 63] : '=');
+            }
+            log::info("FALKANA_WINDOW_FB_THUMBNAIL event={} source={}x{} thumbnail={}x{} encoding=PPM_BASE64 data={}",
+                swapEvent, width, height, thumbWidth, thumbHeight, encoded);
+        } else {
+            log::warn("FALKANA_WINDOW_FB_THUMBNAIL event={} status=READ_FAILED gl_error=0x{:x}",
+                swapEvent, thumbnailReadError);
+        }
+    }
     if (previousFramebuffer != 0) bindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
     const GLenum errorAfter = getError();
     log::info("FALKANA_WINDOW_FB_READBACK event={} status=CAPTURED surface={}x{} framebuffer_before={} framebuffer_read=0 viewport={},{},{},{} samples=3 non_black={} fnv64={:x} gl_error_before=0x{:x} gl_error_after=0x{:x} context={} method=DEFAULT_FB_PRE_SWAP_NO_FINISH_RESTORE_FBO",
