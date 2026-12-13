@@ -1774,17 +1774,31 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     // Diagnostic-only branch: sample the window framebuffer and flash red
     // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
     runRedScreenPixelProbe(d, s);
+    // Emit a pre-call marker: if ANGLE blocks inside Vulkan acquire/present,
+    // this line survives in logcat even though the post-call marker never runs.
+    const unsigned attempt = gAngleEglSwapCalls.load(std::memory_order_relaxed) + 1;
+    const auto swapStartNs = nowNs();
+    const auto swapTid = static_cast<long long>(syscall(SYS_gettid));
+    if (attempt == 1 || attempt % 120 == 0) {
+        log::info("FALKANA_ANGLE_SWAP_BEGIN attempt={} tid={} route={} display={} surface={} start_ns={}",
+            attempt, swapTid, gameThreadRoute ? "GLTHREAD" : "TRACKED_SURFACE",
+            static_cast<void*>(d), static_cast<void*>(s),
+            static_cast<unsigned long long>(swapStartNs));
+    }
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
+    const auto swapEndNs = nowNs();
+    const auto swapDurationUs = swapStartNs && swapEndNs >= swapStartNs
+        ? (swapEndNs - swapStartNs) / 1000ull : 0ull;
 #if defined(GEODE_IS_ANDROID64)
     endAndroidPresentationProbe(androidFrameId, r);
 #endif
     unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
-    if (n == 1 || n % 120 == 0) {
-        const auto tid = static_cast<long long>(syscall(SYS_gettid));
-        log::info("FALKANA_ANGLE_EGL_PRESENT swaps={} success={} egl_owner=ANGLE route={} tid={} display_match={} surface_match={}",
+    if (n == 1 || n % 120 == 0 || swapDurationUs >= 50000ull || r != EGL_TRUE) {
+        log::info("FALKANA_ANGLE_SWAP_END swaps={} success={} duration_us={} egl_owner=ANGLE route={} tid={} display_match={} surface_match={}",
             n, r == EGL_TRUE ? "yes" : "no",
+            static_cast<unsigned long long>(swapDurationUs),
             gameThreadRoute ? "GLTHREAD" : "TRACKED_SURFACE",
-            tid,
+            swapTid,
             reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() ? "yes" : "no",
             reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load() ? "yes" : "no");
     }
