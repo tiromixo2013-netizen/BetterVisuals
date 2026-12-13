@@ -80,7 +80,10 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
         m_failureReason = "angle_vk_fence_entrypoints_missing";
         return false;
     }
+    // The first dispatch resets this fence before queue submission. Start it
+    // signaled so vkResetFences is valid on frame one as well as later frames.
     VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
     if (createFence(angle.device(), &fenceInfo, nullptr, &m_fence) != VK_SUCCESS ||
         m_fence == VK_NULL_HANDLE) {
         reset();
@@ -296,23 +299,43 @@ arm::FfxmErrorCode ArmAsrVulkanRuntime::dispatch(
         resetCommand(m_commandBuffer, 0);
         return arm::FFXM_ERROR_BACKEND_API_ERROR;
     }
+    VkSubmitInfo submitInfo{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &m_commandBuffer;
+    // Acquire ANGLE's queue lock before resetting the fence. If the lock is
+    // unavailable, the still-signaled fence remains valid for the next frame.
+    if (!m_angle->lockQueue()) {
+        resetCommand(m_commandBuffer, 0);
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     if (resetFences(m_angle->device(), 1, &m_fence) != VK_SUCCESS) {
+        m_angle->unlockQueue();
+        resetCommand(m_commandBuffer, 0);
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
+    const VkResult submitResult = queueSubmit(m_angle->queue(), 1, &submitInfo, m_fence);
+    m_angle->unlockQueue();
+    if (submitResult != VK_SUCCESS) {
+        // A failed submit leaves the reset fence unsignaled. Recreate it in
+        // the signaled state so a transient queue error cannot poison retries.
+        if (m_destroyFence) m_destroyFence(m_angle->device(), m_fence, nullptr);
+        m_fence = VK_NULL_HANDLE;
+        auto createFence = reinterpret_cast<PFN_vkCreateFence>(
+            get(m_angle->device(), "vkCreateFence"));
+        VkFenceCreateInfo recoveryInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        recoveryInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+        if (!createFence || createFence(m_angle->device(), &recoveryInfo, nullptr, &m_fence) != VK_SUCCESS)
+            m_fence = VK_NULL_HANDLE;
         resetCommand(m_commandBuffer, 0);
         return arm::FFXM_ERROR_BACKEND_API_ERROR;
     }
 
-    VkSubmitInfo submitInfo{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-    submitInfo.commandBufferCount = 1;
-    submitInfo.pCommandBuffers = &m_commandBuffer;
-    if (!m_angle->lockQueue())
+    if (waitForFences(m_angle->device(), 1, &m_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        m_failureReason = "vkWaitForFences_failed";
+        m_ready = false;
         return arm::FFXM_ERROR_BACKEND_API_ERROR;
-    const VkResult submitResult = queueSubmit(m_angle->queue(), 1, &submitInfo, m_fence);
-    m_angle->unlockQueue();
-    if (submitResult != VK_SUCCESS)
-        return arm::FFXM_ERROR_BACKEND_API_ERROR;
-
-    return waitForFences(m_angle->device(), 1, &m_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS
-        ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
+    return arm::FFXM_OK;
 }
 
 void ArmAsrVulkanRuntime::reset() {
