@@ -3134,9 +3134,17 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
     const bool eglHooksReady = installAngleEglHooks();
-    log::info("FALKANA_EGL_ROUTER startup hooks={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
-        eglHooksReady ? "armed" : "blocked");
-    if (!eglHooksReady) gAngleHandoffEnabled.store(false);
+    // Cocos imports EGL through its own ELF relocation table. Arm the selective
+    // GOT route before the engine creates its first EGL display/context; global
+    // hooks alone do not redirect those already-bound imports.
+    const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();
+    log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
+        eglHooksReady ? "armed" : "blocked",
+        cocosEglGotReady ? "patched" : "blocked");
+    if (!cocosEglGotReady) {
+        rollbackAngleEglHooks();
+        gAngleHandoffEnabled.store(false);
+    }
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
 #endif
