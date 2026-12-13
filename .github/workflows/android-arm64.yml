@@ -27,38 +27,11 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Patch pinned Arm ASR Vulkan loader for ANGLE
+        run: python3 tools/patch_arm_asr_angle_vulkan.py
+
       - name: Stage pinned ANGLE Vulkan runtime (ARM64)
         run: bash tools/stage_angle_runtime.sh
-
-      - name: Stage pinned Volk Vulkan loader for Arm ASR
-        shell: bash
-        run: |
-          set -euo pipefail
-          volk_dir="third_party/Khronos/Volk"
-          mkdir -p "$(dirname "$volk_dir")"
-          git clone --no-checkout https://github.com/zeux/volk.git "$volk_dir"
-          git -C "$volk_dir" checkout --detach 0b17a763ba5643e32da1b2152f8140461b3b7345
-          test -f "$volk_dir/volk.h"
-          test -f "$volk_dir/volk.c"
-
-          # Arm ASR's VK backend includes <Volk/volk.h>; compile the loader
-          # implementation into its backend instead of relying on a missing system copy.
-          helper="third_party/ArmASR/src/backends/vk/CMakeLists.txt"
-          grep -q 'Khronos/Volk/volk.c' "$helper" || \
-            sed -i '/^add_library(Arm_ASR_backend STATIC /a target_sources(Arm_ASR_backend PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../Khronos/Volk/volk.c")' "$helper"
-          grep -q 'Khronos/Volk/volk.c' "$helper"
-
-          # Android defines __linux__ too; Arm ASR must select Android Vulkan
-          # platform declarations rather than desktop XCB/Xlib headers.
-          vk_header="third_party/ArmASR/include/host/backends/vk/ffxm_vk.h"
-          sed -i 's/#if defined(__linux__)/#if defined(__linux__) \&\& !defined(__ANDROID__)/' "$vk_header"
-          grep -F '#if defined(__linux__) && !defined(__ANDROID__)' "$vk_header"
-
-          # This backend applies C++20 compile flags to all sources. Compile
-          # Volk's C-compatible implementation as C++ to avoid -std=c++20 on C.
-          grep -q 'LANGUAGE CXX' "$helper" || \
-            sed -i '/Khronos\/Volk\/volk.c")/a set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../../../../Khronos/Volk/volk.c" PROPERTIES LANGUAGE CXX)' "$helper"
-          grep -q 'LANGUAGE CXX' "$helper"
 
       - name: Run rendering source checks
         run: |
@@ -72,47 +45,6 @@ jobs:
           python3 tools/check_vulkan_backend.py
           python3 tools/check_angle_shared_vulkan.py
           python3 tools/check_arm_asr_vulkan_path.py
-
-      - name: Select the Arm ASR HLSL compiler backend
-        run: |
-          shader_cmake="third_party/ArmASR/src/backends/vk/CMakeShadersFSR2.txt"
-          grep -q -- '-compiler=dxc' "$shader_cmake" || \
-            sed -i '/set(FSR2_HLSL_BASE_ARGS/a\    -compiler=dxc' "$shader_cmake"
-          grep -q -- '-compiler=dxc' "$shader_cmake"
-
-          # Pass include roots in the compiler's attached -Ipath form.
-          # This avoids Wine/Windows argv parsing ambiguity for split -I args.
-          helper="third_party/ArmASR/src/backends/vk/CMakeLists.txt"
-          sed -i 's/list(APPEND COMPILE_INCLUDE_ARGS "-I ${INC}")/list(APPEND COMPILE_INCLUDE_ARGS "-I${INC}")/' "$helper"
-          grep -F 'list(APPEND COMPILE_INCLUDE_ARGS "-I${INC}")' "$helper"
-
-      - name: Run Arm ASR shader compiler through Wine
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y wine64
-          compiler="third_party/ArmASR/tools/bin/FidelityFX_SC.exe"
-          mv "$compiler" "${compiler%.exe}.windows.exe"
-          cat > "$compiler" <<'EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          script_dir="$(cd "$(dirname "$0")" && pwd)"
-          wine_bin="$(command -v wine64 || command -v wine)"
-          # Convert CMake's attached Unix -I/path arguments into the
-          # two-argument form expected by FidelityFX_SC, using Wine paths.
-          args=()
-          for arg in "$@"; do
-            if [[ "$arg" == -I/* ]]; then
-              args+=("-I" "$(winepath -w "${arg#-I}")")
-            else
-              args+=("$arg")
-            fi
-          done
-          exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "${args[@]}"
-          EOF
-          chmod +x "$compiler"
-          test -x "$compiler"
-          test -f "${compiler%.exe}.windows.exe"
 
       - name: Build Android64 Geode mod
         id: build
