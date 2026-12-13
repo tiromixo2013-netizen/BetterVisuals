@@ -145,6 +145,35 @@ std::atomic<unsigned> gAngleEglMakeCurrentCalls{0};
 std::atomic<unsigned> gAngleEglSwapCalls{0};
 struct GlesRelocationRecord { std::uintptr_t slot; std::uintptr_t oldTarget; std::uintptr_t newTarget; };
 std::vector<GlesRelocationRecord> gGlesRelocationPatches;
+
+// Count the game's real GLES draw submissions at the Cocos ELF boundary.
+// These wrappers forward unchanged to ANGLE and never alter draw arguments/state.
+using AngleDrawArraysFn = void (GL_APIENTRY *)(GLenum, GLint, GLsizei);
+using AngleDrawElementsFn = void (GL_APIENTRY *)(GLenum, GLsizei, GLenum, const void*);
+AngleDrawArraysFn gAngleOriginalDrawArrays = nullptr;
+AngleDrawElementsFn gAngleOriginalDrawElements = nullptr;
+std::atomic<std::uint64_t> gCocosDrawArraysCalls{0};
+std::atomic<std::uint64_t> gCocosDrawElementsCalls{0};
+std::atomic<GLenum> gCocosLastDrawMode{0};
+std::atomic<GLsizei> gCocosLastDrawCount{0};
+
+void GL_APIENTRY traceCocosDrawArrays(GLenum mode, GLint first, GLsizei count) {
+    auto original = gAngleOriginalDrawArrays;
+    if (!original) return;
+    original(mode, first, count);
+    gCocosLastDrawMode.store(mode, std::memory_order_relaxed);
+    gCocosLastDrawCount.store(count, std::memory_order_relaxed);
+    gCocosDrawArraysCalls.fetch_add(1, std::memory_order_relaxed);
+}
+
+void GL_APIENTRY traceCocosDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    auto original = gAngleOriginalDrawElements;
+    if (!original) return;
+    original(mode, count, type, indices);
+    gCocosLastDrawMode.store(mode, std::memory_order_relaxed);
+    gCocosLastDrawCount.store(count, std::memory_order_relaxed);
+    gCocosDrawElementsCalls.fetch_add(1, std::memory_order_relaxed);
+}
 std::vector<geode::Patch*> gEglRelocationPatches;
 std::vector<geode::Hook*> gAngleEglHooks;
 using CreateWindowSurfaceFn = EGLSurface (EGLAPIENTRY *)(EGLDisplay, EGLConfig, EGLNativeWindowType, const EGLint*);
@@ -1787,6 +1816,24 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     }
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     const auto swapEndNs = nowNs();
+    static std::uint64_t lastLoggedArrays = 0;
+    static std::uint64_t lastLoggedElements = 0;
+    const auto totalArrays = gCocosDrawArraysCalls.load(std::memory_order_relaxed);
+    const auto totalElements = gCocosDrawElementsCalls.load(std::memory_order_relaxed);
+    const auto deltaArrays = totalArrays - lastLoggedArrays;
+    const auto deltaElements = totalElements - lastLoggedElements;
+    if (attempt <= 8 || attempt % 60 == 0 || deltaArrays == 0 && deltaElements == 0) {
+        log::info("FALKANA_COCOS_DRAW_SUMMARY swap_attempt={} arrays_total={} elements_total={} arrays_since_previous={} elements_since_previous={} last_mode=0x{:x} last_count={} swap_success={}",
+            attempt, static_cast<unsigned long long>(totalArrays),
+            static_cast<unsigned long long>(totalElements),
+            static_cast<unsigned long long>(deltaArrays),
+            static_cast<unsigned long long>(deltaElements),
+            gCocosLastDrawMode.load(std::memory_order_relaxed),
+            gCocosLastDrawCount.load(std::memory_order_relaxed),
+            r == EGL_TRUE ? "yes" : "no");
+    }
+    lastLoggedArrays = totalArrays;
+    lastLoggedElements = totalElements;
     const auto swapDurationUs = swapStartNs && swapEndNs >= swapStartNs
         ? (swapEndNs - swapStartNs) / 1000ull : 0ull;
 #if defined(GEODE_IS_ANDROID64)
@@ -2490,6 +2537,15 @@ bool collectGlesPatch(const ModuleInfo& m, const DynamicInfo& d, const ElfW(Rela
     if (!target || !owner || !std::strstr(owner, "angle")) {
         log::error("FALKANA_ANGLE_GLES_PATCH missing_or_non_angle_symbol={} owner={}", name, owner);
         return false;
+    }
+    // Preserve ANGLE's real entry points and instrument only Cocos draw calls.
+    // The wrappers forward arguments verbatim; all other GLES imports stay direct.
+    if (std::strcmp(name, "glDrawArrays") == 0) {
+        gAngleOriginalDrawArrays = reinterpret_cast<AngleDrawArraysFn>(target);
+        target = reinterpret_cast<void*>(&traceCocosDrawArrays);
+    } else if (std::strcmp(name, "glDrawElements") == 0) {
+        gAngleOriginalDrawElements = reinterpret_cast<AngleDrawElementsFn>(target);
+        target = reinterpret_cast<void*>(&traceCocosDrawElements);
     }
     std::uintptr_t oldTarget = 0;
     std::memcpy(&oldTarget, reinterpret_cast<const void*>(slot), sizeof(oldTarget));
