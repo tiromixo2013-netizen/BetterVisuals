@@ -1071,14 +1071,66 @@ void inspectAnglePresentationState(EGLDisplay display, EGLSurface surface) {
         isEnabled(0x0B71u) ? "yes" : "no", // GL_DEPTH_TEST
         isEnabled(0x0B90u) ? "yes" : "no"); // GL_STENCIL_TEST
 
-    // Query the clear color without reading framebuffer pixels or changing GL state.
+    // Read-only diagnostics for the active program, default framebuffer,
+    // blend state and color write mask. These queries do not mutate GL state.
     if (probe == 1) {
         using GetFloatvFn = void (*)(unsigned int, float*);
+        using GetBooleanvFn = void (*)(unsigned int, unsigned char*);
+        using GetProgramivFn = void (*)(unsigned int, unsigned int, int*);
+        using GetProgramInfoLogFn = void (*)(unsigned int, int, int*, char*);
+        using CheckFramebufferStatusFn = unsigned int (*)(unsigned int);
         auto getFloatv = reinterpret_cast<GetFloatvFn>(
             gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glGetFloatv") : nullptr);
+        auto getBooleanv = reinterpret_cast<GetBooleanvFn>(
+            gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glGetBooleanv") : nullptr);
+        auto getProgramiv = reinterpret_cast<GetProgramivFn>(
+            gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glGetProgramiv") : nullptr);
+        auto getProgramInfoLog = reinterpret_cast<GetProgramInfoLogFn>(
+            gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glGetProgramInfoLog") : nullptr);
+        auto checkFramebufferStatus = reinterpret_cast<CheckFramebufferStatusFn>(
+            gAngleGlesHandle ? dlsym(gAngleGlesHandle, "glCheckFramebufferStatus") : nullptr);
+
         float clearColor[4]{};
+        unsigned char colorMask[4]{};
+        int blendSrcRgb = -1, blendDstRgb = -1, blendSrcAlpha = -1, blendDstAlpha = -1;
+        int blendEquationRgb = -1, blendEquationAlpha = -1;
+        int activeTexture = -1, texture2d = -1;
+        if (getFloatv) getFloatv(0x0C22u, clearColor); // GL_COLOR_CLEAR_VALUE
+        if (getBooleanv) getBooleanv(0x0C23u, colorMask); // GL_COLOR_WRITEMASK
+        getIntegerv(0x80C9u, &blendSrcRgb);      // GL_BLEND_SRC_RGB
+        getIntegerv(0x80C8u, &blendDstRgb);      // GL_BLEND_DST_RGB
+        getIntegerv(0x80CBu, &blendSrcAlpha);    // GL_BLEND_SRC_ALPHA
+        getIntegerv(0x80CAu, &blendDstAlpha);    // GL_BLEND_DST_ALPHA
+        getIntegerv(0x8009u, &blendEquationRgb); // GL_BLEND_EQUATION_RGB
+        getIntegerv(0x883Du, &blendEquationAlpha); // GL_BLEND_EQUATION_ALPHA
+        getIntegerv(0x84E0u, &activeTexture);    // GL_ACTIVE_TEXTURE
+        getIntegerv(0x8069u, &texture2d);        // GL_TEXTURE_BINDING_2D
+
+        const unsigned int framebufferStatus = checkFramebufferStatus
+            ? checkFramebufferStatus(0x8D40u) // GL_FRAMEBUFFER
+            : 0u;
+        int linkStatus = -1, infoLogLength = 0;
+        if (program > 0 && getProgramiv) {
+            getProgramiv(static_cast<unsigned int>(program), 0x8B82u, &linkStatus); // GL_LINK_STATUS
+            getProgramiv(static_cast<unsigned int>(program), 0x8B84u, &infoLogLength); // GL_INFO_LOG_LENGTH
+        }
+        log::info("FALKANA_ANGLE_OUTPUT_DIAGNOSTIC framebuffer_status=0x{:x} framebuffer_complete={} current_program={} link_status={} program_log_length={} color_mask={},{},{},{} blend_src={}/{} blend_dst={}/{} blend_equation={}/{} active_texture=0x{:x} texture_2d={}",
+            framebufferStatus, framebufferStatus == 0x8CD5u ? "yes" : "no",
+            program, linkStatus, infoLogLength,
+            colorMask[0] ? 1 : 0, colorMask[1] ? 1 : 0,
+            colorMask[2] ? 1 : 0, colorMask[3] ? 1 : 0,
+            blendSrcRgb, blendSrcAlpha, blendDstRgb, blendDstAlpha,
+            blendEquationRgb, blendEquationAlpha, activeTexture, texture2d);
+
+        if (program > 0 && linkStatus == 0 && infoLogLength > 1 && getProgramInfoLog) {
+            char infoLog[1024]{};
+            int written = 0;
+            getProgramInfoLog(static_cast<unsigned int>(program),
+                static_cast<int>(sizeof(infoLog) - 1), &written, infoLog);
+            log::error("FALKANA_ANGLE_PROGRAM_LINK_FAILURE program={} info={}",
+                program, infoLog);
+        }
         if (getFloatv) {
-            getFloatv(0x0C22u, clearColor); // GL_COLOR_CLEAR_VALUE
             log::info("FALKANA_ANGLE_CLEAR_STATE framebuffer={} program={} clear_color={},{},{},{}",
                 framebuffer, program, clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
         } else {
