@@ -7,6 +7,7 @@ on:
       - feature/gles-fg-2-smart-frame-pacing
       - rebuild/vulkan-angle-sgsr2-arm-asr
       - integration/angle-shared-resource-bridge
+      - fix/angle-asr-cocos-egl-routing
       - feature/angle-shared-vulkan-device
   pull_request:
     branches:
