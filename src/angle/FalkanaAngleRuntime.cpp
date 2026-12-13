@@ -152,26 +152,30 @@ using AngleDrawArraysFn = void (GL_APIENTRY *)(GLenum, GLint, GLsizei);
 using AngleDrawElementsFn = void (GL_APIENTRY *)(GLenum, GLsizei, GLenum, const void*);
 AngleDrawArraysFn gAngleOriginalDrawArrays = nullptr;
 AngleDrawElementsFn gAngleOriginalDrawElements = nullptr;
+std::atomic<std::uint64_t> gCocosDrawArraysAttempts{0};
+std::atomic<std::uint64_t> gCocosDrawElementsAttempts{0};
 std::atomic<std::uint64_t> gCocosDrawArraysCalls{0};
 std::atomic<std::uint64_t> gCocosDrawElementsCalls{0};
 std::atomic<GLenum> gCocosLastDrawMode{0};
 std::atomic<GLsizei> gCocosLastDrawCount{0};
 
 void GL_APIENTRY traceCocosDrawArrays(GLenum mode, GLint first, GLsizei count) {
+    gCocosDrawArraysAttempts.fetch_add(1, std::memory_order_relaxed);
+    gCocosLastDrawMode.store(mode, std::memory_order_relaxed);
+    gCocosLastDrawCount.store(count, std::memory_order_relaxed);
     auto original = gAngleOriginalDrawArrays;
     if (!original) return;
     original(mode, first, count);
-    gCocosLastDrawMode.store(mode, std::memory_order_relaxed);
-    gCocosLastDrawCount.store(count, std::memory_order_relaxed);
     gCocosDrawArraysCalls.fetch_add(1, std::memory_order_relaxed);
 }
 
 void GL_APIENTRY traceCocosDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    gCocosDrawElementsAttempts.fetch_add(1, std::memory_order_relaxed);
+    gCocosLastDrawMode.store(mode, std::memory_order_relaxed);
+    gCocosLastDrawCount.store(count, std::memory_order_relaxed);
     auto original = gAngleOriginalDrawElements;
     if (!original) return;
     original(mode, count, type, indices);
-    gCocosLastDrawMode.store(mode, std::memory_order_relaxed);
-    gCocosLastDrawCount.store(count, std::memory_order_relaxed);
     gCocosDrawElementsCalls.fetch_add(1, std::memory_order_relaxed);
 }
 std::vector<geode::Patch*> gEglRelocationPatches;
@@ -1820,11 +1824,15 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     static std::uint64_t lastLoggedElements = 0;
     const auto totalArrays = gCocosDrawArraysCalls.load(std::memory_order_relaxed);
     const auto totalElements = gCocosDrawElementsCalls.load(std::memory_order_relaxed);
+    const auto attemptsArrays = gCocosDrawArraysAttempts.load(std::memory_order_relaxed);
+    const auto attemptsElements = gCocosDrawElementsAttempts.load(std::memory_order_relaxed);
     const auto deltaArrays = totalArrays - lastLoggedArrays;
     const auto deltaElements = totalElements - lastLoggedElements;
     if (attempt <= 8 || attempt % 60 == 0 || deltaArrays == 0 && deltaElements == 0) {
-        log::info("FALKANA_COCOS_DRAW_SUMMARY swap_attempt={} arrays_total={} elements_total={} arrays_since_previous={} elements_since_previous={} last_mode=0x{:x} last_count={} swap_success={}",
-            attempt, static_cast<unsigned long long>(totalArrays),
+        log::info("FALKANA_COCOS_DRAW_SUMMARY swap_attempt={} arrays_attempts={} elements_attempts={} arrays_completed={} elements_completed={} arrays_since_previous={} elements_since_previous={} last_mode=0x{:x} last_count={} swap_success={}",
+            attempt, static_cast<unsigned long long>(attemptsArrays),
+            static_cast<unsigned long long>(attemptsElements),
+            static_cast<unsigned long long>(totalArrays),
             static_cast<unsigned long long>(totalElements),
             static_cast<unsigned long long>(deltaArrays),
             static_cast<unsigned long long>(deltaElements),
@@ -3051,9 +3059,13 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             using GetIntegervFn = void (*)(unsigned int, int*);
             using GetFloatvFn = void (*)(unsigned int, float*);
             using IsEnabledFn = unsigned char (*)(unsigned int);
+            using GetErrorFn = unsigned int (GL_APIENTRY *)();
+            using ReadPixelsFn = void (GL_APIENTRY *)(int, int, int, int, unsigned int, unsigned int, void*);
             auto getInt = reinterpret_cast<GetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
             auto getFloat = reinterpret_cast<GetFloatvFn>(dlsym(gAngleGlesHandle, "glGetFloatv"));
             auto isEnabled = reinterpret_cast<IsEnabledFn>(dlsym(gAngleGlesHandle, "glIsEnabled"));
+            auto getError = reinterpret_cast<GetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
+            auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, ("gl" "Read" "Pixels")));
             if (getInt && getFloat && isEnabled) {
                 int program = -1, framebuffer = -1, arrayBuffer = -1, elementBuffer = -1;
                 int viewport[4]{}, activeTexture = -1, texture2d = -1;
@@ -3077,6 +3089,48 @@ class $modify(FalkanaProbeDirector, CCDirector) {
                     isEnabled(0x0BE2u) ? "yes" : "no",
                     isEnabled(0x0C11u) ? "yes" : "no",
                     clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+
+                // Sample the framebuffer Cocos actually left bound after drawing.
+                // This is read-only, runs on the drawScene/GL thread, and avoids
+                // glFinish or framebuffer rebinding to keep the probe low-impact.
+                if (readPixels && getError && viewport[2] > 0 && viewport[3] > 0) {
+                    const int xs[3] = {
+                        viewport[0] + viewport[2] / 4,
+                        viewport[0] + viewport[2] / 2,
+                        viewport[0] + (viewport[2] * 3) / 4
+                    };
+                    const int ys[3] = {
+                        viewport[1] + viewport[3] / 4,
+                        viewport[1] + viewport[3] / 2,
+                        viewport[1] + (viewport[3] * 3) / 4
+                    };
+                    const unsigned int errorBefore = getError();
+                    unsigned nonBlack = 0;
+                    std::uint64_t pixelHash = 1469598103934665603ull;
+                    for (int sample = 0; sample < 3; ++sample) {
+                        GLubyte pixel[4]{};
+                        readPixels(xs[sample], ys[sample], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+                        if (pixel[0] || pixel[1] || pixel[2]) ++nonBlack;
+                        for (const GLubyte channel : pixel) {
+                            pixelHash ^= channel;
+                            pixelHash *= 1099511628211ull;
+                        }
+                        log::info("FALKANA_POST_SCENE_PIXEL frame={} sample={} xy={},{} rgba={},{},{},{}",
+                            postSceneFrame, sample, xs[sample], ys[sample],
+                            pixel[0], pixel[1], pixel[2], pixel[3]);
+                    }
+                    const unsigned int errorAfter = getError();
+                    log::info("FALKANA_POST_SCENE_READBACK frame={} framebuffer={} viewport={},{},{},{} samples=3 non_black={} fnv64={:x} gl_error_before=0x{:x} gl_error_after=0x{:x} context={} surface={} method=BOUND_FBO_NO_FINISH_NO_REBIND",
+                        postSceneFrame, framebuffer,
+                        viewport[0], viewport[1], viewport[2], viewport[3],
+                        nonBlack, pixelHash, errorBefore, errorAfter,
+                        reinterpret_cast<void*>(gCocosCurrentContext.load()),
+                        reinterpret_cast<void*>(gCocosCurrentSurface.load()));
+                } else {
+                    log::warn("FALKANA_POST_SCENE_READBACK frame={} status=SKIPPED read_pixels={} get_error={} viewport={}x{}",
+                        postSceneFrame, readPixels ? "yes" : "no", getError ? "yes" : "no",
+                        viewport[2], viewport[3]);
+                }
             } else {
                 log::warn("FALKANA_POST_SCENE_GL_STATE frame={} status=SKIPPED reason=ANGLE_QUERY_ENTRYPOINT_MISSING",
                     postSceneFrame);
