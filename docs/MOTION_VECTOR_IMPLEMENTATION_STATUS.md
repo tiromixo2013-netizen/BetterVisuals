@@ -12,6 +12,7 @@ The Android code now captures per-sprite screen-space quad positions for consecu
 - The sidecar emits current-minus-previous NDC displacement as triangles into a bounded GLES RGBA16F texture.
 - Upload capacity is kept triangle-aligned and the mapped-buffer path avoids a temporary CPU upload copy when available.
 - Motion confidence is conservative: 0.65 for small displacements, 0.35 for larger changes, and 0.15 for very large jumps. It is intentionally never 1.0 because the data is an approximation.
+- The confidence channel is preserved through SGSR2 velocity encoding and multiplied into SGSR2's depth-clip confidence. Pixels without a valid sprite sample use a low-confidence fallback rather than being treated as fully trusted motion.
 
 ## Known coverage limits
 
