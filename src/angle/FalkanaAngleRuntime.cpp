@@ -257,6 +257,11 @@ std::atomic<std::uintptr_t> gLastGlWindow{0}, gLastGlSurface{0}, gLastGlDisplay{
 std::atomic<int> gLastNativeWidth{0}, gLastNativeHeight{0}, gLastNativeFormat{0};
 std::atomic<int> gLastSurfaceWidth{0}, gLastSurfaceHeight{0};
 std::atomic<int> gLastRed{0}, gLastGreen{0}, gLastBlue{0}, gLastAlpha{0}, gLastDepth{0}, gLastStencil{0};
+std::atomic<unsigned> gAngleWindowSurfaceCount{0};
+std::atomic<std::uintptr_t> gAngleNativeWindow{0}, gAngleWindowConfig{0};
+std::atomic<int> gAngleNativeVisual{0}, gAngleConfigId{0};
+std::atomic<int> gAngleNativeFormatBefore{0}, gAngleNativeFormatAfter{0};
+std::atomic<unsigned> gDeepCaptureCount{0};
 
 EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
     EGLDisplay display, EGLConfig config, EGLNativeWindowType window, const EGLint* attributes
@@ -921,6 +926,27 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
 #if defined(GEODE_IS_ANDROID64)
         if (window) nativeFormatAfter = ANativeWindow_getFormat(reinterpret_cast<ANativeWindow*>(window));
 #endif
+        if (surface != EGL_NO_SURFACE && window) {
+            gAngleWindowSurfaceCount.fetch_add(1);
+            gAngleNativeWindow.store(reinterpret_cast<std::uintptr_t>(window));
+            gAngleWindowConfig.store(reinterpret_cast<std::uintptr_t>(config));
+            gAngleNativeVisual.store(visual);
+            gAngleConfigId.store(configId);
+            gAngleNativeFormatBefore.store(nativeFormatBefore);
+            gAngleNativeFormatAfter.store(nativeFormatAfter);
+            gLastGlWindow.store(reinterpret_cast<std::uintptr_t>(window));
+            gLastGlSurface.store(reinterpret_cast<std::uintptr_t>(surface));
+            gLastGlDisplay.store(reinterpret_cast<std::uintptr_t>(d));
+            gLastGlContext.store(reinterpret_cast<std::uintptr_t>(
+                gAngle_eglGetCurrentContext ? gAngle_eglGetCurrentContext() : EGL_NO_CONTEXT));
+            gLastNativeWidth.store(nativeWidth);
+            gLastNativeHeight.store(nativeHeight);
+            gLastNativeFormat.store(nativeFormatAfter);
+            gLastSurfaceWidth.store(width);
+            gLastSurfaceHeight.store(height);
+            gLastRed.store(configRed); gLastGreen.store(configGreen);
+            gLastBlue.store(configBlue); gLastAlpha.store(configAlpha);
+        }
         const EGLint error = gAngle_eglGetError ? gAngle_eglGetError() : EGL_NOT_INITIALIZED;
         log::info("FALKANA_ANGLE_EGL_WINDOW_SURFACE success={} surface={} native_window={} native_size={}x{} native_format_before={} native_format_after={} geometry_result={} config_id={} native_visual_id={} visual_match={} surface_size={}x{} surface_bits=0x{:x} egl_error=0x{:x}",
             surface != EGL_NO_SURFACE ? "yes" : "no", static_cast<void*>(surface),
@@ -1140,6 +1166,413 @@ void inspectAnglePresentationState(EGLDisplay display, EGLSurface surface) {
 }
 
 
+
+void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
+#if defined(GEODE_IS_ANDROID64)
+    const unsigned capture = gDeepCaptureCount.fetch_add(1) + 1;
+    if (capture > 2) return;
+
+    const EGLContext context = gAngle_eglGetCurrentContext
+        ? gAngle_eglGetCurrentContext() : EGL_NO_CONTEXT;
+    const EGLSurface drawSurface = gAngle_eglGetCurrentSurface
+        ? gAngle_eglGetCurrentSurface(EGL_DRAW) : EGL_NO_SURFACE;
+    const EGLSurface readSurface = gAngle_eglGetCurrentSurface
+        ? gAngle_eglGetCurrentSurface(EGL_READ) : EGL_NO_SURFACE;
+    const EGLDisplay currentDisplay = gAngle_eglGetCurrentDisplay
+        ? gAngle_eglGetCurrentDisplay() : EGL_NO_DISPLAY;
+    const auto tid = static_cast<long long>(syscall(SYS_gettid));
+    const auto threadName = currentThreadName();
+    EGLint surfaceWidth = 0, surfaceHeight = 0, renderBuffer = -1, swapBehavior = -1;
+    EGLint contextClientType = -1, contextClientVersion = -1, contextConfigId = -1;
+    const EGLBoolean widthOk = gAngle_eglQuerySurface
+        ? gAngle_eglQuerySurface(display, surface, EGL_WIDTH, &surfaceWidth) : EGL_FALSE;
+    const EGLBoolean heightOk = gAngle_eglQuerySurface
+        ? gAngle_eglQuerySurface(display, surface, EGL_HEIGHT, &surfaceHeight) : EGL_FALSE;
+    if (gAngle_eglQuerySurface) {
+        (void)gAngle_eglQuerySurface(display, surface, EGL_RENDER_BUFFER, &renderBuffer);
+        (void)gAngle_eglQuerySurface(display, surface, EGL_SWAP_BEHAVIOR, &swapBehavior);
+    }
+    if (gAngle_eglQueryContext && context != EGL_NO_CONTEXT) {
+        (void)gAngle_eglQueryContext(display, context, EGL_CONTEXT_CLIENT_TYPE, &contextClientType);
+        (void)gAngle_eglQueryContext(display, context, EGL_CONTEXT_CLIENT_VERSION, &contextClientVersion);
+        (void)gAngle_eglQueryContext(display, context, EGL_CONFIG_ID, &contextConfigId);
+    }
+    const char* eglVendor = gAngle_eglQueryString ? gAngle_eglQueryString(display, EGL_VENDOR) : nullptr;
+    const char* eglVersion = gAngle_eglQueryString ? gAngle_eglQueryString(display, EGL_VERSION) : nullptr;
+    const char* eglExtensions = gAngle_eglQueryString ? gAngle_eglQueryString(display, EGL_EXTENSIONS) : nullptr;
+    log::info("FALKANA_DEEP_EGL capture={} tid={} thread={} display={} current_display={} context={} draw_surface={} read_surface={} requested_surface={} size_ok={}/{} size={}x{} render_buffer=0x{:x} swap_behavior=0x{:x} context_client_type=0x{:x} context_client_version={} context_config_id={} egl_vendor={} egl_version={}",
+        capture, tid, threadName, static_cast<void*>(display), static_cast<void*>(currentDisplay),
+        static_cast<void*>(context), static_cast<void*>(drawSurface), static_cast<void*>(readSurface),
+        static_cast<void*>(surface), widthOk == EGL_TRUE ? "yes" : "no",
+        heightOk == EGL_TRUE ? "yes" : "no", surfaceWidth, surfaceHeight,
+        renderBuffer, swapBehavior, contextClientType, contextClientVersion, contextConfigId,
+        eglVendor ? eglVendor : "unknown", eglVersion ? eglVersion : "unknown");
+    if (eglExtensions) {
+        log::info("FALKANA_DEEP_EGL_EXTENSIONS capture={} value={}", capture, eglExtensions);
+    }
+
+    auto* nativeWindow = reinterpret_cast<ANativeWindow*>(gAngleNativeWindow.load());
+    if (nativeWindow) {
+        const int nw = ANativeWindow_getWidth(nativeWindow);
+        const int nh = ANativeWindow_getHeight(nativeWindow);
+        const int nf = ANativeWindow_getFormat(nativeWindow);
+        log::info("FALKANA_DEEP_NATIVE_WINDOW capture={} ptr={} width={} height={} format={} visual_id={} config_id={} format_before={} format_after={} surface_create_count={}",
+            capture, static_cast<void*>(nativeWindow), nw, nh, nf,
+            gAngleNativeVisual.load(), gAngleConfigId.load(),
+            gAngleNativeFormatBefore.load(), gAngleNativeFormatAfter.load(),
+            gAngleWindowSurfaceCount.load());
+    } else {
+        log::warn("FALKANA_DEEP_NATIVE_WINDOW capture={} status=UNAVAILABLE reason=ANGLE_WINDOW_POINTER_NOT_CAPTURED", capture);
+    }
+
+    using GetStringFn = const GLubyte* (GL_APIENTRYP)(GLenum);
+    using GetIntegervFn = void (GL_APIENTRYP)(GLenum, GLint*);
+    using GetFloatvFn = void (GL_APIENTRYP)(GLenum, GLfloat*);
+    using GetBooleanvFn = void (GL_APIENTRYP)(GLenum, GLboolean*);
+    using IsEnabledFn = GLboolean (GL_APIENTRYP)(GLenum);
+    using GetErrorFn = GLenum (GL_APIENTRYP)();
+    using GetProgramivFn = void (GL_APIENTRYP)(GLuint, GLenum, GLint*);
+    using GetAttachedShadersFn = void (GL_APIENTRYP)(GLuint, GLsizei, GLsizei*, GLuint*);
+    using GetShaderivFn = void (GL_APIENTRYP)(GLuint, GLenum, GLint*);
+    using GetShaderInfoLogFn = void (GL_APIENTRYP)(GLuint, GLsizei, GLsizei*, GLchar*);
+    using GetShaderSourceFn = void (GL_APIENTRYP)(GLuint, GLsizei, GLsizei*, GLchar*);
+    using GetActiveAttribFn = void (GL_APIENTRYP)(GLuint, GLuint, GLsizei, GLsizei*, GLint*, GLenum*, GLchar*);
+    using GetActiveUniformFn = void (GL_APIENTRYP)(GLuint, GLuint, GLsizei, GLsizei*, GLint*, GLenum*, GLchar*);
+    using GetAttribLocationFn = GLint (GL_APIENTRYP)(GLuint, const GLchar*);
+    using GetUniformLocationFn = GLint (GL_APIENTRYP)(GLuint, const GLchar*);
+    using GetVertexAttribivFn = void (GL_APIENTRYP)(GLuint, GLenum, GLint*);
+    using ActiveTextureFn = void (GL_APIENTRYP)(GLenum);
+    using BindFramebufferFn = void (GL_APIENTRYP)(GLenum, GLuint);
+    using CheckFramebufferStatusFn = GLenum (GL_APIENTRYP)(GLenum);
+    using GetFramebufferAttachmentParameterivFn = void (GL_APIENTRYP)(GLenum, GLenum, GLenum, GLint*);
+    using FinishFn = void (GL_APIENTRYP)();
+    using ReadPixelsFn = void (GL_APIENTRYP)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
+
+    auto sym = [&](const char* name) -> void* {
+        return gAngleGlesHandle ? dlsym(gAngleGlesHandle, name) : nullptr;
+    };
+    auto getString = reinterpret_cast<GetStringFn>(sym("glGetString"));
+    auto getInt = reinterpret_cast<GetIntegervFn>(sym("glGetIntegerv"));
+    auto getFloat = reinterpret_cast<GetFloatvFn>(sym("glGetFloatv"));
+    auto getBool = reinterpret_cast<GetBooleanvFn>(sym("glGetBooleanv"));
+    auto isEnabled = reinterpret_cast<IsEnabledFn>(sym("glIsEnabled"));
+    auto getError = reinterpret_cast<GetErrorFn>(sym("glGetError"));
+    auto getProgramiv = reinterpret_cast<GetProgramivFn>(sym("glGetProgramiv"));
+    auto getAttachedShaders = reinterpret_cast<GetAttachedShadersFn>(sym("glGetAttachedShaders"));
+    auto getShaderiv = reinterpret_cast<GetShaderivFn>(sym("glGetShaderiv"));
+    auto getShaderInfoLog = reinterpret_cast<GetShaderInfoLogFn>(sym("glGetShaderInfoLog"));
+    auto getShaderSource = reinterpret_cast<GetShaderSourceFn>(sym("glGetShaderSource"));
+    auto getActiveAttrib = reinterpret_cast<GetActiveAttribFn>(sym("glGetActiveAttrib"));
+    auto getActiveUniform = reinterpret_cast<GetActiveUniformFn>(sym("glGetActiveUniform"));
+    auto getAttribLocation = reinterpret_cast<GetAttribLocationFn>(sym("glGetAttribLocation"));
+    auto getUniformLocation = reinterpret_cast<GetUniformLocationFn>(sym("glGetUniformLocation"));
+    auto getVertexAttribiv = reinterpret_cast<GetVertexAttribivFn>(sym("glGetVertexAttribiv"));
+    auto activeTexture = reinterpret_cast<ActiveTextureFn>(sym("glActiveTexture"));
+    auto bindFramebuffer = reinterpret_cast<BindFramebufferFn>(sym("glBindFramebuffer"));
+    auto checkFramebufferStatus = reinterpret_cast<CheckFramebufferStatusFn>(sym("glCheckFramebufferStatus"));
+    auto getFramebufferAttachment = reinterpret_cast<GetFramebufferAttachmentParameterivFn>(sym("glGetFramebufferAttachmentParameteriv"));
+    auto finish = reinterpret_cast<FinishFn>(sym("glFinish"));
+    auto readPixels = reinterpret_cast<ReadPixelsFn>(sym(("gl" "Read" "Pixels")));
+    if (!getString || !getInt || !getError) {
+        log::error("FALKANA_DEEP_GL capture={} status=ABORT reason=CORE_QUERY_ENTRYPOINT_MISSING get_string={} get_integer={} get_error={}",
+            capture, getString ? "yes" : "no", getInt ? "yes" : "no", getError ? "yes" : "no");
+        return;
+    }
+
+    const auto glVendor = reinterpret_cast<const char*>(getString(GL_VENDOR));
+    const auto glRenderer = reinterpret_cast<const char*>(getString(GL_RENDERER));
+    const auto glVersion = reinterpret_cast<const char*>(getString(GL_VERSION));
+    const auto glslVersion = reinterpret_cast<const char*>(getString(0x8B8Cu));
+    const auto glExtensions = reinterpret_cast<const char*>(getString(GL_EXTENSIONS));
+    GLint maxTexture = 0, maxCube = 0, maxRenderbuffer = 0, maxAttribs = 0;
+    GLint maxCombinedUnits = 0, maxFragmentUnits = 0, maxVertexUnits = 0;
+    GLint maxVaryings = 0, maxVertexUniforms = 0, maxFragmentUniforms = 0;
+    getInt(0x0D33u, &maxTexture);
+    getInt(0x851Cu, &maxCube);
+    getInt(0x84E8u, &maxRenderbuffer);
+    getInt(0x8869u, &maxAttribs);
+    getInt(0x8B4Du, &maxCombinedUnits);
+    getInt(0x8872u, &maxFragmentUnits);
+    getInt(0x8B4Cu, &maxVertexUnits);
+    getInt(0x8DFCu, &maxVaryings);
+    getInt(0x8DFBu, &maxVertexUniforms);
+    getInt(0x8DFDu, &maxFragmentUniforms);
+    log::info("FALKANA_DEEP_GL_DEVICE capture={} vendor={} renderer={} version={} glsl={} limits_texture={} cube={} renderbuffer={} attribs={} texture_units_combined={} fragment={} vertex={} varyings={} vertex_uniform_vectors={} fragment_uniform_vectors={}",
+        capture, glVendor ? glVendor : "unknown", glRenderer ? glRenderer : "unknown",
+        glVersion ? glVersion : "unknown", glslVersion ? glslVersion : "unknown",
+        maxTexture, maxCube, maxRenderbuffer, maxAttribs, maxCombinedUnits,
+        maxFragmentUnits, maxVertexUnits, maxVaryings, maxVertexUniforms, maxFragmentUniforms);
+    if (glExtensions) log::info("FALKANA_DEEP_GL_EXTENSIONS capture={} value={}", capture, glExtensions);
+
+    GLint framebuffer = 0, program = 0, arrayBuffer = 0, elementBuffer = 0;
+    GLint viewport[4]{}, scissor[4]{}, activeUnit = 0, packAlignment = 0, unpackAlignment = 0;
+    GLint depthFunc = 0, cullMode = 0, frontFace = 0, blendSrcRgb = 0, blendDstRgb = 0;
+    GLint blendSrcAlpha = 0, blendDstAlpha = 0, blendEqRgb = 0, blendEqAlpha = 0;
+    GLint renderbuffer = 0, currentActiveTexture = 0;
+    GLfloat clearColor[4]{}, lineWidth = 0.f, depthRange[2]{};
+    GLboolean colorMask[4]{}, depthMask = GL_FALSE, stencilMask = GL_FALSE;
+    getInt(0x8CA6u, &framebuffer);
+    getInt(0x8B8Du, &program);
+    getInt(0x8894u, &arrayBuffer);
+    getInt(0x8895u, &elementBuffer);
+    getInt(0x0BA2u, viewport);
+    getInt(0x0C10u, scissor);
+    getInt(0x84E0u, &activeUnit);
+    getInt(0x0D05u, &packAlignment);
+    getInt(0x0CF5u, &unpackAlignment);
+    getInt(0x0B74u, &depthFunc);
+    getInt(0x0B45u, &cullMode);
+    getInt(0x0B46u, &frontFace);
+    getInt(0x80C9u, &blendSrcRgb);
+    getInt(0x80C8u, &blendDstRgb);
+    getInt(0x80CBu, &blendSrcAlpha);
+    getInt(0x80CAu, &blendDstAlpha);
+    getInt(0x8009u, &blendEqRgb);
+    getInt(0x883Du, &blendEqAlpha);
+    getInt(0x8CA7u, &renderbuffer);
+    if (getFloat) {
+        getFloat(0x0C22u, clearColor);
+        getFloat(0x0B70u, depthRange);
+        getFloat(0x0B21u, &lineWidth);
+    }
+    if (getBool) {
+        getBool(0x0C23u, colorMask);
+        getBool(0x0B72u, &depthMask);
+        getBool(0x0B98u, &stencilMask);
+    }
+    log::info("FALKANA_DEEP_GL_STATE capture={} tid={} thread={} context={} surface={} framebuffer={} program={} array_buffer={} element_buffer={} renderbuffer={} viewport={},{},{},{} scissor={},{},{},{} active_texture=0x{:x} pack={} unpack={} clear_color={},{},{},{} color_mask={},{},{},{} depth_mask={} depth_func=0x{:x} depth_range={},{} stencil_mask={} cull={} cull_mode=0x{:x} front_face=0x{:x} blend={} blend_src={}/{} blend_dst={}/{} blend_equation={}/{} line_width={}",
+        capture, tid, threadName, static_cast<void*>(context), static_cast<void*>(surface),
+        framebuffer, program, arrayBuffer, elementBuffer, renderbuffer,
+        viewport[0], viewport[1], viewport[2], viewport[3],
+        scissor[0], scissor[1], scissor[2], scissor[3], activeUnit, packAlignment, unpackAlignment,
+        clearColor[0], clearColor[1], clearColor[2], clearColor[3],
+        colorMask[0] ? 1 : 0, colorMask[1] ? 1 : 0, colorMask[2] ? 1 : 0, colorMask[3] ? 1 : 0,
+        depthMask ? 1 : 0, depthFunc, depthRange[0], depthRange[1],
+        stencilMask ? 1 : 0, isEnabled && isEnabled(0x0B44u) ? "yes" : "no", cullMode,
+        frontFace, isEnabled && isEnabled(0x0BE2u) ? "yes" : "no",
+        blendSrcRgb, blendSrcAlpha, blendDstRgb, blendDstAlpha, blendEqRgb, blendEqAlpha, lineWidth);
+    log::info("FALKANA_DEEP_GL_ENABLES capture={} scissor={} depth={} stencil={} blend={} cull={} dither={} polygon_offset={} sample_alpha_to_coverage={}",
+        capture, isEnabled && isEnabled(0x0C11u) ? "yes" : "no",
+        isEnabled && isEnabled(0x0B71u) ? "yes" : "no",
+        isEnabled && isEnabled(0x0B90u) ? "yes" : "no",
+        isEnabled && isEnabled(0x0BE2u) ? "yes" : "no",
+        isEnabled && isEnabled(0x0B44u) ? "yes" : "no",
+        isEnabled && isEnabled(0x0BD0u) ? "yes" : "no",
+        isEnabled && isEnabled(0x8037u) ? "yes" : "no",
+        isEnabled && isEnabled(0x809Eu) ? "yes" : "no");
+
+    if (framebuffer != 0 && getFramebufferAttachment) {
+        GLint colorType = -1, colorName = -1, depthType = -1, depthName = -1;
+        getFramebufferAttachment(0x8D40u, 0x8CE0u, 0x8CD0u, &colorType);
+        getFramebufferAttachment(0x8D40u, 0x8CE0u, 0x8CD1u, &colorName);
+        getFramebufferAttachment(0x8D40u, 0x8D00u, 0x8CD0u, &depthType);
+        getFramebufferAttachment(0x8D40u, 0x8D00u, 0x8CD1u, &depthName);
+        const GLenum status = checkFramebufferStatus ? checkFramebufferStatus(0x8D40u) : 0;
+        log::info("FALKANA_DEEP_GL_FBO capture={} status=0x{:x} color_type=0x{:x} color_name={} depth_type=0x{:x} depth_name={}",
+            capture, status, colorType, colorName, depthType, depthName);
+    } else {
+        const GLenum status = checkFramebufferStatus ? checkFramebufferStatus(0x8D40u) : 0;
+        log::info("FALKANA_DEEP_GL_FBO capture={} target=DEFAULT status=0x{:x}", capture, status);
+    }
+
+    if (program > 0 && getProgramiv) {
+        GLint link = -1, attachedCount = 0, activeAttribs = 0, activeUniforms = 0;
+        GLint attribNameMax = 0, uniformNameMax = 0, programLogLength = 0;
+        getProgramiv(static_cast<GLuint>(program), 0x8B82u, &link);
+        getProgramiv(static_cast<GLuint>(program), 0x8B85u, &attachedCount);
+        getProgramiv(static_cast<GLuint>(program), 0x8B89u, &activeAttribs);
+        getProgramiv(static_cast<GLuint>(program), 0x8B86u, &activeUniforms);
+        getProgramiv(static_cast<GLuint>(program), 0x8B8Au, &attribNameMax);
+        getProgramiv(static_cast<GLuint>(program), 0x8B87u, &uniformNameMax);
+        getProgramiv(static_cast<GLuint>(program), 0x8B84u, &programLogLength);
+        log::info("FALKANA_DEEP_GL_PROGRAM capture={} program={} link={} attached_shaders={} active_attribs={} active_uniforms={} attrib_name_max={} uniform_name_max={} log_length={}",
+            capture, program, link, attachedCount, activeAttribs, activeUniforms,
+            attribNameMax, uniformNameMax, programLogLength);
+        if (link == 0 && programLogLength > 0) {
+            using GetProgramInfoLogFn = void (GL_APIENTRYP)(GLuint, GLsizei, GLsizei*, GLchar*);
+            auto getProgramInfoLog = reinterpret_cast<GetProgramInfoLogFn>(sym("glGetProgramInfoLog"));
+            if (getProgramInfoLog) {
+                char info[2048]{}; GLsizei written = 0;
+                getProgramInfoLog(static_cast<GLuint>(program), sizeof(info)-1, &written, info);
+                log::error("FALKANA_DEEP_GL_PROGRAM_LOG capture={} program={} text={}", capture, program, info);
+            }
+        }
+        if (getAttachedShaders && getShaderiv) {
+            std::array<GLuint, 32> shaders{};
+            GLsizei found = 0;
+            getAttachedShaders(static_cast<GLuint>(program), static_cast<GLsizei>(shaders.size()), &found, shaders.data());
+            for (GLsizei i = 0; i < found && i < static_cast<GLsizei>(shaders.size()); ++i) {
+                GLint type = 0, compiled = -1, logLength = 0, sourceLength = 0;
+                getShaderiv(shaders[i], 0x8B4F, &type);
+                getShaderiv(shaders[i], 0x8B81, &compiled);
+                getShaderiv(shaders[i], 0x8B84, &logLength);
+                getShaderiv(shaders[i], 0x8B88, &sourceLength);
+                char shaderLog[2048]{}; GLsizei written = 0;
+                if (getShaderInfoLog && logLength > 1)
+                    getShaderInfoLog(shaders[i], sizeof(shaderLog)-1, &written, shaderLog);
+                std::uint64_t sourceHash = 1469598103934665603ull;
+                if (getShaderSource && sourceLength > 1 && sourceLength < 262144) {
+                    std::vector<GLchar> source(static_cast<std::size_t>(sourceLength) + 1);
+                    GLsizei sourceWritten = 0;
+                    getShaderSource(shaders[i], sourceLength, &sourceWritten, source.data());
+                    for (GLsizei j = 0; j < sourceWritten; ++j) {
+                        sourceHash ^= static_cast<unsigned char>(source[static_cast<std::size_t>(j)]);
+                        sourceHash *= 1099511628211ull;
+                    }
+                }
+                log::info("FALKANA_DEEP_GL_SHADER capture={} program={} shader={} type=0x{:x} compiled={} source_length={} source_fnv64={:x} log_length={} log={}",
+                    capture, program, shaders[i], type, compiled, sourceLength, sourceHash,
+                    logLength, shaderLog);
+            }
+        }
+        if (getActiveAttrib && getAttribLocation) {
+            for (GLint i = 0; i < activeAttribs && i < 64; ++i) {
+                char name[256]{}; GLsizei length = 0; GLint size = 0; GLenum type = 0;
+                getActiveAttrib(static_cast<GLuint>(program), static_cast<GLuint>(i),
+                    sizeof(name)-1, &length, &size, &type, name);
+                if (length > 0) log::info("FALKANA_DEEP_GL_ATTRIB capture={} index={} name={} size={} type=0x{:x} location={}",
+                    capture, i, name, size, type, getAttribLocation(static_cast<GLuint>(program), name));
+            }
+        }
+        if (getActiveUniform && getUniformLocation) {
+            for (GLint i = 0; i < activeUniforms && i < 96; ++i) {
+                char name[256]{}; GLsizei length = 0; GLint size = 0; GLenum type = 0;
+                getActiveUniform(static_cast<GLuint>(program), static_cast<GLuint>(i),
+                    sizeof(name)-1, &length, &size, &type, name);
+                if (length > 0) log::info("FALKANA_DEEP_GL_UNIFORM capture={} index={} name={} size={} type=0x{:x} location={}",
+                    capture, i, name, size, type, getUniformLocation(static_cast<GLuint>(program), name));
+            }
+        }
+    }
+
+    if (getVertexAttribiv) {
+        const GLint count = std::min(maxAttribs, 16);
+        for (GLint i = 0; i < count; ++i) {
+            GLint enabled = 0, size = 0, type = 0, stride = 0, buffer = 0;
+            getVertexAttribiv(static_cast<GLuint>(i), 0x8622u, &enabled);
+            getVertexAttribiv(static_cast<GLuint>(i), 0x8623u, &size);
+            getVertexAttribiv(static_cast<GLuint>(i), 0x8625u, &type);
+            getVertexAttribiv(static_cast<GLuint>(i), 0x8624u, &stride);
+            getVertexAttribiv(static_cast<GLuint>(i), 0x889Fu, &buffer);
+            log::info("FALKANA_DEEP_GL_VERTEX_ATTRIB capture={} index={} enabled={} size={} type=0x{:x} stride={} buffer={}",
+                capture, i, enabled, size, type, stride, buffer);
+        }
+    }
+
+    if (activeTexture && maxCombinedUnits > 0) {
+        const GLint limit = std::min(maxCombinedUnits, 16);
+        for (GLint unit = 0; unit < limit; ++unit) {
+            GLint tex2d = 0, cube = 0;
+            activeTexture(0x84C0u + static_cast<GLenum>(unit));
+            getInt(0x8069u, &tex2d);
+            getInt(0x8514u, &cube);
+            log::info("FALKANA_DEEP_GL_TEXTURE_UNIT capture={} unit={} texture_2d={} texture_cube={}",
+                capture, unit, tex2d, cube);
+        }
+        activeTexture(static_cast<GLenum>(activeUnit));
+    }
+
+    if (readPixels && bindFramebuffer && finish && surfaceWidth > 0 && surfaceHeight > 0) {
+        GLint previousFramebuffer = framebuffer;
+        bindFramebuffer(0x8D40u, 0);
+        finish();
+        const GLint xs[] = {0, surfaceWidth / 2, surfaceWidth - 1};
+        const GLint ys[] = {0, surfaceHeight / 2, surfaceHeight - 1};
+        unsigned black = 0, nonBlack = 0, failed = 0;
+        std::uint64_t pixelHash = 1469598103934665603ull;
+        for (GLint yi = 0; yi < 3; ++yi) {
+            for (GLint xi = 0; xi < 3; ++xi) {
+                GLubyte px[4]{};
+                readPixels(xs[xi], ys[yi], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+                if (px[0] == 0 && px[1] == 0 && px[2] == 0 && px[3] == 255) ++black;
+                else ++nonBlack;
+                for (GLubyte channel : px) {
+                    pixelHash ^= channel;
+                    pixelHash *= 1099511628211ull;
+                }
+                log::info("FALKANA_DEEP_GL_PIXEL capture={} x={} y={} rgba={},{},{},{}",
+                    capture, xs[xi], ys[yi], px[0], px[1], px[2], px[3]);
+            }
+        }
+        const GLenum readError = getError();
+        bindFramebuffer(0x8D40u, static_cast<GLuint>(previousFramebuffer));
+        log::info("FALKANA_DEEP_GL_READBACK capture={} samples=9 black={} non_black={} failed={} fnv64={:x} gl_error=0x{:x} framebuffer_restored={}",
+            capture, black, nonBlack, failed, pixelHash, readError, previousFramebuffer);
+    }
+
+    std::array<GLenum, 16> errors{};
+    unsigned errorCount = 0;
+    while (errorCount < errors.size()) {
+        const GLenum error = getError();
+        if (error == GL_NO_ERROR) break;
+        errors[errorCount++] = error;
+    }
+    std::string errorList;
+    for (unsigned i = 0; i < errorCount; ++i) {
+        if (!errorList.empty()) errorList += ",";
+        errorList += fmt::format("0x{:x}", errors[i]);
+    }
+    log::info("FALKANA_DEEP_GL_ERRORS capture={} pending_count={} values={} overflow_possible={}",
+        capture, errorCount, errorList.empty() ? "none" : errorList,
+        errorCount == errors.size() ? "yes" : "no");
+
+    if (gAngleVulkanDeviceBridge.ready()) {
+        auto gipa = gAngleVulkanDeviceBridge.instanceProcAddr();
+        const VkInstance instance = gAngleVulkanDeviceBridge.instance();
+        const VkPhysicalDevice physical = gAngleVulkanDeviceBridge.physicalDevice();
+        auto getProps = gipa ? reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
+            gipa(instance, "vkGetPhysicalDeviceProperties")) : nullptr;
+        auto getMemory = gipa ? reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
+            gipa(instance, "vkGetPhysicalDeviceMemoryProperties")) : nullptr;
+        auto getQueues = gipa ? reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
+            gipa(instance, "vkGetPhysicalDeviceQueueFamilyProperties")) : nullptr;
+        if (getProps) {
+            VkPhysicalDeviceProperties props{};
+            getProps(physical, &props);
+            log::info("FALKANA_DEEP_VULKAN_DEVICE capture={} ready=yes api_version={}.{}.{} driver_version={} vendor_id=0x{:x} device_id=0x{:x} device_type={} name={} max_image_2d={} max_memory_allocations={} queue_family={} borrowed_device={} borrowed_queue={}",
+                capture, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion),
+                VK_VERSION_PATCH(props.apiVersion), props.driverVersion, props.vendorID,
+                props.deviceID, static_cast<unsigned>(props.deviceType), props.deviceName,
+                props.limits.maxImageDimension2D, props.limits.maxMemoryAllocationCount,
+                gAngleVulkanDeviceBridge.queueFamily(),
+                static_cast<void*>(gAngleVulkanDeviceBridge.device()),
+                static_cast<void*>(gAngleVulkanDeviceBridge.queue()));
+        }
+        if (getMemory) {
+            VkPhysicalDeviceMemoryProperties memory{};
+            getMemory(physical, &memory);
+            for (uint32_t i = 0; i < memory.memoryHeapCount; ++i) {
+                log::info("FALKANA_DEEP_VULKAN_HEAP capture={} index={} size_mib={} flags=0x{:x}",
+                    capture, i, memory.memoryHeaps[i].size / (1024ull * 1024ull),
+                    memory.memoryHeaps[i].flags);
+            }
+        }
+        if (getQueues) {
+            uint32_t count = 0;
+            getQueues(physical, &count, nullptr);
+            std::vector<VkQueueFamilyProperties> queues(count);
+            if (count) getQueues(physical, &count, queues.data());
+            for (uint32_t i = 0; i < count; ++i) {
+                log::info("FALKANA_DEEP_VULKAN_QUEUE capture={} index={} flags=0x{:x} count={} timestamp_bits={} transfer_granularity={}x{}x{}",
+                    capture, i, queues[i].queueFlags, queues[i].queueCount,
+                    queues[i].timestampValidBits, queues[i].minImageTransferGranularity.width,
+                    queues[i].minImageTransferGranularity.height,
+                    queues[i].minImageTransferGranularity.depth);
+            }
+        }
+        log::info("FALKANA_DEEP_ARM_ASR capture={} ready={} history_reset={} failure_reason={}",
+            capture, gArmAsrVulkanRuntime.ready() ? "yes" : "no",
+            gArmAsrVulkanRuntime.historyNeedsReset() ? "yes" : "no",
+            gAngleVulkanDeviceBridge.failureReason());
+    } else {
+        log::warn("FALKANA_DEEP_VULKAN_DEVICE capture={} ready=no reason={}",
+            capture, gAngleVulkanDeviceBridge.failureReason());
+    }
+#else
+    (void)display; (void)surface;
+#endif
+}
+
 void runRedScreenPixelProbe(EGLDisplay display, EGLSurface surface) {
     static std::atomic<unsigned> probeFrame{0};
     const unsigned frame = probeFrame.fetch_add(1) + 1;
@@ -1246,6 +1679,7 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
+    runFullGraphicsStateCapture(d, s);
     inspectAnglePresentationState(d, s);
     // Diagnostic-only branch: sample the window framebuffer and flash red
     // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
