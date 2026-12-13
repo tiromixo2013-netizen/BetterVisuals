@@ -16,18 +16,25 @@ for library in "${CUSTOM_LIBS[@]}"; do
     fi
 done
 
-if [[ ! -s "$ANGLE_SOURCE_DIR/LICENSE" ]]; then
-    echo "ERROR: pinned ANGLE source license missing: $ANGLE_SOURCE_DIR/LICENSE" >&2
-    exit 3
-fi
-
 mkdir -p "$DEST"
 for library in "${CUSTOM_LIBS[@]}"; do
     cp "$CUSTOM_DIR/$library" "$DEST/$library"
     readelf -h "$DEST/$library" | grep -q 'Class:.*ELF64'
     readelf -h "$DEST/$library" | grep -q 'Machine:.*AArch64'
 done
-cp "$ANGLE_SOURCE_DIR/LICENSE" "$DEST/ANGLE-LICENSE"
+
+# gclient may leave the checked-out source tree without a worktree copy of
+# LICENSE. Read the exact pinned file from the ANGLE git object database instead.
+if [[ -s "$ANGLE_SOURCE_DIR/LICENSE" ]]; then
+    cp "$ANGLE_SOURCE_DIR/LICENSE" "$DEST/ANGLE-LICENSE"
+elif git -C "$ANGLE_SOURCE_DIR" cat-file -e "$ANGLE_REV:LICENSE" 2>/dev/null; then
+    git -C "$ANGLE_SOURCE_DIR" show "$ANGLE_REV:LICENSE" > "$DEST/ANGLE-LICENSE"
+else
+    echo "ERROR: pinned ANGLE LICENSE is unavailable in the worktree and git object database." >&2
+    echo "ANGLE_SOURCE_DIR=$ANGLE_SOURCE_DIR" >&2
+    git -C "$ANGLE_SOURCE_DIR" rev-parse --show-toplevel >&2 || true
+    exit 3
+fi
 
 {
     echo "ANGLE_SOURCE_REV=$ANGLE_REV"
