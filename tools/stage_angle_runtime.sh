@@ -3,7 +3,7 @@ set -euo pipefail
 
 ANGLE_REV="c760e700bbbb30f92e928f02e30e12e0e0b1876c"
 CUSTOM_DIR="${FALKANA_ANGLE_CUSTOM_DIR:-build/angle-custom-arm64}"
-ANGLE_SOURCE_DIR="${ANGLE_SOURCE_DIR:-build/angle-workspace/src/third_party/angle}"
+ANGLE_SOURCE_DIR="${ANGLE_SOURCE_DIR:-build/angle-workspace/src}"
 DEST="${1:-resources/angle}"
 CUSTOM_LIBS=(libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so)
 
