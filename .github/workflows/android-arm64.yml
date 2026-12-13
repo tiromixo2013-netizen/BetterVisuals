@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   android64:
@@ -25,6 +26,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Download verified ANGLE Geode artifact from successful reference run
+        uses: actions/download-artifact@v4
+        with:
+          name: BetterVisuals-Patched-ANGLE-Android64
+          repository: ${{ github.repository }}
+          run-id: 49152927192
+          github-token: ${{ github.token }}
+          path: build/reference-angle-artifact
+
+      - name: Restore and verify prebuilt ANGLE libraries (skip ANGLE source build)
+        run: bash tools/restore_angle_runtime_from_geode_artifact.sh
 
       - name: Stage pinned ANGLE Vulkan runtime (ARM64)
         run: bash tools/stage_angle_runtime.sh
