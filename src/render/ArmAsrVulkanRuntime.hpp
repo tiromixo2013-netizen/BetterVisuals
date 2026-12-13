@@ -30,6 +30,7 @@ public:
         arm::FfxmResourceStates state, wchar_t const* name, arm::FfxmResource& outResource);
     void reset();
     bool ready() const { return m_ready; }
+    const char* failureReason() const { return m_failureReason; }
     arm::FfxmInterface* interface() { return m_ready ? &m_interface : nullptr; }
     VkCommandBuffer commandBuffer() const { return m_commandBuffer; }
     bool historyNeedsReset() const { return m_resetHistory; }
@@ -62,6 +63,7 @@ private:
     uint32_t m_maxRenderHeight = 0;
     bool m_contextCreated = false;
     bool m_ready = false;
+    const char* m_failureReason = "not_initialized";
     bool m_resetHistory = true;
 };
 
