@@ -6,9 +6,11 @@ on:
       - deep-repair/android-opengl-hooks
       - feature/gles-fg-2-smart-frame-pacing
       - rebuild/vulkan-angle-sgsr2-arm-asr
+      - feature/arm-asr-angle-vulkan
   pull_request:
     branches:
       - deep-repair/android-opengl-hooks
+      - feature/arm-asr-angle-vulkan
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,7 @@ jobs:
           python3 tools/check_frame_interpolation.py
           python3 tools/check_egl_presentation_hook.py
           python3 tools/check_android_frame_history.py
+          python3 tools/check_motion_vector_history.py
           python3 tools/check_sgsr_alpha.py
           python3 tools/check_fsr_lite.py
           python3 tools/check_uer.py
