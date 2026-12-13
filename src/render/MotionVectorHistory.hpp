@@ -38,8 +38,13 @@ public:
         std::array<Point, 4> motionVectorsNdc{};
         float previousVertexZ = 0.f;
         float currentVertexZ = 0.f;
+        // Confidence is deliberately conservative: sprite-quad motion is an estimate,
+        // not a full scene motion pass. Large jumps are marked reactive.
+        float confidence = 0.f;
+        float maxMotionNdc = 0.f;
         float pseudoDepth = 0.5f;
         int zOrder = 0;
+        bool reactive = true;
         bool visible = false;
         bool valid = false;
     };
