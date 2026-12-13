@@ -37,7 +37,8 @@ void main() {
     // SGSR2 expects velocity in its 16-bit normalized encoding, not signed NDC.
     // Decode in Qualcomm's convert pass maps this back to signed NDC motion.
     vec2 encoded = rawMotion.xy * 0.2495 + vec2(32767.0 / 65535.0);
-    outVelocity = vec4(encoded, 0.0, 1.0);
+    // Preserve the sprite-proxy confidence for the SGSR2 depth-clip stage.
+    outVelocity = vec4(encoded, 0.0, rawMotion.a);
 }
 )glsl";
 
