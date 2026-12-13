@@ -11,10 +11,22 @@ bool ArmAsrVulkanRuntime::initialize(const AngleVulkanDeviceBridge& angle, uint3
     if (!angle.ready() || !angle.instanceProcAddr() || !angle.deviceProcAddr())
         return false;
 
+    // The ANGLE-adapted Arm backend requires the complete borrowed device
+    // context. Supplying only VkDevice/VkPhysicalDevice leaves vkInstance and
+    // the instance loader null, so ffxmGetDeviceVK rejects the interface.
     arm::VkDeviceContext deviceContext{};
+    deviceContext.vkInstance = angle.instance();
     deviceContext.vkDevice = angle.device();
     deviceContext.vkPhysicalDevice = angle.physicalDevice();
+    deviceContext.vkInstanceProcAddr = angle.instanceProcAddr();
     deviceContext.vkDeviceProcAddr = angle.deviceProcAddr();
+    deviceContext.vkEnabledDeviceExtensions = angle.enabledDeviceExtensions();
+    deviceContext.vkEnabledFeatures = angle.enabledFeatures();
+
+    if (!deviceContext.vkInstance || !deviceContext.vkInstanceProcAddr ||
+        !deviceContext.vkDeviceProcAddr || !deviceContext.vkEnabledDeviceExtensions ||
+        !deviceContext.vkEnabledFeatures)
+        return false;
 
     const arm::FfxmDevice device = arm::ffxmGetDeviceVK(&deviceContext);
     if (!device) return false;
