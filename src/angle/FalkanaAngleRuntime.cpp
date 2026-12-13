@@ -506,7 +506,6 @@ EGLBoolean EGLAPIENTRY observeEglSwapBuffers(EGLDisplay display, EGLSurface surf
     auto original = gOriginalSwapBuffers;
     if (!original) return EGL_FALSE;
     const unsigned nextSwapEvent = gObservedSwapCount.load(std::memory_order_relaxed) + 1;
-    captureWindowDefaultFramebufferBeforeSwap(display, surface, nextSwapEvent);
     const EGLBoolean result = original(display, surface);
     const unsigned count = gObservedSwapCount.fetch_add(1) + 1;
     const auto threadName = currentThreadName();
@@ -1880,6 +1879,10 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
             static_cast<void*>(d), static_cast<void*>(s),
             static_cast<unsigned long long>(swapStartNs));
     }
+    // Sample the ANGLE-owned window framebuffer on the same GL thread, immediately
+    // before the actual ANGLE swap. The system EGL observer is bypassed on this route.
+    const unsigned windowProbeEvent = gAngleEglSwapCalls.load(std::memory_order_relaxed) + 1;
+    captureWindowDefaultFramebufferBeforeSwap(d, s, windowProbeEvent);
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     const auto swapEndNs = nowNs();
     static std::uint64_t lastLoggedArrays = 0;
