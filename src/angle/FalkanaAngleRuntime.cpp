@@ -2666,7 +2666,14 @@ void inspectCurrentContext() {
     auto getSurface = reinterpret_cast<GetCurrentSurface>(dlsym(RTLD_DEFAULT, "eglGetCurrentSurface"));
     auto queryApi = reinterpret_cast<QueryApi>(dlsym(RTLD_DEFAULT, "eglQueryAPI"));
     auto queryString = reinterpret_cast<QueryString>(dlsym(RTLD_DEFAULT, "eglQueryString"));
-    auto getString = gAngleHandoffEnabled.load() ? reinterpret_cast<GetString>(gAngleGlGetString) : reinterpret_cast<GetString>(dlsym(RTLD_DEFAULT, "glGetString"));
+    // Installed ANGLE hooks do not mean the current Cocos EGL context belongs to ANGLE.
+// Use ANGLE entrypoints only after the game GLThread has actually been routed;
+// otherwise query the current System GLES context. Calling ANGLE glGetString
+// with a System EGL context can dereference ANGLE's missing current-context state.
+const bool angleContextActive = isAngleGameThread() && gAngleGlGetString;
+    auto getString = angleContextActive
+        ? reinterpret_cast<GetString>(gAngleGlGetString)
+        : reinterpret_cast<GetString>(dlsym(RTLD_DEFAULT, "glGetString"));
     auto getProc = reinterpret_cast<GetProcAddress>(dlsym(RTLD_DEFAULT, "eglGetProcAddress"));
     if (!getDisplay || !getContext || !getSurface || !queryString || !getString) {
         log::warn("FALKANA_PROBE passive EGL/GL query exports unavailable");
@@ -2701,7 +2708,7 @@ void inspectCurrentContext() {
     // Compare passive loader lookup with EGL proc lookup; neither pointer is called or patched.
     const char* probeNames[] = {"glDrawElements", "glDrawArrays", "glBindTexture", "glUseProgram"};
     for (const char* name : probeNames) {
-        void* direct = gAngleHandoffEnabled.load() ? dlsym(gAngleGlesHandle, name) : dlsym(RTLD_DEFAULT, name);
+        void* direct = angleContextActive && gAngleGlesHandle ? dlsym(gAngleGlesHandle, name) : dlsym(RTLD_DEFAULT, name);
         void* viaEgl = getProc ? getProc(name) : nullptr;
         Dl_info directInfo{}, eglInfo{};
         const char* directOwner = symbolOwner(direct, directInfo);
