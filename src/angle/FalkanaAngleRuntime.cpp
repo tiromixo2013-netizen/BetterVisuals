@@ -3115,8 +3115,14 @@ $on_mod(Loaded) {
         eglHooksReady ? "armed" : "blocked",
         cocosEglGotReady ? "patched" : "blocked");
     if (!cocosEglGotReady) {
-        rollbackAngleEglHooks();
-        gAngleHandoffEnabled.store(false);
+        // The retail game has no EGL relocation slots in libcocos2dcpp.so.
+        // Keep the selective libEGL entrypoint hooks armed: Cocos may recreate
+        // its EGL context after the first draw (for example on Activity/Surface
+        // resume). The validated GLThread is the only thread allowed to route
+        // that future lifecycle to ANGLE; all other threads remain on system EGL.
+        // Do not patch any EGL GOT slot or disturb the currently working context.
+        log::warn("FALKANA_ANGLE_HANDOFF status=ARMED_WAITING_FOR_EGL_RECREATE reason=NO_COCOS_EGL_GOT_SLOTS hooks_retained=yes glthread_tid={} policy=GLTHREAD_ONLY",
+            gGlThreadTid.load());
     }
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
