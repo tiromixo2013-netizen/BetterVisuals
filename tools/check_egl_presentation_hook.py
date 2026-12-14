@@ -53,6 +53,14 @@ def main() -> None:
     print("Android EGL real-first predictive presentation checks passed (static only).")
 
 
+# Presentation pacing must validate the live tuple and suppress repeated failed requests.
+presentation_source = Path("src/main.cpp").read_text(encoding="utf-8")
+assert "g_failedSwapIntervalDisplay" in presentation_source
+assert "g_failedSwapIntervalContext" in presentation_source
+assert "g_failedSwapIntervalSurface" in presentation_source
+assert "failedTupleMatches(requestedInterval)" in presentation_source
+assert "currentDisplay != display" in presentation_source
+
 if __name__ == "__main__":
     main()
 
