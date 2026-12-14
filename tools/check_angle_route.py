@@ -17,8 +17,19 @@ assert "GLTHREAD_ANGLE_OTHER_THREADS_SYSTEM_EGL" in install
 assert "gAngleHandoffEnabled.store(true)" in install
 assert "patchCocosEglRelocations()" not in install
 assert "isGlSurfaceViewThreadName" not in get_display
-assert "patchCocosGlesRelocations()" in get_display
+assert "patchCocosGlesRelocations()" not in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
+
+# An unknown ANGLE native visual must fail closed before any game-window EGL hook is armed.
+assert "rgba8 && depthStencil && nativeVisualKnown" in source
+assert "if (!gAngleWindowConfigAvailable.load())" in source
+assert "ANGLE_NATIVE_VISUAL_UNSPECIFIED" in source
+
+# GLES relocation dispatch is intentionally committed only after a real ANGLE window context is current.
+make_current = source.split("EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent", 1)[1].split(
+    "// Snapshot ANGLE's active draw state", 1
+)[0]
+assert "patchCocosGlesRelocations()" in make_current
 
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
 gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
