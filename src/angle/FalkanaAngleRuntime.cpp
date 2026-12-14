@@ -837,6 +837,35 @@ EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
     if (!fn) return EGL_FALSE;
     EGLint found = 0;
     EGLBoolean ok = fn(d, attrs, configs, capacity, &found);
+#if defined(GEODE_IS_ANDROID64)
+    if (angleRoute && ok == EGL_TRUE && configs && capacity > 0 && found > 0) {
+        const auto windowAddress = gLastGlWindow.load();
+        const int hostFormat = windowAddress
+            ? ANativeWindow_getFormat(reinterpret_cast<ANativeWindow*>(windowAddress))
+            : gLastNativeFormat.load();
+        // Filter ANGLE's result list without changing the caller's requested
+        // attributes. Returning a config with a different native visual can
+        // create a valid EGL surface that still presents black on the host.
+        if (hostFormat > 0) {
+            EGLint compatibleCount = 0;
+            const EGLint inspectCount = std::min(found, capacity);
+            for (EGLint i = 0; i < inspectCount; ++i) {
+                EGLint visual = 0;
+                if (gAngle_eglGetConfigAttrib &&
+                    gAngle_eglGetConfigAttrib(d, configs[i], EGL_NATIVE_VISUAL_ID, &visual) == EGL_TRUE &&
+                    visual == hostFormat) {
+                    configs[compatibleCount++] = configs[i];
+                }
+            }
+            found = compatibleCount;
+            log::info("FALKANA_ANGLE_EGL_CONFIG native_visual_filter host_format={} compatible={} inspected={} policy=EXACT_MATCH",
+                hostFormat, compatibleCount, inspectCount);
+        } else {
+            found = 0;
+            log::warn("FALKANA_ANGLE_EGL_CONFIG blocked reason=HOST_NATIVE_FORMAT_UNKNOWN");
+        }
+    }
+#endif
     if (count) *count = found;
     if (angleRoute) {
         log::info("FALKANA_ANGLE_EGL_CONFIG choose success={} capacity={} returned={} first_config={}",
@@ -1782,55 +1811,59 @@ void runAnglePrivateVulkanProbe() {
         return;
     }
 
-    // Check whether this ANGLE/Vulkan display exposes a window-capable ES2
-    // config compatible with the retail GLThread's observed RGBA8/depth24/stencil8
-    // request. This is still a config-only probe: it does not touch the game's
-    // ANativeWindow or create a game surface.
-    EGLConfig windowConfig = nullptr;
-    EGLint windowConfigCount = 0;
+    // Enumerate the complete ANGLE window-config set. A one-result chooseConfig
+    // call is not sufficient: EGL may return a config whose native visual cannot
+    // back the host ANativeWindow (the M14 reports RGB565 / format 4).
+    // Do not impose guessed RGBA8/depth24/stencil8 requirements here; the game's
+    // own chooseConfig attributes are applied again by the runtime router below.
+    const int hostNativeFormat = gLastNativeFormat.load();
+    EGLint totalWindowConfigs = 0;
     const EGLint windowAttrs[] = {
         EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
         EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
-        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
-        EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8,
         EGL_NONE
     };
-    const EGLBoolean windowConfigOk = gAngle_eglChooseConfig(
-        display, windowAttrs, &windowConfig, 1, &windowConfigCount);
-    if (windowConfigOk == EGL_TRUE && windowConfigCount > 0 && windowConfig) {
-        const EGLint keys[] = {EGL_CONFIG_ID, EGL_RED_SIZE, EGL_GREEN_SIZE, EGL_BLUE_SIZE,
-            EGL_ALPHA_SIZE, EGL_DEPTH_SIZE, EGL_STENCIL_SIZE, EGL_SURFACE_TYPE,
-            EGL_RENDERABLE_TYPE, EGL_NATIVE_VISUAL_ID, EGL_CONFORMANT};
-        EGLint values[11]{};
-        for (unsigned i = 0; i < 11; ++i) {
-            if (!gAngle_eglGetConfigAttrib(display, windowConfig, keys[i], &values[i])) values[i] = -1;
+    const EGLBoolean countOk = gAngle_eglChooseConfig(
+        display, windowAttrs, nullptr, 0, &totalWindowConfigs);
+    std::vector<EGLConfig> windowConfigs(
+        countOk == EGL_TRUE && totalWindowConfigs > 0 && totalWindowConfigs <= 256
+            ? static_cast<size_t>(totalWindowConfigs) : 0);
+    EGLint returnedWindowConfigs = 0;
+    const EGLBoolean listOk = !windowConfigs.empty() &&
+        gAngle_eglChooseConfig(display, windowAttrs, windowConfigs.data(),
+            static_cast<EGLint>(windowConfigs.size()), &returnedWindowConfigs) == EGL_TRUE;
+    bool compatibleWindowConfig = false;
+    EGLint selectedConfigId = 0, selectedNativeVisual = 0;
+    EGLint selectedRed = 0, selectedGreen = 0, selectedBlue = 0, selectedAlpha = 0;
+    if (listOk) {
+        for (EGLint i = 0; i < returnedWindowConfigs && i < static_cast<EGLint>(windowConfigs.size()); ++i) {
+            EGLint visual = 0, surfaceBits = 0, renderableBits = 0, configId = 0;
+            const bool attributesOk =
+                gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_NATIVE_VISUAL_ID, &visual) == EGL_TRUE &&
+                gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_SURFACE_TYPE, &surfaceBits) == EGL_TRUE &&
+                gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_RENDERABLE_TYPE, &renderableBits) == EGL_TRUE &&
+                gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_CONFIG_ID, &configId) == EGL_TRUE;
+            if (!attributesOk || (surfaceBits & EGL_WINDOW_BIT) == 0 ||
+                (renderableBits & EGL_OPENGL_ES2_BIT) == 0 ||
+                hostNativeFormat <= 0 || visual != hostNativeFormat) continue;
+            compatibleWindowConfig = true;
+            selectedConfigId = configId;
+            selectedNativeVisual = visual;
+            (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_RED_SIZE, &selectedRed);
+            (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_GREEN_SIZE, &selectedGreen);
+            (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_BLUE_SIZE, &selectedBlue);
+            (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_ALPHA_SIZE, &selectedAlpha);
+            break;
         }
-        // This target previously presented black frames when ANGLE returned
-        // EGL_NATIVE_VISUAL_ID=0 for an RGB565 Android window. Treat an
-        // unspecified visual as unverified and keep the known-good system GLES
-        // renderer; do not redirect the game's EGL lifecycle on a guess.
-        // Native window geometry is never mutated by this mod.
-        const bool windowCapable = (values[7] & EGL_WINDOW_BIT) != 0;
-        const bool es2Capable = (values[8] & EGL_OPENGL_ES2_BIT) != 0;
-        const bool rgba8 = values[1] >= 8 && values[2] >= 8 &&
-            values[3] >= 8 && values[4] >= 8;
-        const bool depthStencil = values[5] >= 24 && values[6] >= 8;
-        const bool nativeVisualKnown = values[9] > 0;
-        const bool configUsable = windowCapable && es2Capable &&
-            rgba8 && depthStencil && nativeVisualKnown;
-        gAngleWindowConfigAvailable.store(configUsable);
-        log::info("FALKANA_ANGLE_WINDOW_CONFIG status={} config_id={} rgba={}/{}/{}/{} depth={} stencil={} surface_bits=0x{:x} renderable_bits=0x{:x} native_visual_id={} conformant=0x{:x} game_window_used=no visual_known={} visual_policy={} config_usable={}",
-            configUsable ? "PASS" : "FAIL",
-            values[0], values[1], values[2], values[3], values[4], values[5], values[6],
-            values[7], values[8], values[9], values[10],
-            nativeVisualKnown ? "yes" : "no",
-            nativeVisualKnown ? "EXPLICIT" : "RUNTIME_SURFACE_VALIDATION_REQUIRED",
-            configUsable ? "yes" : "no");
-    } else {
-        gAngleWindowConfigAvailable.store(false);
+    }
+    gAngleWindowConfigAvailable.store(compatibleWindowConfig);
+    log::info("FALKANA_ANGLE_WINDOW_CONFIG status={} host_native_format={} configs_total={} configs_returned={} compatible={} config_id={} native_visual_id={} rgba={}/{}/{}/{} policy=EXACT_NATIVE_VISUAL_MATCH",
+        compatibleWindowConfig ? "PASS" : "FAIL", hostNativeFormat,
+        totalWindowConfigs, returnedWindowConfigs, compatibleWindowConfig ? "yes" : "no",
+        selectedConfigId, selectedNativeVisual, selectedRed, selectedGreen, selectedBlue, selectedAlpha);
+    if (!compatibleWindowConfig) {
         const EGLint err = gAngle_eglGetError ? gAngle_eglGetError() : EGL_NOT_INITIALIZED;
-        log::error("FALKANA_ANGLE_WINDOW_CONFIG status=FAIL stage=CHOOSE_WINDOW_ES2_CONFIG returned={} egl_error=0x{:x}",
-            windowConfigCount, err);
+        log::warn("FALKANA_ANGLE_WINDOW_CONFIG fallback=SYSTEM_GLES reason=NO_CONFIG_MATCHES_HOST_NATIVE_VISUAL egl_error=0x{:x}", err);
     }
 
     EGLConfig config = nullptr;
