@@ -11,6 +11,7 @@ on:
       - fix/angle-window-passive-present-diagnostics
       - fix/angle-preserve-native-window-format
       - fix/angle-window-visual-preflight
+      - test/angle-unspecified-visual-preserve-window
       - feature/angle-shared-vulkan-device
   pull_request:
     branches:
