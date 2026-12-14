@@ -1854,10 +1854,13 @@ void runAnglePrivateVulkanProbe() {
         for (unsigned i = 0; i < 11; ++i) {
             if (!gAngle_eglGetConfigAttrib(display, windowConfig, keys[i], &values[i])) values[i] = -1;
         }
-        gAngleWindowConfigAvailable.store(true);
-        log::info("FALKANA_ANGLE_WINDOW_CONFIG status=PASS config_id={} rgba={}/{}/{}/{} depth={} stencil={} surface_bits=0x{:x} renderable_bits=0x{:x} native_visual_id={} conformant=0x{:x} game_window_used=no route_eligible=yes visual_state={} policy=KEEP_HOST_NATIVE_FORMAT_NO_GEOMETRY_MUTATION",
+        // Fail closed when ANGLE does not publish a native visual. On this device,
+        // visual_id=0 let ANGLE change the host RGB565 window to RGBA8888 and the
+        // game rendered into ANGLE but presented black. Keep Qualcomm GLES untouched.
+        gAngleWindowConfigAvailable.store(values[9] > 0);
+        log::info("FALKANA_ANGLE_WINDOW_CONFIG status=PASS config_id={} rgba={}/{}/{}/{} depth={} stencil={} surface_bits=0x{:x} renderable_bits=0x{:x} native_visual_id={} conformant=0x{:x} game_window_used=no visual_usable={}",
             values[0], values[1], values[2], values[3], values[4], values[5], values[6],
-            values[7], values[8], values[9], values[10], values[9] > 0 ? "EXPLICIT" : "UNSPECIFIED_TRIAL");
+            values[7], values[8], values[9], values[10], values[9] > 0 ? "yes" : "no");
     } else {
         gAngleWindowConfigAvailable.store(false);
         const EGLint err = gAngle_eglGetError ? gAngle_eglGetError() : EGL_NOT_INITIALIZED;
@@ -3092,14 +3095,14 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
 #if defined(GEODE_IS_ANDROID64)
-    // Validate that ANGLE exposes a window-capable ES2 config before touching Cocos EGL imports.
-    // EGL_NATIVE_VISUAL_ID==0 is unspecified, not proof of incompatibility. Permit a
-    // controlled trial because this branch never mutates the host ANativeWindow format
-    // or geometry; runtime logs retain the actual visual/format evidence.
+    // Require an explicit ANGLE native visual before touching the game's EGL lifecycle.
+    // The device reports RGB565 (format=4), while visual_id=0 previously allowed
+    // ANGLE to switch the window to RGBA8888 (format=1) and produce a black screen.
+    // The private Vulkan probe may pass, but that does not prove window compatibility.
     std::thread visualProbe([] { runAnglePrivateVulkanProbe(); });
     visualProbe.join();
     if (!gAngleWindowConfigAvailable.load()) {
-        log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=ANGLE_WINDOW_CONFIG_UNAVAILABLE fallback=SYSTEM_GLES window_untouched=yes");
+        log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=ANGLE_NATIVE_VISUAL_UNSPECIFIED fallback=SYSTEM_GLES window_untouched=yes");
         return;
     }
 #endif
