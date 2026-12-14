@@ -23,7 +23,10 @@ assert "gAngleGameThreadRouting.store(true)" in get_display
 # ANGLE window configs must exactly match the observed host native visual; unknown formats fail closed.
 assert "native_visual_filter" in source
 assert "visual == hostFormat" in source
-assert "gLastNativeFormat.load() <= 0" in source
+assert "gObservedNativeFormatCandidate" in source
+assert "FALKANA_NATIVE_FORMAT_CANDIDATE" in source
+assert "FALKANA_ANGLE_NATIVE_FORMAT_PREFLIGHT" in source
+assert "FALKANA_ANGLE_CONFIG_CANDIDATE" in source
 assert "installEglCreateWindowSurfaceObserver()" in source
 assert "if (!gAngleWindowConfigAvailable.load())" in source
 assert "ANGLE_NATIVE_VISUAL_UNSPECIFIED" in source
