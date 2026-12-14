@@ -203,12 +203,19 @@ void main() {
 
     vec3 bilinear = mix(mix(f.rgb, g, pp.x), mix(j, k, pp.x), pp.y);
 
-    vec3 pixel = mix(
-        bilinear,
-        min(max4, max(min4, accumulation * (1.0 / weight))),
-        clamp(u_sharpness, 0.0, 1.0)
-    );
-    gl_FragColor = vec4(pixel, f.a);
+    // Keep EASU reconstruction independent from the shared sharpness
+    // control. Sharpness adjusts the reconstructed result; it must not blend
+    // the scaler back toward bilinear and silently disable EASU at zero.
+    vec3 easu = min(max4, max(min4, accumulation * (1.0 / weight)));
+    float sharpness = clamp(u_sharpness, 0.0, 1.0);
+    vec3 pixel = easu + (easu - bilinear) * (0.20 * sharpness);
+    pixel = min(max4, max(min4, pixel));
+
+    // The game's render target is premultiplied-alpha. Reconstruct alpha with
+    // the same hardware-filtered footprint and keep RGB inside that coverage.
+    float outputAlpha = texture2D(u_texture, v_texCoord).a;
+    pixel = min(pixel, vec3(outputAlpha));
+    gl_FragColor = vec4(pixel, outputAlpha);
 }
 )glsl";
 

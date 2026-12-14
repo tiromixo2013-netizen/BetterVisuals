@@ -11,6 +11,41 @@ RENDER = SRC / "render"
 SHADER_PROGRAM = RENDER / "ShaderProgram.cpp"
 SOURCE_SUFFIXES = {".cpp", ".hpp"}
 
+# Optional implementations that deliberately use core GLES 3.x APIs.
+# The GLES 2 portability rule remains strict for every other source file.
+ANDROID_VULKAN_FILES = {
+    "src/render/VulkanSwapchain.cpp",
+    "src/render/VulkanSwapchain.hpp",
+    "src/render/VulkanSwappy.cpp",
+    "src/render/VulkanSwappy.hpp",
+    "src/render/FeatureVulkanRuntime.cpp",
+    "src/render/FeatureVulkanRuntime.hpp",
+    "src/render/AngleVulkanDeviceBridge.cpp",
+    "src/render/AngleVulkanDeviceBridge.hpp",
+    "src/render/ArmAsrVulkanRuntime.cpp",
+    "src/render/ArmAsrVulkanRuntime.hpp",
+}
+
+ANDROID_EGL_INTEROP_FILES = {
+    "src/render/AngleSharedResourceBridge.cpp",
+    "src/render/AngleSharedResourceBridge.hpp",
+    "src/render/PostProcessPipeline.cpp",
+    "src/render/PostProcessPipeline.hpp",
+    "src/render/MotionVectorSidecar.cpp",
+    "src/render/MotionVectorSidecar.hpp",
+    "src/render/DepthProxyRenderer.cpp",
+    "src/render/DepthProxyRenderer.hpp",
+}
+
+OPTIONAL_GLES3_FILES = {
+    "src/render/ArmAsrGlesFragmentExecutor.cpp",
+    "src/render/ArmAsrGlesTransferExecutor.cpp",
+    "src/render/ArmAsrGlesImageBinder.hpp",
+    "src/render/CpuLowOverheadAtlasInstancedStream.cpp",
+    "src/render/QcomMotionEstimator.cpp",
+    "src/render/QcomMotionEstimator.hpp",
+}
+
 BANNED_GL = {
     "GLEW symbol": re.compile(r"\bGLEW_[A-Z0-9_]+\b"),
     "extension GL entry point": re.compile(r"\bgl[A-Za-z0-9_]+(?:ARB|APPLE|EXT|OES)\b"),
@@ -89,13 +124,47 @@ def main() -> int:
             f"{relative(SHADER_PROGRAM)}: expected exactly two shader preludes"
         )
 
+    sgsr2 = (RENDER / "Sgsr2Renderer.cpp").read_text(encoding="utf-8")
+    required_sgsr2_contracts = (
+        "params.scaleRatio[0] = static_cast<float>(ow) / rw;",
+        "params.scaleRatio[1] = std::min(20.f, std::pow((static_cast<float>(ow) / rw) * (static_cast<float>(oh) / rh), 3.f));",
+        "params.renderSizeRcp[0] = 1.f / rw;",
+        "params.renderSizeRcp[1] = 1.f / rh;",
+    )
+    for required in required_sgsr2_contracts:
+        if required not in sgsr2:
+            failures.append(
+                f"{relative(RENDER / 'Sgsr2Renderer.cpp')}: missing SGSR2 dimension contract {required}"
+            )
+
+    arm_asr = (RENDER / "ArmAsrInputAdapter.cpp").read_text(encoding="utf-8")
+    required_asr_contracts = (
+        "GL_R32F",
+        "GL_RG16F",
+        "-0.5 * u_renderSize.x * source.x",
+        "0.5 * u_renderSize.y * source.y",
+    )
+    for required in required_asr_contracts:
+        if required not in arm_asr:
+            failures.append(
+                f"{relative(RENDER / 'ArmAsrInputAdapter.cpp')}: missing Arm ASR input contract {required}"
+            )
+
     for path in source_files:
         text = path.read_text(encoding="utf-8")
+        rel = relative(path)
         for label, pattern in BANNED_GL.items():
             for match in pattern.finditer(text):
-                line_number = text.count("\n", 0, match.start()) + 1
+                if (rel in OPTIONAL_GLES3_FILES and label in {
+                    "separate read/draw framebuffer",
+                    "framebuffer blit",
+                    "sized texture format",
+                    "non-GLES2 vertex array",
+                }) or (rel in ANDROID_EGL_INTEROP_FILES and label == "extension GL entry point"):
+                    continue
+                line_number = text.count("\\n", 0, match.start()) + 1
                 failures.append(
-                    f"{relative(path)}:{line_number}: banned {label}: {match.group(0)}"
+                    f"{rel}:{line_number}: banned {label}: {match.group(0)}"
                 )
 
     render_and_shader_files = renderer_files + shader_files
@@ -103,7 +172,12 @@ def main() -> int:
         text = path.read_text(encoding="utf-8")
         platform_macros = re.finditer(r"\bGEODE_IS_[A-Z0-9_]+\b", text)
         for match in platform_macros:
-            allowed = path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
+            allowed = (
+                path == SHADER_PROGRAM and match.group(0) == "GEODE_IS_MOBILE"
+            ) or (
+                path in {RENDER / "NISRenderer.cpp", RENDER / "UerSpdRenderer.cpp"} | {ROOT / p for p in ANDROID_VULKAN_FILES} | {ROOT / p for p in ANDROID_EGL_INTEROP_FILES}
+                and match.group(0) in {"GEODE_IS_ANDROID", "GEODE_IS_ANDROID64"}
+            )
             if not allowed:
                 line_number = text.count("\n", 0, match.start()) + 1
                 failures.append(

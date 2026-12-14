@@ -25,13 +25,30 @@ Available methods:
 - Nearest neighbour (Native)
 - Bilinear interpolation (Native, Default)
 - AMD FidelityFX FSR 1 (EASU)
+- Qualcomm SGSR 1 (single-frame spatial upscaler)
+- MWSR (single-frame spatial upscaler, experimental)
 
 Nearest and Bilinear are the same speed (fastest), but Bilinear looks smoother.
 FSR 1 produces sharper edges while upscaling with a small performance cost.
+SGSR 1 and MWSR are separate spatial reconstruction methods. MWSR uses an edge-aware cubic reconstruction pass; compare both with the same Render Scale on your device. The winner depends on GPU, output scale, and game content.
 
 *FSR 1 can have more downsides on older hardware.*
 
 ---
+
+## <c-47f0ff>Shared Upscaling Quality Presets</c>
+
+Every upscaling method uses the same input-resolution ratio. Selecting a preset changes the scene capture dimensions before the selected reconstruction method runs:
+
+- Native: 100% per dimension.
+- Ultra Quality: 90% per dimension.
+- Quality: 82% per dimension.
+- Balanced: 75% per dimension.
+- Performance: 67% per dimension.
+- Ultra Performance: 59% per dimension.
+- Custom: uses the general Render Scale slider.
+
+The named presets are exact ratios and are not multiplied by Render Scale. This keeps comparisons fair: the same preset gives FSR 1, FSR Lite, SGSR 1 and MWSR the same source dimensions. Nearest and Bilinear use the same reduced capture size without an advanced reconstruction shader.
 
 ## <c-c247ff>Anti-aliasing</c>
 
@@ -93,3 +110,4 @@ Other credits, citations, and licenses can be found in the mod's source code
 
 
 <!-- Build validation trigger: Android repair branch -->
+

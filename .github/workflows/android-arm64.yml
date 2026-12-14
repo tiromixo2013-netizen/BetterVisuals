@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - deep-repair/android-opengl-hooks
+      - feature/gles-fg-2-smart-frame-pacing
+      - rebuild/vulkan-angle-sgsr2-arm-asr
+      - integration/angle-shared-resource-bridge
+      - fix/angle-asr-cocos-egl-routing
+      - fix/angle-window-passive-present-diagnostics
+      - fix/angle-preserve-native-window-format
+      - fix/angle-window-visual-preflight
+      - test/angle-unspecified-visual-preserve-window
+      - feature/angle-shared-vulkan-device
   pull_request:
     branches:
       - deep-repair/android-opengl-hooks
@@ -19,11 +28,27 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Patch pinned Arm ASR Vulkan loader for ANGLE
+        run: python3 tools/patch_arm_asr_angle_vulkan.py
+
+      - name: Stage pinned ANGLE Vulkan runtime (ARM64)
+        run: bash tools/stage_angle_runtime.sh
 
       - name: Run rendering source checks
         run: |
           python3 tools/check_frame_interpolation.py
+          python3 tools/check_egl_presentation_hook.py
+          python3 tools/check_android_frame_history.py
           python3 tools/check_sgsr_alpha.py
+          python3 tools/check_fsr_lite.py
+          python3 tools/check_uer.py
+          python3 tools/check_uer_spd.py
+          python3 tools/check_vulkan_backend.py
+          python3 tools/check_angle_shared_vulkan.py
+          python3 tools/check_arm_asr_vulkan_path.py
 
       - name: Build Android64 Geode mod
         id: build
@@ -32,6 +57,7 @@ jobs:
           target: Android64
           sdk: 5.9.0
           build-config: Release
+          android-min-sdk: 24
 
       - name: Upload GEODE artifact
         uses: actions/upload-artifact@v4

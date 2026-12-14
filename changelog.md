@@ -1,3 +1,24 @@
+## 2.4.6
+
+- Package the pinned Android ARM64 ANGLE Vulkan runtime in the standard Android64 build.
+- Fix leading whitespace before explicit GLSL #version directives so SGSR2 shaders compile correctly.
+- Define the missing NIS HLSL compatibility macro for the GLES shader port.
+- Automatically stop frame capture and interpolation on a GL context after repeated GPU budget failures.
+
+## 2.4.4
+
+- Replaced the experimental AQR-4 custom reconstruction path with the open-source MWSR spatial upscaler.
+- Added independent MWSR quality presets and retained SGSR 1 as the on-device comparison baseline.
+- Added premultiplied-alpha-safe compositing and a linear fallback when GLES 3.0 or MWSR shader compilation is unavailable.
+- MWSR performance is not assumed: use Android GPU diagnostics to compare it with SGSR 1 on the target device.
+
+## 2.4.2
+
+- Added experimental UltraScale2D, a dedicated four-sample diagonal edge-directed reconstruction shader operating at integer-reduced render resolutions, separate from FSR Lite.
+- Added Integer Scaling with Native 1x, Performance 2x, and Ultra Performance 3x presets.
+- Uses exact nearest-neighbour integer output dimensions and centered remainder borders.
+- Keeps the existing FSR 1, FSR Lite, SGSR 1, frame-pacing, and frame-generation paths separate.
+
 # Changelog
 
 ## 2.4.1

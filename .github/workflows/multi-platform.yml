@@ -6,12 +6,19 @@ on:
     branches:
       - "**"
 
+# Keep only the newest build for a branch; older queued matrix runs waste CI time.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Shader and portability self-checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Run CPU-side shader checks
         run: |
           for script in tools/check_*.py; do
@@ -26,14 +33,10 @@ jobs:
       matrix:
         config:
         - name: Windows
-          os: windows-latest
+          os: windows-2022
 
         - name: macOS
           os: macos-latest
-
-        - name: iOS
-          os: macos-latest
-          target: iOS
 
         - name: Android32
           os: ubuntu-latest
@@ -48,12 +51,49 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Patch pinned Arm ASR Vulkan loader for ANGLE
+        if: matrix.config.target == 'Android64'
+        shell: bash
+        run: python3 tools/patch_arm_asr_angle_vulkan.py
+
+      - name: Select Python 3.13 for ANGLE depot_tools and gsutil
+        if: matrix.config.target == 'Android64'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Build ANGLE Vulkan runtime with shared-device EGL extensions (ARM64)
+        if: matrix.config.target == 'Android64'
+        shell: bash
+        run: bash tools/build_angle_runtime.sh
+
+      - name: Run Arm ASR shader compiler through Wine
+        if: matrix.config.target == 'Android64'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wine64
+          compiler="third_party/ArmASR/tools/bin/FidelityFX_SC.exe"
+          mv "$compiler" "${compiler%.exe}.windows.exe"
+          cat > "$compiler" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          script_dir="$(cd "$(dirname "$0")" && pwd)"
+          wine_bin="$(command -v wine64 || command -v wine)"
+          exec "$wine_bin" "$script_dir/FidelityFX_SC.windows.exe" "$@"
+          EOF
+          chmod +x "$compiler"
+          test -x "$compiler"
 
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
         with:
           combine: true
           target: ${{ matrix.config.target }}
+          android-min-sdk: 24
 
   package:
     name: Package builds

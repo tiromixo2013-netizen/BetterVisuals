@@ -8,9 +8,10 @@
   },
   "id": "tiromixo2013.bettervisuals-gsr",
   "name": "Better Visuals and FPS",
-  "version": "2.4.1",
+  "version": "2.4.8",
   "developer": "tiromixo2013",
   "description": "Neat upscaling and post-processing mod.",
+  "early-load": true,
   "tags": [
     "universal",
     "enhancement",
@@ -27,6 +28,9 @@
   "resources": {
     "sprites": [
       "resources/*.png"
+    ],
+    "folders": [
+      "resources/angle"
     ]
   },
   "settings": {
@@ -74,10 +78,104 @@
       "type": "title",
       "name": "Rendering"
     },
-    "frame-history-capture": {
+    "angle-runtime-title": {
+      "type": "title",
+      "name": "ANGLE Runtime (Android)"
+    },
+    "angle-output-resolution": {
+      "type": "string",
+      "name": "ANGLE Output Resolution",
+      "description": "Auto (Game / EGL) keeps the exact native window and surface dimensions selected by Geometry Dash and the original EGL/Android surface. No forced 720p/1080p scaling; use Render Scale and Upscaling Quality Preset separately for internal render resolution.",
+      "default": "Auto (Game / EGL)",
+      "one-of": [
+        "Auto (Game / EGL)"
+      ],
+      "platforms": [
+        "android"
+      ]
+    },
+    "cpu-low-overhead-diagnostics": {
       "type": "bool",
-      "name": "Frame Generation (Experimental, Android)",
-      "description": "Experimental Android frame interpolation. Uses conservative motion matching and rejects uncertain pixels to reduce ghosting. When GPU timer queries are supported, interpolation pauses if its measured GPU cost exceeds 4 ms and probes again after a cooldown. It can still reduce performance and does not increase game simulation FPS.",
+      "name": "CPU Atlas Diagnostics (Android)",
+      "description": "Opt-in CPU timing and quad counts for Cocos sprite-batch draws. Logs 128-sample averages; does not replace the original renderer or enable instancing.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "render-gpu-diagnostics": {
+      "type": "bool",
+      "name": "Render GPU Diagnostics (Android)",
+      "description": "Opt-in asynchronous GPU timing for scene capture and final upscaling. Requires GL_EXT_disjoint_timer_query; logs 60-frame averages. Adds query overhead while enabled.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "fps-smooth-motion": {
+      "type": "bool",
+      "name": "FPS Smooth Motion (Android)",
+      "description": "Independently requests EGL swap interval 1 for display-synchronized real-frame presentation. Does not generate frames, does not enable GLES/AFME frame generation, and does not change game simulation FPS. Low Latency and timestamped frame generation can override the requested swap interval.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "camera-smooth-motion": {
+      "type": "bool",
+      "name": "Camera Smooth Motion (Android)",
+      "description": "Smooths the gameplay camera's position during the camera update without changing the stored trigger target. Independent of FPS Smooth Motion and frame generation.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "afme-1-enabled": {
+      "type": "bool",
+      "name": "AFME 1.0 (Qualcomm)",
+      "description": "Uses GL_QCOM_frame_extrapolation only when the active GLES driver exposes the extension and entry point. Inserts one vendor-generated frame (x2). Separate from the optional GL_QCOM_motion_estimation hardware-vector path used by GLES FG.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "gles-fg-3-enabled": {
+      "type": "bool",
+      "name": "GLES FG 3.0 (Motion Vectors)",
+      "description": "Native-resolution experimental x2-x4 frame generation. Prefers validated Cocos sprite motion vectors, then optional Adreno GL_QCOM_motion_estimation hardware block matching, then the built-in GLES block-search fallback. Requires EGL presentation timestamps; late generated frames are dropped.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "gles-multi-fg": {
+      "type": "string",
+      "name": "GLES FG 3.0 Multiplier",
+      "description": "Total frame multiplier for GLES FG 3.0. x2 adds one generated frame, x3 adds two, x4 adds three. Higher modes increase GPU load.",
+      "default": "x2",
+      "one-of": [
+        "x2",
+        "x3",
+        "x4"
+      ],
+      "platforms": [
+        "android"
+      ],
+      "enable-if": "gles-fg-3-enabled"
+    },
+    "smart-frame-pacing-enabled": {
+      "type": "bool",
+      "name": "Smart Frame Pacing (Android)",
+      "description": "Uses EGL presentation timestamps and a rolling estimate of real-frame cadence to schedule frames smoothly without CPU sleeps or glFinish. Low Latency takes precedence. Requires EGL_ANDROID_presentation_time; falls back safely when unavailable.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
+    "low-latency-enabled": {
+      "type": "bool",
+      "name": "Low Latency (Android)",
+      "description": "Requests EGL swap interval 0 to avoid the app-side vsync wait where supported. May cause uneven pacing or tearing; it does not change GPU queue depth. Takes precedence over Frame Pacing if both are enabled.",
       "default": false,
       "platforms": [
         "android"
@@ -86,7 +184,7 @@
     "render-scale": {
       "type": "float",
       "name": "Render Scale",
-      "description": "Multiplier applied after the selected FSR 1 or SGSR 1 quality preset (100% keeps the preset resolution). Custom uses the slider as the base resolution. Spatial-upscaler input is capped at native resolution.",
+      "description": "Custom uses this slider as the input-resolution scale. Named shared quality presets override the slider and apply the same exact resolution ratio to every upscaling method.",
       "default": 1,
       "min": 0.25,
       "max": 1.2,
@@ -100,19 +198,25 @@
     "upscale-method": {
       "type": "string",
       "name": "Upscale Method",
-      "description": "How the game is scaled back up. Turn off automatically at 1x scale.",
+      "description": "Selects the reconstruction method used to present the internally rendered scene. Arm ASR (Vulkan) is experimental and requires the ANGLE shared Vulkan device, exportable EGLImages, R32F 2D depth plane, and compute-capable output image; it falls back to GLES spatial scaling if any capability is missing. SGSR 2 remains a temporal GLES path using a 2D painter-order depth proxy. NVIDIA NIS requires Android OpenGL ES 3.1 compute.",
       "default": "Bilinear",
       "one-of": [
+        "SGSR 1",
+        "SGSR 2",
+        "MWSR",
+        "Arm ASR (Vulkan)",
+        "FSR Lite (6-Tap)",
+        "NVIDIA NIS",
+        "FSR 1",
         "Nearest",
         "Bilinear",
-        "FSR 1",
-        "SGSR 1"
+        "UltraScale UER"
       ]
     },
-    "fsr-sharpness": {
+    "upscale-sharpness": {
       "type": "float",
-      "name": "FSR Reconstruction Blend",
-      "description": "Blends bilinear sampling with full edge-adaptive EASU reconstruction: 0 is bilinear, 1 is full EASU.",
+      "name": "Upscale Sharpness",
+      "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2, MWSR and Arm ASR. Each method applies it in its own reconstruction path.",
       "default": 1,
       "min": 0,
       "max": 1,
@@ -122,6 +226,21 @@
         "slider": true,
         "slider-step": 0.05
       }
+    },
+    "upscale-quality-preset": {
+      "type": "string",
+      "name": "Upscaling Quality Preset",
+      "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Custom uses the Render Scale slider.",
+      "default": "Custom",
+      "one-of": [
+        "Custom",
+        "Native",
+        "Ultra Quality",
+        "Quality",
+        "Balanced",
+        "Performance",
+        "Ultra Performance"
+      ]
     },
     "aa-title": {
       "type": "title",
@@ -263,50 +382,34 @@
       "description": "Apply a CRT-style filter.",
       "default": false
     },
-    "fsr-quality-preset": {
+    "sgsr-operation-mode": {
       "type": "string",
-      "name": "FSR 1 Quality Preset",
-      "description": "Selects the base FSR 1 input resolution. Render Scale is an additional multiplier. Custom uses the Render Scale slider without a preset ratio.",
-      "default": "Custom",
+      "name": "SGSR 1 Operation Mode",
+      "description": "RGBA uses green-channel luma, RGBY uses a temporary luma-in-alpha conversion while preserving original transparency, and LERP uses linear sampling without edge sharpening.",
+      "default": "RGBA",
       "one-of": [
-        "Custom",
-        "Ultra Quality",
-        "Quality",
-        "Balanced",
-        "Performance",
-        "Ultra Performance"
+        "RGBA",
+        "RGBY",
+        "LERP"
       ]
     },
-    "frame-pacing-enabled": {
+    "mwsr-title": {
+      "type": "title",
+      "name": "MWSR Upscaler"
+    },
+    "mwsr-chroma444": {
       "type": "bool",
-      "name": "Frame Pacing (Android)",
-      "description": "Requests EGL swap interval 1 for display-synchronized presentation. Android's compositor and GPU driver still control the actual buffer queue.",
-      "default": false,
+      "name": "MWSR 4:4:4 Edge Detection",
+      "description": "Uses the steepest RGB channel instead of luma to detect coloured edges. Off matches the upstream MWSR default; enable to compare RGB edge detection in Geometry Dash.",
+      "default": false
+    },
+    "angle-vulkan-experimental": {
+      "type": "bool",
+      "name": "ANGLE Vulkan Backend (Experimental)",
+      "description": "Routes the Geometry Dash render thread through the bundled ANGLE Vulkan EGL/GLES runtime. Includes one-shot first-frame presentation diagnostics.",
+      "default": true,
       "platforms": [
         "android"
-      ]
-    },
-    "low-latency-enabled": {
-      "type": "bool",
-      "name": "Low Latency (Android)",
-      "description": "Requests EGL swap interval 0 to avoid the app-side vsync wait where supported. May cause uneven pacing or tearing; it does not change GPU queue depth. Takes precedence over Frame Pacing if both are enabled.",
-      "default": false,
-      "platforms": [
-        "android"
-      ]
-    },
-    "sgsr-quality-preset": {
-      "type": "string",
-      "name": "SGSR 1 Quality Preset",
-      "description": "Experimental SGSR 1 input-resolution presets. Custom uses Render Scale without a preset ratio. Lower presets reduce capture resolution; if transparency artifacts appear, return to Custom while the capture path is validated.",
-      "default": "Custom",
-      "one-of": [
-        "Custom",
-        "Ultra Quality",
-        "Quality",
-        "Balanced",
-        "Performance",
-        "Ultra Performance"
       ]
     }
   }

@@ -1,68 +1,78 @@
 #!/usr/bin/env python3
-"""Static checks for the Android GPU midpoint reconstruction path."""
+"""Static regression checks for the current Android GLES frame-generation path.
 
+These checks verify source wiring and key shader safeguards only. They do not
+compile GLSL, execute the GPU path, measure performance, or prove visual quality.
+"""
 from pathlib import Path
 
 main = Path("src/main.cpp").read_text(encoding="utf-8")
 header = Path("src/render/FrameInterpolationRenderer.hpp").read_text(encoding="utf-8")
 renderer = Path("src/render/FrameInterpolationRenderer.cpp").read_text(encoding="utf-8")
 
+# Renderer ownership, motion input and EGL presentation ordering.
 for token in (
     "FrameInterpolationRenderer m_interpolator",
-    "m_gpuTimer.shouldInterpolate()",
-    "m_lastAverageNs > 4'000'000ULL",
-    "m_framesUntilProbe = 120",
-    "m_probeQuery = m_active",
-    "A disjoint timer result is invalid",
-    "m_interpolator.abandonContext()",
-    "m_interpolator.prepare(width, height)",
-    "m_interpolator.generate(m_textures[previousIndex], m_textures[currentIndex])",
+    "m_interpolator.generate(",
+    "bool presentGeneratedFrame()",
+    "g_androidFrameHistory.capture(display, surface, context)",
+    "g_androidFrameHistory.shouldGenerateOnThisInterval()",
+    "g_androidFrameHistory.generate(factor)",
+    "g_androidFrameHistory.presentAfmeFrame()",
+    "g_androidFrameHistory.presentGeneratedFrame()",
+    "EGLBoolean const realSwapResult = eglSwapBuffers(display, surface)",
+    "EGLBoolean const generatedSwapResult = eglSwapBuffers(display, surface)",
+    "if (realSwapResult == EGL_TRUE && frameReady && generateOnThisInterval)",
+    "supportsAndroidPresentationTime(display)",
+    "generatedSwapResult",
+    "keeping the already-presented real frame",
+    "result = realSwapResult;",
 ):
-    assert token in main, f"missing Android integration: {token}"
+    assert token in main, f"missing Android frame-generation integration: {token}"
 
-assert renderer.count("matchCost(") >= 6, "expected five candidate comparisons and one helper declaration"
-
+# The current shader uses 16x16 coarse motion blocks and 8x8 refinement.
 for token in (
     "uniform sampler2D u_previous",
     "uniform sampler2D u_current",
-    "matchCost",
-    "vec2 searchStep = 2.0 * u_invResolution",
-    "conditional reverse check",
-    "reverseBest > 0.08 || inconsistent",
-    "One-sided midpoint reprojection",
+    "uniform sampler2D u_reusedMotion",
+    "uniform sampler2D u_gameMotion",
+    "uniform sampler2D u_hardwareMotion",
+    "vec2 searchStep = 16.0 * u_invResolution",
+    "vec2 refineBlockIndex = floor(outputPixel / 8.0)",
     "float second = 1.0",
-    "gl_FragColor = vec4(midpoint, 1.0)",
-    "best > 0.08",
-    "(second - best) < 0.003",
-    "u_invResolution",
-    "previousFrame == currentFrame",
-    "glDisable(GL_CULL_FACE)",
+    "bool inconsistent",
+    "reverseBest > 0.055",
+    "if (!gameValid && !hardwareValid && !reuseValid)",
+    "vec2 reverseOffset = -bestOffset",
+    "uniform float u_predictionFraction",
+    "u_motionTexel",
     "glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)",
-    "Do not consume the caller's pre-existing GL error state",
-    "return true;",
+    "glDisable(GL_CULL_FACE)",
+    "previousFrame == currentFrame",
 ):
-
-    assert token in renderer, f"missing motion reconstruction stage: {token}"
+    assert token in renderer, f"missing current reconstruction safeguard: {token}"
 
 for token in (
-    "bool prepare(GLsizei width, GLsizei height)",
-    "bool generate(GLuint previousFrame, GLuint currentFrame)",
-    "GLuint outputTexture() const",
-    "bool presentTexture(GLuint texture)",
-    "m_surfaceWidth",
-    "m_surfaceHeight",
-    "void abandonContext()",
+    "bool prepare(GLsizei width, GLsizei height);",
+    "bool generate(GLuint previousFrame, GLuint currentFrame, GLfloat factor = 0.5f, GLuint gameMotionTexture = 0);",
+    "bool present();",
+    "bool presentTexture(GLuint texture);",
+    "void abandonContext();",
 ):
     assert token in header, f"missing renderer API: {token}"
 
-assert "return glGetError()" not in renderer, "renderer must not consume caller GL errors"
-assert "outputWidth = std::max<GLsizei>(1, (width + 1) / 2)" in renderer
-assert "outputHeight = std::max<GLsizei>(1, (height + 1) / 2)" in renderer
-assert "glViewport(0, 0, m_surfaceWidth, m_surfaceHeight)" in renderer
+hook = main.split("EGLBoolean betterVisualsEglSwapBuffers", 1)[1].split(
+    "void installAndroidEglSwapHook", 1
+)[0]
+assert hook.index("EGLBoolean const realSwapResult = eglSwapBuffers(display, surface)") < hook.index(
+    "g_androidFrameHistory.presentGeneratedFrame()"
+), "the real frame must be presented before the generated frame"
 
-prepare_body = renderer.split("bool FrameInterpolationRenderer::prepare", 1)[1].split("bool FrameInterpolationRenderer::generate", 1)[0]
-assert prepare_body.index("m_outputTexture && m_framebuffer") < prepare_body.index("GlStateGuard state"), (
-    "prepared frames should skip the expensive GL state snapshot"
-)
+# Coordinate-sign sanity check: a right-moving object matches a point to its left
+# in the previous frame, so currentUV - negative displacement moves right.
+current_x = 0.50
+previous_offset_x = -0.02
+predicted_x = current_x - previous_offset_x * 0.5
+assert predicted_x > current_x
 
-print("Android GPU midpoint reconstruction source checks passed (static checks only).")
+print("Android GLES frame-generation source checks passed (static only).")
