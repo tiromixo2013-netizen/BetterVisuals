@@ -949,6 +949,8 @@ FWD(EGLBoolean,eglSurfaceAttrib,(EGLDisplay d,EGLSurface s,EGLint a,EGLint v),(d
 FWD(EGLBoolean,eglBindTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_FALSE)
 FWD(EGLBoolean,eglReleaseTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_FALSE)
 
+EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay, EGLSurface);
+
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY falkana_eglGetProcAddress(const char* n) {
     if (gAngleHandoffEnabled.load() && isAngleGameThread() && n) {
         // Some Android engine builds obtain core EGL entry points through
