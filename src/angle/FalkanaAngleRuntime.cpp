@@ -950,6 +950,7 @@ FWD(EGLBoolean,eglBindTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_
 FWD(EGLBoolean,eglReleaseTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_FALSE)
 
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay, EGLSurface);
+EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay, EGLSurface, EGLSurface, EGLContext);
 
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY falkana_eglGetProcAddress(const char* n) {
     if (gAngleHandoffEnabled.load() && isAngleGameThread() && n) {
