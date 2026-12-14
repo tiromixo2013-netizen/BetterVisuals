@@ -256,6 +256,10 @@ std::vector<geode::Hook*> gEglObservationHooks;
 std::atomic<unsigned> gWindowSurfaceObservationCount{0};
 std::atomic<unsigned> gGlThreadWindowCount{0};
 std::atomic<std::uintptr_t> gCocosCurrentContext{0}, gCocosCurrentSurface{0}, gCocosCurrentDisplay{0};
+// ANGLE-owned handles are separate from pass-through System EGL observations.
+// System EGLDisplay values are shared by Cocos and Android RenderThread, so display
+// equality alone must never authorize ANGLE dispatch for framework surfaces or contexts.
+std::atomic<std::uintptr_t> gAngleCurrentContext{0}, gAngleCurrentSurface{0}, gAngleCurrentDisplay{0};
 std::atomic<std::uintptr_t> gLastGlWindow{0}, gLastGlSurface{0}, gLastGlDisplay{0}, gLastGlContext{0};
 std::atomic<int> gLastNativeWidth{0}, gLastNativeHeight{0}, gLastNativeFormat{0};
 // A provisional format from the app's first EGL window (often Android RenderThread)
@@ -592,8 +596,15 @@ bool isAngleGameThread() {
 bool isAngleTrackedGameSurface(EGLDisplay display, EGLSurface surface) {
     return gAngleGameThreadRouting.load() &&
         display != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE &&
-        reinterpret_cast<std::uintptr_t>(display) == gCocosCurrentDisplay.load() &&
-        reinterpret_cast<std::uintptr_t>(surface) == gCocosCurrentSurface.load();
+        reinterpret_cast<std::uintptr_t>(display) == gAngleCurrentDisplay.load() &&
+        reinterpret_cast<std::uintptr_t>(surface) == gAngleCurrentSurface.load();
+}
+
+bool isAngleTrackedGameContext(EGLDisplay display, EGLContext context) {
+    return gAngleGameThreadRouting.load() &&
+        display != EGL_NO_DISPLAY && context != EGL_NO_CONTEXT &&
+        reinterpret_cast<std::uintptr_t>(display) == gAngleCurrentDisplay.load() &&
+        reinterpret_cast<std::uintptr_t>(context) == gAngleCurrentContext.load();
 }
 
 using AngleGlGetString = const unsigned char* (*)(unsigned int);
@@ -795,8 +806,7 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
 }
 FWD(EGLBoolean,eglInitialize,(EGLDisplay d,EGLint* a,EGLint* b),(d,a,b),EGL_FALSE)
 EGLBoolean EGLAPIENTRY falkana_eglDestroySurface(EGLDisplay d, EGLSurface s) {
-    const bool angleOwned = isAngleGameThread() || isAngleTrackedGameSurface(d, s) ||
-        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
+    const bool angleOwned = isAngleGameThread() || isAngleTrackedGameSurface(d, s);
     auto fn = angleOwned ? gAngle_eglDestroySurface : gSystem_eglDestroySurface;
     if (!fn) return EGL_FALSE;
     const EGLBoolean result = fn(d, s);
@@ -812,17 +822,15 @@ EGLBoolean EGLAPIENTRY falkana_eglDestroySurface(EGLDisplay d, EGLSurface s) {
     return result;
 }
 EGLBoolean EGLAPIENTRY falkana_eglDestroyContext(EGLDisplay d, EGLContext c) {
-    const bool angleOwned = isAngleGameThread() ||
-        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load()) ||
-        (c != EGL_NO_CONTEXT && reinterpret_cast<std::uintptr_t>(c) == gCocosCurrentContext.load());
+    const bool angleOwned = isAngleGameThread() || isAngleTrackedGameContext(d, c);
     auto fn = angleOwned ? gAngle_eglDestroyContext : gSystem_eglDestroyContext;
     if (!fn) return EGL_FALSE;
     const EGLBoolean result = fn(d, c);
     if (angleOwned && result == EGL_TRUE &&
-        reinterpret_cast<std::uintptr_t>(c) == gCocosCurrentContext.load()) {
-        gCocosCurrentContext.store(0);
-        gCocosCurrentSurface.store(0);
-        gCocosCurrentDisplay.store(0);
+        reinterpret_cast<std::uintptr_t>(c) == gAngleCurrentContext.load()) {
+        gAngleCurrentContext.store(0);
+        gAngleCurrentSurface.store(0);
+        gAngleCurrentDisplay.store(0);
         log::info("FALKANA_ANGLE_EGL_LIFECYCLE destroy_context=ANGLE success=yes tracked_context_cleared=yes");
     }
     return result;
@@ -833,8 +841,9 @@ EGLBoolean EGLAPIENTRY falkana_eglQuerySurface(EGLDisplay d, EGLSurface s, EGLin
     return fn ? fn(d, s, a, v) : EGL_FALSE;
 }
 EGLBoolean EGLAPIENTRY falkana_eglSwapInterval(EGLDisplay d, EGLint i) {
-    const bool angleOwned = isAngleGameThread() ||
-        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
+    // eglSwapInterval is current-thread/current-context scoped. Never infer ANGLE
+    // ownership from EGLDisplay equality: Android RenderThread may share System EGLDisplay.
+    const bool angleOwned = isAngleGameThread();
     auto fn = angleOwned ? gAngle_eglSwapInterval : gSystem_eglSwapInterval;
     return fn ? fn(d, i) : EGL_FALSE;
 }
@@ -845,8 +854,7 @@ FWD(EGLBoolean,eglGetConfigAttrib,(EGLDisplay d,EGLConfig c,EGLint a,EGLint* v),
 EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
     EGLDisplay d, const EGLint* attrs, EGLConfig* configs, EGLint capacity, EGLint* count
 ) {
-    const bool angleRoute = isAngleGameThread() ||
-        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
+    const bool angleRoute = isAngleGameThread();
     auto fn = angleRoute ? gAngle_eglChooseConfig : gSystem_eglChooseConfig;
     if (!fn) return EGL_FALSE;
     EGLint found = 0;
@@ -892,8 +900,7 @@ EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
 EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
     EGLDisplay d, EGLConfig config, EGLNativeWindowType window, const EGLint* attrs
 ) {
-    const bool angleRoute = isAngleGameThread() ||
-        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load());
+    const bool angleRoute = isAngleGameThread();
     auto fn = angleRoute ? gAngle_eglCreateWindowSurface : gSystem_eglCreateWindowSurface;
     if (!fn) return EGL_NO_SURFACE;
 
@@ -1027,8 +1034,7 @@ bool rollbackCocosEglRelocations(const char* reason);
 
 EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c) {
     const bool angleOwned = isAngleGameThread() ||
-        (d != EGL_NO_DISPLAY && reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load()) ||
-        (c != EGL_NO_CONTEXT && reinterpret_cast<std::uintptr_t>(c) == gCocosCurrentContext.load()) ||
+        isAngleTrackedGameContext(d, c) ||
         isAngleTrackedGameSurface(d, draw) || isAngleTrackedGameSurface(d, read);
     if (!angleOwned) return gSystem_eglMakeCurrent ? gSystem_eglMakeCurrent(d, draw, read, c) : EGL_FALSE;
     if (!gAngle_eglMakeCurrent) return EGL_FALSE;
@@ -1083,6 +1089,9 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
         gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(d));
+        gAngleCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
+        gAngleCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
+        gAngleCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(d));
         if (!gAngleGlesDispatchReady.load()) {
             if (!patchCocosGlesRelocations()) {
                 log::error("FALKANA_ANGLE_HANDOFF status=STOPPED reason=UNEXPECTED_POST_PREFLIGHT_GLES_PATCH_FAILURE");
@@ -1091,6 +1100,10 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
             gAngleGlesDispatchReady.store(true);
             log::info("FALKANA_ANGLE_HANDOFF status=GLES_DISPATCH_READY timing=AFTER_ANGLE_EGL_MAKE_CURRENT_BEFORE_COCOS_RENDERER_CALLBACK");
         }
+    } else if (r == EGL_TRUE && angleOwned && c == EGL_NO_CONTEXT) {
+        gAngleCurrentContext.store(0);
+        gAngleCurrentSurface.store(0);
+        gAngleCurrentDisplay.store(0);
     }
     return r;
 }
