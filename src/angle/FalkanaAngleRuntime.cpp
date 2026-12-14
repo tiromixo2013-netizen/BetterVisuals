@@ -65,6 +65,7 @@ std::atomic<std::uint64_t> modLoadedNs{0};
 geode::ListenerHandle gTouchSafetyListener;
 using NativePauseFn = void (*)(void*, void*);
 NativePauseFn gOriginalNativeOnPause = nullptr;
+NativePauseFn gOriginalNativeOnResume = nullptr;
 std::vector<geode::Hook*> gPauseLifecycleHooks;
 
 std::uint64_t nowNs() {
@@ -2775,7 +2776,20 @@ void auditLoadedAngleLibraries() {
 #endif
 }
 
+void logNativeLifecycleEglSnapshot(const char* phase) {
+    const auto tid = static_cast<long long>(syscall(SYS_gettid));
+    const auto display = eglGetCurrentDisplay();
+    const auto context = eglGetCurrentContext();
+    const auto draw = eglGetCurrentSurface(EGL_DRAW);
+    log::info("FALKANA_ANDROID_LIFECYCLE phase={} tid={} thread={} current_display={} current_context={} draw_surface={} observed_getdisplay={} observed_initialize={} observed_create_context={} observed_destroy_context={} routed_getdisplay={} routed_makecurrent={} routed_swap={} game_thread_routed={} dispatch_ready={}",
+        phase, tid, currentThreadName(), static_cast<void*>(display), static_cast<void*>(context), static_cast<void*>(draw),
+        gObservedGetDisplayCount.load(), gObservedInitializeCount.load(), gObservedCreateContextCount.load(), gObservedDestroyContextCount.load(),
+        gAngleEglGetDisplayCalls.load(), gAngleEglMakeCurrentCalls.load(), gAngleEglSwapCalls.load(),
+        gAngleGameThreadRouting.load() ? "yes" : "no", gAngleGlesDispatchReady.load() ? "yes" : "no");
+}
+
 void falkanaNativeOnPause(void* env, void* thiz) {
+    logNativeLifecycleEglSnapshot("nativeOnPause_before");
     auto* director = cocos2d::CCDirector::sharedDirector();
     if (!env || !thiz || !director) {
         static std::atomic<unsigned> skipped{0};
@@ -2786,6 +2800,13 @@ void falkanaNativeOnPause(void* env, void* thiz) {
         return;
     }
     if (gOriginalNativeOnPause) gOriginalNativeOnPause(env, thiz);
+    logNativeLifecycleEglSnapshot("nativeOnPause_after");
+}
+
+void falkanaNativeOnResume(void* env, void* thiz) {
+    logNativeLifecycleEglSnapshot("nativeOnResume_before");
+    if (gOriginalNativeOnResume) gOriginalNativeOnResume(env, thiz);
+    logNativeLifecycleEglSnapshot("nativeOnResume_after");
 }
 
 void installPauseSafetyGuard() {
@@ -2822,6 +2843,34 @@ void installPauseSafetyGuard() {
     }
     gPauseLifecycleHooks.push_back(hook.unwrap());
     log::info("FALKANA_PAUSE_GUARD status=INSTALLED owner={} policy=SKIP_ONLY_IF_JNI_OR_COCOS_DIRECTOR_NULL", owner);
+
+    constexpr const char* resumeSymbol = "Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnResume";
+    void* resumeTarget = dlsym(RTLD_DEFAULT, resumeSymbol);
+    if (!resumeTarget) {
+        log::warn("FALKANA_RESUME_DIAGNOSTIC status=SKIPPED reason=JNI_SYMBOL_NOT_FOUND symbol={}", resumeSymbol);
+        return;
+    }
+    Dl_info resumeInfo{};
+    const char* resumeOwner = symbolOwner(resumeTarget, resumeInfo);
+    if (!resumeOwner || !std::strstr(resumeOwner, "libcocos2dcpp.so")) {
+        log::warn("FALKANA_RESUME_DIAGNOSTIC status=SKIPPED reason=UNEXPECTED_SYMBOL_OWNER owner={}", resumeOwner ? resumeOwner : "unknown");
+        return;
+    }
+    auto resumeWrapped = geode::hook::createWrapper(resumeTarget, metadata);
+    if (resumeWrapped.isErr()) {
+        log::error("FALKANA_RESUME_DIAGNOSTIC status=FAILED reason=ORIGINAL_WRAPPER_FAILED error={}", resumeWrapped.unwrapErr());
+        return;
+    }
+    gOriginalNativeOnResume = reinterpret_cast<NativePauseFn>(resumeWrapped.unwrap());
+    auto resumeHook = Mod::get()->hook(resumeTarget, &falkanaNativeOnResume,
+        "Falkana Cocos nativeOnResume lifecycle diagnostic", tulip::hook::TulipConvention::Default);
+    if (resumeHook.isErr()) {
+        gOriginalNativeOnResume = nullptr;
+        log::error("FALKANA_RESUME_DIAGNOSTIC status=FAILED reason=HOOK_INSTALL_FAILED error={}", resumeHook.unwrapErr());
+        return;
+    }
+    gPauseLifecycleHooks.push_back(resumeHook.unwrap());
+    log::info("FALKANA_RESUME_DIAGNOSTIC status=INSTALLED owner={} policy=PASS_THROUGH_WITH_EGL_SNAPSHOT_ONLY", resumeOwner);
 #endif
 }
 
