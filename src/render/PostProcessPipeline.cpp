@@ -50,27 +50,19 @@ namespace bv::render {
         m_exportedTextureNames = {};
 #endif
 #if defined(GEODE_IS_ANDROID)
-        // Allocate the ping-pong color targets as shared AHardwareBuffers first.
-        // Every existing GLES post-process stage continues to consume GLuint textures;
-        // ANGLE sees the same allocation through EGLImage, without a CPU readback.
+        // Keep the live Cocos post-process render targets as ordinary GLES textures.
+        // Export EGLImages lazily only for consumers that explicitly request interop
+        // (for example Arm ASR); never make AHardwareBuffer-backed images the default
+        // framebuffer attachments. Some ANGLE/device combinations can import these
+        // images but cannot render to them reliably, which can blank the whole frame.
         for (auto& target : m_sharedTargets) target.reset();
+        m_sharedTargetsActive = false;
         if (m_textures[0] || m_textures[1]) {
             glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
             m_textures = {};
         }
-        auto const display = eglGetCurrentDisplay();
-        if (display != EGL_NO_DISPLAY &&
-            m_sharedTargets[0].createRgba8(display, static_cast<uint32_t>(width), static_cast<uint32_t>(height)) &&
-            m_sharedTargets[1].createRgba8(display, static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
-            m_textures = {m_sharedTargets[0].texture(), m_sharedTargets[1].texture()};
-            m_sharedTargetsActive = true;
-            targetsAllocated = true;
-        } else {
-            for (auto& target : m_sharedTargets) target.reset();
-            m_sharedTargetsActive = false;
-            glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
-            for (auto texture : m_textures) gl::configureTexture(texture);
-        }
+        glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
+        for (auto texture : m_textures) gl::configureTexture(texture);
 #endif
         if (!targetsAllocated &&
             (!m_textures[0] || !m_textures[1] ||
