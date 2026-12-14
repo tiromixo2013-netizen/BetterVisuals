@@ -50,7 +50,7 @@ def main() -> None:
     assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" not in cmake
     assert "FeatureVulkanRuntime.cpp" not in cmake
 
-    print("Android EGL real-first predictive presentation checks passed (static only).")
+    print("Android EGL real-first predictive presentation and failed-interval guard checks passed (static only).")
 
 
 # Presentation pacing must validate the live tuple and suppress repeated failed requests.
