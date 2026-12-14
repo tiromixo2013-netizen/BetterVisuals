@@ -884,35 +884,16 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
         nativeWidth = ANativeWindow_getWidth(nativeWindow);
         nativeHeight = ANativeWindow_getHeight(nativeWindow);
 
-        // If ANGLE leaves EGL_NATIVE_VISUAL_ID unspecified, use the selected
-        // EGLConfig's explicit channel sizes to choose the Android buffer format.
-        // Adreno 610 reported an RGBA8 config with an RGB565 native window;
-        // ANGLE then changed that window during surface creation. Align it first
-        // so BufferQueue and ANGLE agree before the first presented frame.
-        if (visual > 0 && nativeFormatBefore != visual) {
-            geometryResult = ANativeWindow_setBuffersGeometry(nativeWindow, 0, 0, visual);
-            nativeFormatAfter = ANativeWindow_getFormat(nativeWindow);
-            log::warn("FALKANA_ANGLE_NATIVE_FORMAT action=ALIGN_VISUAL result={} visual={} before={} after={} size={}x{}",
-                geometryResult == 0 ? "SUCCESS" : "FAILED", visual,
-                nativeFormatBefore, nativeFormatAfter, nativeWidth, nativeHeight);
-        } else if (visual == 0 && configRed >= 8 && configGreen >= 8 &&
-                   configBlue >= 8 && configAlpha >= 8 &&
-                   nativeFormatBefore != WINDOW_FORMAT_RGBA_8888) {
-            geometryResult = ANativeWindow_setBuffersGeometry(
-                nativeWindow, 0, 0, WINDOW_FORMAT_RGBA_8888);
-            nativeFormatAfter = ANativeWindow_getFormat(nativeWindow);
-            log::warn("FALKANA_ANGLE_NATIVE_FORMAT action=ALIGN_UNSPECIFIED_RGBA8 result={} before={} after={} config_rgba={}/{}/{}/{} size={}x{}",
-                geometryResult == 0 ? "SUCCESS" : "FAILED",
-                nativeFormatBefore, nativeFormatAfter,
-                configRed, configGreen, configBlue, configAlpha,
-                nativeWidth, nativeHeight);
-        } else {
-            log::info("FALKANA_ANGLE_NATIVE_FORMAT action=KEEP reason={} visual={} format={} config_rgba={}/{}/{}/{} size={}x{}",
-                visual == 0 ? "CONFIG_FORMAT_ALREADY_COMPATIBLE_OR_UNSPECIFIED" : "ALREADY_MATCHED",
-                visual, nativeFormatBefore,
-                configRed, configGreen, configBlue, configAlpha,
-                nativeWidth, nativeHeight);
-        }
+        // Never mutate the game's ANativeWindow buffer geometry from the mod.
+        // The prior forced RGBA_8888 alignment changed this device's native format
+        // from 4 (RGB565) to 1 (RGBA8888) before ANGLE surface creation and was
+        // correlated with a black presentation. Preserve the exact host format;
+        // let EGL/ANGLE report whether the selected config is compatible.
+        nativeFormatAfter = ANativeWindow_getFormat(nativeWindow);
+        log::info("FALKANA_ANGLE_NATIVE_FORMAT action=KEEP_HOST_FORMAT visual={} format={} config_rgba={}/{}/{}/{} size={}x{} geometry_mutation=NO",
+            visual, nativeFormatBefore,
+            configRed, configGreen, configBlue, configAlpha,
+            nativeWidth, nativeHeight);
     }
 #endif
 
