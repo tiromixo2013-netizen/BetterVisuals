@@ -12,6 +12,7 @@ on:
       - fix/angle-preserve-native-window-format
       - fix/angle-window-visual-preflight
       - test/angle-unspecified-visual-preserve-window
+      - fix/angle-window-visual-runtime-guard
       - feature/angle-shared-vulkan-device
   pull_request:
     branches:
