@@ -1306,6 +1306,11 @@ namespace {
     std::atomic<bool> g_lowLatencyEnabled = false;
     EGLDisplay g_swapPolicyDisplay = EGL_NO_DISPLAY;
     EGLint g_appliedSwapInterval = -1;
+    // Cache rejected requests per current EGL tuple; never retry them every frame.
+    EGLDisplay g_failedSwapIntervalDisplay = EGL_NO_DISPLAY;
+    EGLContext g_failedSwapIntervalContext = EGL_NO_CONTEXT;
+    EGLSurface g_failedSwapIntervalSurface = EGL_NO_SURFACE;
+    EGLint g_failedSwapIntervalValue = -1;
 
     bool hasEglExtension(char const* extensions, std::string_view name) {
         if (!extensions || name.empty()) return false;
@@ -1373,6 +1378,31 @@ namespace {
     }
 
     void applyAndroidSwapPolicy(EGLDisplay display) {
+        const EGLContext currentContext = eglGetCurrentContext();
+        const EGLDisplay currentDisplay = eglGetCurrentDisplay();
+        const EGLSurface currentSurface = eglGetCurrentSurface(EGL_DRAW);
+        if (display == EGL_NO_DISPLAY || currentDisplay != display ||
+            currentContext == EGL_NO_CONTEXT || currentSurface == EGL_NO_SURFACE) return;
+        auto failedTupleMatches = [&](EGLint interval) {
+            return g_failedSwapIntervalDisplay == display &&
+                g_failedSwapIntervalContext == currentContext &&
+                g_failedSwapIntervalSurface == currentSurface &&
+                g_failedSwapIntervalValue == interval;
+        };
+        auto clearFailedTuple = [&]() {
+            g_failedSwapIntervalDisplay = EGL_NO_DISPLAY;
+            g_failedSwapIntervalContext = EGL_NO_CONTEXT;
+            g_failedSwapIntervalSurface = EGL_NO_SURFACE;
+            g_failedSwapIntervalValue = -1;
+        };
+        auto recordFailedTuple = [&](EGLint interval, EGLint error) {
+            g_failedSwapIntervalDisplay = display;
+            g_failedSwapIntervalContext = currentContext;
+            g_failedSwapIntervalSurface = currentSurface;
+            g_failedSwapIntervalValue = interval;
+            log::warn("[Presentation] eglSwapInterval({}) rejected for current EGL tuple (error=0x{:x}); suppressing retries until context/surface changes",
+                interval, error);
+        };
         bool const lowLatency = g_lowLatencyEnabled.load(std::memory_order_relaxed);
         bool const fpsSmoothMotion = g_fpsSmoothMotionEnabled.load(std::memory_order_relaxed);
         bool const smartFramePacing =
@@ -1394,30 +1424,32 @@ namespace {
 
         if (requestedInterval < 0) {
             if (g_appliedSwapInterval >= 0 && g_swapPolicyDisplay == display) {
+                if (failedTupleMatches(1)) return;
                 if (eglSwapInterval(display, 1) == EGL_TRUE) {
                     g_appliedSwapInterval = -1;
                     g_swapPolicyDisplay = EGL_NO_DISPLAY;
+                    clearFailedTuple();
                     log::info("[Presentation] Restored default EGL swap interval");
+                } else {
+                    recordFailedTuple(1, eglGetError());
                 }
             }
             return;
         }
 
-        if (g_swapPolicyDisplay == display && g_appliedSwapInterval == requestedInterval) {
-            return;
-        }
+        if (g_swapPolicyDisplay == display && g_appliedSwapInterval == requestedInterval) return;
+        if (failedTupleMatches(requestedInterval)) return;
         if (eglSwapInterval(display, requestedInterval) == EGL_TRUE) {
             g_swapPolicyDisplay = display;
             g_appliedSwapInterval = requestedInterval;
+            clearFailedTuple();
             log::info("[Presentation] EGL swap interval set to {} ({})",
                 requestedInterval,
                 lowLatency ? "low-latency request" :
                 (frameGeneration ? "frame-generation timestamp submission" :
                 (smartFramePacing ? "Smart Frame Pacing timestamp scheduler" : "FPS Smooth Motion request")));
-        }
-        else {
-            log::warn("[Presentation] eglSwapInterval({}) failed: {}",
-                requestedInterval, eglGetError());
+        } else {
+            recordFailedTuple(requestedInterval, eglGetError());
         }
     }
 
