@@ -10,14 +10,15 @@ def main() -> None:
     workflow = (root / ".github/workflows/vulkan-rebuild-android.yml").read_text(encoding="utf-8")
     stage_script = (root / "tools/stage_angle_runtime.sh").read_text(encoding="utf-8")
 
-    # ANGLE remains the game's GLES presentation backend; native feature work
-    # owns a separate Vulkan 1.1 compute runtime until a safe image bridge exists.
+    # ANGLE remains the game's GLES presentation backend. The experimental
+    # standalone Vulkan device is intentionally dormant until safe interop exists.
     assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
     assert "g_vulkanRuntime" not in main_cpp
     assert '#include "render/VulkanRuntime.hpp"' not in main_cpp
     assert "VulkanSwappy.hpp" not in main_cpp
-    assert "FeatureVulkanRuntime.hpp" in main_cpp
-    assert "g_featureVulkanRuntime.initialize()" in main_cpp
+    assert "FeatureVulkanRuntime.hpp" not in main_cpp
+    assert "g_featureVulkanRuntime" not in main_cpp
+    assert "experimental standalone Vulkan device stays dormant by default" in main_cpp
     assert "VK_API_VERSION_1_1" in (root / "src/render/FeatureVulkanRuntime.cpp").read_text(encoding="utf-8")
     assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" in cmake
     feature_runtime = (root / "src/render/FeatureVulkanRuntime.cpp").read_text(encoding="utf-8")
@@ -28,7 +29,7 @@ def main() -> None:
     assert "VK_ANDROID_external_memory_android_hardware_buffer" in feature_runtime
     assert "supportsAndroidHardwareBufferInterop" in feature_header
     assert "m_supportsAndroidHardwareBuffer" in feature_runtime
-    assert "g_featureVulkanRuntime.initialize()" in main_cpp
+    assert "g_featureVulkanRuntime.initialize()" not in main_cpp
 
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
