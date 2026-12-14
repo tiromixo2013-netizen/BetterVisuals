@@ -10,6 +10,7 @@ on:
       - fix/angle-asr-cocos-egl-routing
       - fix/angle-window-passive-present-diagnostics
       - fix/angle-preserve-native-window-format
+      - fix/angle-window-visual-preflight
       - feature/angle-shared-vulkan-device
   pull_request:
     branches:
