@@ -9,6 +9,7 @@ on:
       - integration/angle-shared-resource-bridge
       - fix/angle-asr-cocos-egl-routing
       - fix/angle-window-passive-present-diagnostics
+      - fix/angle-preserve-native-window-format
       - feature/angle-shared-vulkan-device
   pull_request:
     branches:
