@@ -1830,11 +1830,18 @@ void runAnglePrivateVulkanProbe() {
     // Do not impose guessed RGBA8/depth24/stencil8 requirements here; the game's
     // own chooseConfig attributes are applied again by the runtime router below.
     const int glThreadNativeFormat = gLastNativeFormat.load();
-    const int hostNativeFormat = glThreadNativeFormat > 0
-        ? glThreadNativeFormat : gObservedNativeFormatCandidate.load();
-    log::info("FALKANA_ANGLE_NATIVE_FORMAT_PREFLIGHT actual_glthread={} provisional_candidate={} selected={} source={}",
+    // Never use a format observed on an arbitrary Android/framework window to
+    // qualify the game's ANGLE EGLConfig. Only the captured Cocos GL-thread
+    // ANativeWindow is authoritative for this handoff.
+    const int hostNativeFormat = glThreadNativeFormat;
+    const bool cocosWindowCaptured =
+        gGlThreadWindowCount.load() > 0 &&
+        gLastGlWindow.load() != 0 &&
+        glThreadNativeFormat > 0;
+    log::info("FALKANA_ANGLE_NATIVE_FORMAT_PREFLIGHT cocos_window_captured={} glthread_events={} actual_glthread={} provisional_candidate={} selected={} source={}",
+        cocosWindowCaptured ? "yes" : "no", gGlThreadWindowCount.load(),
         glThreadNativeFormat, gObservedNativeFormatCandidate.load(), hostNativeFormat,
-        glThreadNativeFormat > 0 ? "GLTHREAD" : (hostNativeFormat > 0 ? "APP_WINDOW_CANDIDATE" : "UNKNOWN"));
+        cocosWindowCaptured ? "COCOS_GLTHREAD" : "UNKNOWN");
     EGLint totalWindowConfigs = 0;
     const EGLint windowAttrs[] = {
         EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
@@ -3128,10 +3135,19 @@ $on_mod(Loaded) {
 #if defined(GEODE_IS_ANDROID64)
     // Wait briefly for the pass-through observer to see the actual Cocos window.
     // If the format is still unknown, the preflight below fails closed to system GLES.
-    for (unsigned attempt = 0; attempt < 100 && gLastNativeFormat.load() <= 0; ++attempt) {
+    for (unsigned attempt = 0; attempt < 250 &&
+         (gGlThreadWindowCount.load() == 0 || gLastGlWindow.load() == 0 ||
+          gLastNativeFormat.load() <= 0); ++attempt) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    // Require an explicit ANGLE native visual before touching the game's EGL lifecycle.
+    if (gGlThreadWindowCount.load() == 0 || gLastGlWindow.load() == 0 ||
+        gLastNativeFormat.load() <= 0) {
+        log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=COCOS_GLTHREAD_NATIVE_WINDOW_NOT_CAPTURED fallback=SYSTEM_GLES window_untouched=yes provisional_format_ignored={}",
+            gObservedNativeFormatCandidate.load());
+        return;
+    }
+    // Require an explicit ANGLE native visual from the captured Cocos window
+    // before touching the game's EGL lifecycle.
     // The device reports RGB565 (format=4), while visual_id=0 previously allowed
     // ANGLE to switch the window to RGBA8888 (format=1) and produce a black screen.
     // The private Vulkan probe may pass, but that does not prove window compatibility.
