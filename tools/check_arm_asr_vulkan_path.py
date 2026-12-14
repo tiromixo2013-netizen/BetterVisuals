@@ -13,8 +13,11 @@ CMAKE = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
 checks = {
     "Cocos EGL GOT patch is called during mod startup":
         "const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();" in ROUTER,
-    "Cocos EGL GOT failure rolls back routing":
-        "if (!cocosEglGotReady) {\n        rollbackAngleEglHooks();" in ROUTER,
+    "Cocos EGL GOT miss keeps selective hooks armed for later context recreation":
+        "if (!cocosEglGotReady) {" in ROUTER and
+        "FALKANA_ANGLE_HANDOFF status=ARMED_WAITING_FOR_EGL_RECREATE" in ROUTER and
+        "hooks_retained=yes" in ROUTER and
+        "rollbackAngleEglHooks();" not in ROUTER.split("if (!cocosEglGotReady) {", 1)[1].split("#if defined(GEODE_IS_ANDROID64)", 1)[0],
     "ANGLE owns the borrowed Vulkan instance/device context":
         "deviceContext.vkInstance = angle.instance();" in ASR and
         "deviceContext.vkDevice = angle.device();" in ASR,
