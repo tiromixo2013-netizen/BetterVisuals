@@ -258,6 +258,10 @@ std::atomic<unsigned> gGlThreadWindowCount{0};
 std::atomic<std::uintptr_t> gCocosCurrentContext{0}, gCocosCurrentSurface{0}, gCocosCurrentDisplay{0};
 std::atomic<std::uintptr_t> gLastGlWindow{0}, gLastGlSurface{0}, gLastGlDisplay{0}, gLastGlContext{0};
 std::atomic<int> gLastNativeWidth{0}, gLastNativeHeight{0}, gLastNativeFormat{0};
+// A provisional format from the app's first EGL window (often Android RenderThread)
+// is available before Cocos' GLThread creates its own window. The GLThread value
+// always overrides this candidate when observed.
+std::atomic<int> gObservedNativeFormatCandidate{0};
 std::atomic<int> gLastSurfaceWidth{0}, gLastSurfaceHeight{0};
 std::atomic<int> gLastRed{0}, gLastGreen{0}, gLastBlue{0}, gLastAlpha{0}, gLastDepth{0}, gLastStencil{0};
 std::atomic<unsigned> gAngleWindowSurfaceCount{0};
@@ -303,6 +307,13 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
     }
 #endif
     const auto currentContext = eglGetCurrentContext();
+    if (surface != EGL_NO_SURFACE && window && nf > 0) {
+        int unknownFormat = 0;
+        if (gObservedNativeFormatCandidate.compare_exchange_strong(unknownFormat, nf)) {
+            log::info("FALKANA_NATIVE_FORMAT_CANDIDATE source_thread={} format={} size={}x{} display={} policy=PROVISIONAL_UNTIL_GLTHREAD_CAPTURE",
+                threadName, nf, nw, nh, static_cast<void*>(display));
+        }
+    }
     if (glThreadCandidate) {
         gGlThreadWindowCount.fetch_add(1);
         long long expectedGlTid = 0;
@@ -841,9 +852,10 @@ EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
 #if defined(GEODE_IS_ANDROID64)
     if (angleRoute && ok == EGL_TRUE && configs && capacity > 0 && found > 0) {
         const auto windowAddress = gLastGlWindow.load();
+        const int glThreadFormat = gLastNativeFormat.load();
         const int hostFormat = windowAddress
             ? ANativeWindow_getFormat(reinterpret_cast<ANativeWindow*>(windowAddress))
-            : gLastNativeFormat.load();
+            : (glThreadFormat > 0 ? glThreadFormat : gObservedNativeFormatCandidate.load());
         // Filter ANGLE's result list without changing the caller's requested
         // attributes. Returning a config with a different native visual can
         // create a valid EGL surface that still presents black on the host.
@@ -1817,7 +1829,12 @@ void runAnglePrivateVulkanProbe() {
     // back the host ANativeWindow (the M14 reports RGB565 / format 4).
     // Do not impose guessed RGBA8/depth24/stencil8 requirements here; the game's
     // own chooseConfig attributes are applied again by the runtime router below.
-    const int hostNativeFormat = gLastNativeFormat.load();
+    const int glThreadNativeFormat = gLastNativeFormat.load();
+    const int hostNativeFormat = glThreadNativeFormat > 0
+        ? glThreadNativeFormat : gObservedNativeFormatCandidate.load();
+    log::info("FALKANA_ANGLE_NATIVE_FORMAT_PREFLIGHT actual_glthread={} provisional_candidate={} selected={} source={}",
+        glThreadNativeFormat, gObservedNativeFormatCandidate.load(), hostNativeFormat,
+        glThreadNativeFormat > 0 ? "GLTHREAD" : (hostNativeFormat > 0 ? "APP_WINDOW_CANDIDATE" : "UNKNOWN"));
     EGLint totalWindowConfigs = 0;
     const EGLint windowAttrs[] = {
         EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
@@ -1844,6 +1861,14 @@ void runAnglePrivateVulkanProbe() {
                 gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_SURFACE_TYPE, &surfaceBits) == EGL_TRUE &&
                 gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_RENDERABLE_TYPE, &renderableBits) == EGL_TRUE &&
                 gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_CONFIG_ID, &configId) == EGL_TRUE;
+            log::info("FALKANA_ANGLE_CONFIG_CANDIDATE index={} config_id={} visual={} surface_bits=0x{:x} renderable_bits=0x{:x} rgba={}/{}/{}/{} attributes_ok={}",
+                i, configId, visual, static_cast<unsigned>(surfaceBits),
+                static_cast<unsigned>(renderableBits),
+                ([&] { EGLint v=0; (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_RED_SIZE, &v); return v; })(),
+                ([&] { EGLint v=0; (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_GREEN_SIZE, &v); return v; })(),
+                ([&] { EGLint v=0; (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_BLUE_SIZE, &v); return v; })(),
+                ([&] { EGLint v=0; (void)gAngle_eglGetConfigAttrib(display, windowConfigs[static_cast<size_t>(i)], EGL_ALPHA_SIZE, &v); return v; })(),
+                attributesOk ? "yes" : "no");
             if (!attributesOk || (surfaceBits & EGL_WINDOW_BIT) == 0 ||
                 (renderableBits & EGL_OPENGL_ES2_BIT) == 0 ||
                 hostNativeFormat <= 0 || visual != hostNativeFormat) continue;
