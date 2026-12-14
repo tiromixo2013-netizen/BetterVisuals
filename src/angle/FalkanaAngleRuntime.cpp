@@ -1576,74 +1576,6 @@ void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
 #endif
 }
 
-void runRedScreenPixelProbe(EGLDisplay display, EGLSurface surface) {
-    // Passive window-framebuffer sampling only. Never clear, flash, or otherwise
-    // modify the game's backbuffer: the old red probe could replace real frames.
-    static std::atomic<unsigned> probeFrame{0};
-    const unsigned frame = probeFrame.fetch_add(1) + 1;
-    if (frame != 2 && frame != 60 && frame != 300 && frame != 600) return;
-
-    if (eglGetCurrentContext() == EGL_NO_CONTEXT || !gAngleGlesHandle) {
-        log::warn("FALKANA_GAME_FRAMEBUFFER_SAMPLE frame={} status=SKIPPED reason=no_angle_context_or_gles", frame);
-        return;
-    }
-
-    using GetIntegervFn = void (*)(GLenum, GLint*);
-    using BindFramebufferFn = void (GL_APIENTRY *)(GLenum, GLuint);
-    using ReadPixelsFn = void (GL_APIENTRY *)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
-    using GetErrorFn = GLenum (GL_APIENTRY *)();
-
-    auto getInt = reinterpret_cast<GetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
-    auto bindFramebuffer = reinterpret_cast<BindFramebufferFn>(dlsym(gAngleGlesHandle, "glBindFramebuffer"));
-    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
-    auto getError = reinterpret_cast<GetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
-    if (!getInt || !bindFramebuffer || !readPixels || !getError) {
-        log::warn("FALKANA_GAME_FRAMEBUFFER_SAMPLE frame={} status=SKIPPED reason=gles_entrypoint_missing", frame);
-        return;
-    }
-
-    GLint previousFramebuffer = 0;
-    GLint viewport[4]{};
-    getInt(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
-    getInt(GL_VIEWPORT, viewport);
-
-    EGLint surfaceWidth = 0, surfaceHeight = 0;
-    const bool widthOk = gAngle_eglQuerySurface &&
-        gAngle_eglQuerySurface(display, surface, EGL_WIDTH, &surfaceWidth) == EGL_TRUE;
-    const bool heightOk = gAngle_eglQuerySurface &&
-        gAngle_eglQuerySurface(display, surface, EGL_HEIGHT, &surfaceHeight) == EGL_TRUE;
-    if (!widthOk || !heightOk || surfaceWidth <= 0 || surfaceHeight <= 0) {
-        surfaceWidth = viewport[2];
-        surfaceHeight = viewport[3];
-    }
-
-    // Read only from ANGLE's default window framebuffer immediately before
-    // eglSwapBuffers. Sparse samples distinguish a black backbuffer from a
-    // rendered frame without changing GL state or pixels.
-    bindFramebuffer(GL_FRAMEBUFFER, 0);
-    const GLint xs[] = {surfaceWidth / 2, surfaceWidth / 4, (surfaceWidth * 3) / 4};
-    const GLint ys[] = {surfaceHeight / 2, surfaceHeight / 4, (surfaceHeight * 3) / 4};
-    unsigned black = 0, nonBlack = 0;
-    std::uint64_t pixelHash = 1469598103934665603ull;
-    const GLenum errorBefore = getError();
-    for (unsigned i = 0; i < 3; ++i) {
-        GLubyte pixel[4]{};
-        readPixels(xs[i], ys[i], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
-        if (pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0) ++black;
-        else ++nonBlack;
-        for (GLubyte channel : pixel) {
-            pixelHash ^= channel;
-            pixelHash *= 1099511628211ull;
-        }
-    }
-    const GLenum errorAfter = getError();
-    bindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
-
-    log::info("FALKANA_GAME_FRAMEBUFFER_SAMPLE frame={} status=PASS surface={}x{} viewport={},{},{},{} framebuffer_before={} samples=3 black={} non_black={} hash={:x} gl_error_before=0x{:x} gl_error_after=0x{:x} mode=READ_ONLY",
-        frame, surfaceWidth, surfaceHeight, viewport[0], viewport[1], viewport[2], viewport[3],
-        previousFramebuffer, black, nonBlack, pixelHash, errorBefore, errorAfter);
-}
-
 #if defined(GEODE_IS_ANDROID64)
 #ifndef EGL_REQUESTED_PRESENT_TIME_ANDROID
 #define EGL_REQUESTED_PRESENT_TIME_ANDROID 0x3140
@@ -1744,7 +1676,6 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     const EGLuint64KHR androidFrameId = beginAndroidPresentationProbe(d, s);
 #endif
     // Read-only backbuffer sampling; never modifies the game's rendered frame.
-    runRedScreenPixelProbe(d, s);
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     if (r != EGL_TRUE) {
         const EGLint swapError = gAngle_eglGetError ? gAngle_eglGetError() : EGL_SUCCESS;
