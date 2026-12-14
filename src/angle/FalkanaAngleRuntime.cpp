@@ -759,7 +759,11 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
     // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
     // identifies the game's EGL lifecycle.
+    const bool cocosThreadIdentityValidated =
+        gCocosThreadCorrelationValidated.load() && tid != 0 &&
+        tid == gGlThreadTid.load() && tid == gFirstCocosDrawTid.load();
     if (gAngleHandoffEnabled.load() && gAngleWindowConfigAvailable.load() &&
+        cocosThreadIdentityValidated &&
         gGlThreadWindowCount.load() > 0 && gLastGlWindow.load() != 0 &&
         gLastNativeFormat.load() > 0) {
         long long expected = 0;
