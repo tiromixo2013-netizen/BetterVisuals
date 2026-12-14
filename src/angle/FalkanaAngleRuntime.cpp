@@ -742,22 +742,11 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
         long long firstExpected = 0;
         (void)gFirstGlThreadTid.compare_exchange_strong(firstExpected, tid);
         if (gGlThreadTid.load() == tid && gAngleGetPlatformDisplayExt) {
-            // Patch Cocos GLES imports before it creates the first context, so
-            // every GL entry point and the EGL context belong to the same ANGLE
-            // Vulkan backend from the beginning.
-            if (!gAngleGlesDispatchReady.load()) {
-                if (!patchCocosGlesRelocations()) {
-                    gAngleHandoffEnabled.store(false);
-                    if (!gGlesSystemFallbackSafe.load()) {
-                        log::error("FALKANA_ANGLE_ROUTE status=BLOCKED reason=PARTIAL_GLES_PATCH_ROLLBACK_FAILED tid={}", tid);
-                        return EGL_NO_DISPLAY;
-                    }
-                    log::error("FALKANA_ANGLE_ROUTE status=FALLBACK_TO_SYSTEM reason=GLES_RELOCATION_COMMIT_FAILED tid={}", tid);
-                    return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
-                }
-                gAngleGlesDispatchReady.store(true);
-                log::info("FALKANA_ANGLE_GLES_PATCH status=COMMITTED slots=85");
-            }
+            // Stage 1: route EGL lifecycle only. Do NOT patch Cocos GLES imports
+            // here: no ANGLE EGLContext is current yet, so ANGLE GL entry points
+            // would be called against an uninitialized/non-current context.
+            // GLES relocation commit is deferred to falkana_eglMakeCurrent()
+            // after ANGLE reports a successful current window context.
             const EGLint attrs[] = {
                 FALKANA_EGL_PLATFORM_ANGLE_TYPE, FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN,
                 FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE, FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE,
@@ -961,7 +950,28 @@ FWD(EGLBoolean,eglBindTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_
 FWD(EGLBoolean,eglReleaseTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_FALSE)
 
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY falkana_eglGetProcAddress(const char* n) {
-    if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_eglGetProcAddress) return gAngle_eglGetProcAddress(n);
+    if (gAngleHandoffEnabled.load() && isAngleGameThread() && n) {
+        // Some Android engine builds obtain core EGL entry points through
+        // eglGetProcAddress. Return our lifecycle/presentation detours for those
+        // names so eglMakeCurrent and eglSwapBuffers cannot bypass readiness
+        // tracking merely because libcocos has no EGL GOT relocation slots.
+        if (std::strcmp(n, "eglGetDisplay") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglGetDisplay);
+        if (std::strcmp(n, "eglInitialize") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglInitialize);
+        if (std::strcmp(n, "eglChooseConfig") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglChooseConfig);
+        if (std::strcmp(n, "eglGetConfigAttrib") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglGetConfigAttrib);
+        if (std::strcmp(n, "eglCreateWindowSurface") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglCreateWindowSurface);
+        if (std::strcmp(n, "eglCreateContext") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglCreateContext);
+        if (std::strcmp(n, "eglMakeCurrent") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglMakeCurrent);
+        if (std::strcmp(n, "eglDestroySurface") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglDestroySurface);
+        if (std::strcmp(n, "eglDestroyContext") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglDestroyContext);
+        if (std::strcmp(n, "eglQuerySurface") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglQuerySurface);
+        if (std::strcmp(n, "eglGetCurrentContext") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglGetCurrentContext);
+        if (std::strcmp(n, "eglGetCurrentSurface") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglGetCurrentSurface);
+        if (std::strcmp(n, "eglGetCurrentDisplay") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglGetCurrentDisplay);
+        if (std::strcmp(n, "eglSwapBuffers") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglSwapBuffers);
+        if (std::strcmp(n, "eglSwapInterval") == 0) return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglSwapInterval);
+        if (gAngle_eglGetProcAddress) return gAngle_eglGetProcAddress(n);
+    }
     return gSystem_eglGetProcAddress ? gSystem_eglGetProcAddress(n) : nullptr;
 }
 bool patchCocosGlesRelocations();
@@ -978,7 +988,9 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     EGLBoolean r = gAngle_eglMakeCurrent(d, draw, read, c);
     unsigned n = gAngleEglMakeCurrentCalls.fetch_add(1) + 1;
     if (n <= 4) log::info("FALKANA_ANGLE_EGL_CALL eglMakeCurrent call={} success={} display={} draw={} context={}", n, r == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), static_cast<void*>(draw), static_cast<void*>(c));
-    if (r == EGL_TRUE && c != EGL_NO_CONTEXT) {
+    if (r == EGL_TRUE && c != EGL_NO_CONTEXT &&
+        draw != EGL_NO_SURFACE && d != EGL_NO_DISPLAY &&
+        gAngleWindowSurfaceCount.load() > 0) {
 #if defined(GEODE_IS_ANDROID64)
         // Borrow ANGLE's existing Vulkan device only when its official EGL
         // device-query extension is present. No VkDevice or swapchain is created.
@@ -1712,7 +1724,11 @@ void endAndroidPresentationProbe(EGLuint64KHR frameId, EGLBoolean swapResult) {
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     const bool gameThreadRoute = isAngleGameThread();
     const bool trackedSurfaceRoute = isAngleTrackedGameSurface(d, s);
-    if (!gameThreadRoute && !trackedSurfaceRoute) {
+    const bool presentationReady = gAngleGlesDispatchReady.load() &&
+        d != EGL_NO_DISPLAY && s != EGL_NO_SURFACE &&
+        reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() &&
+        reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load();
+    if ((!gameThreadRoute && !trackedSurfaceRoute) || !presentationReady) {
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
