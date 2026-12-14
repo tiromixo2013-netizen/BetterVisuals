@@ -992,7 +992,8 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     if (n <= 4) log::info("FALKANA_ANGLE_EGL_CALL eglMakeCurrent call={} success={} display={} draw={} context={}", n, r == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), static_cast<void*>(draw), static_cast<void*>(c));
     if (r == EGL_TRUE && c != EGL_NO_CONTEXT &&
         draw != EGL_NO_SURFACE && d != EGL_NO_DISPLAY &&
-        gAngleWindowSurfaceCount.load() > 0) {
+        gAngleWindowSurfaceCount.load() > 0 &&
+        reinterpret_cast<std::uintptr_t>(draw) == gLastGlSurface.load()) {
 #if defined(GEODE_IS_ANDROID64)
         // Borrow ANGLE's existing Vulkan device only when its official EGL
         // device-query extension is present. No VkDevice or swapchain is created.
