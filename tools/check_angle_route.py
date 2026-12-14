@@ -46,3 +46,16 @@ assert "PROT_WRITE" in gles_patch
 assert "final_permissions=RESTORED" in gles_patch or "mprotect" in gles_patch
 
 print("GLThread-selective ANGLE EGL routing source checks passed (static only).")
+
+# System EGL observations are diagnostic only; they cannot authorize ANGLE dispatch.
+for name, next_name in [
+    ("EGLBoolean EGLAPIENTRY falkana_eglDestroySurface", "EGLBoolean EGLAPIENTRY falkana_eglDestroyContext"),
+    ("EGLBoolean EGLAPIENTRY falkana_eglDestroyContext", "EGLBoolean EGLAPIENTRY falkana_eglQuerySurface"),
+    ("EGLBoolean EGLAPIENTRY falkana_eglSwapInterval", "FWD(EGLBoolean,eglTerminate"),
+    ("EGLBoolean EGLAPIENTRY falkana_eglChooseConfig", "EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface"),
+    ("EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface", "bool patchCocosGlesRelocations"),
+    ("EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent", "// Snapshot ANGLE's active draw state"),
+]:
+    body = source.split(name, 1)[1].split(next_name, 1)[0]
+    assert "gCocosCurrentDisplay.load()" not in body, f"System EGLDisplay must not route {name} to ANGLE"
+assert "gAngleCurrentDisplay" in source and "gAngleCurrentContext" in source and "gAngleCurrentSurface" in source
