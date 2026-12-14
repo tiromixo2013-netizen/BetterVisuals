@@ -1578,102 +1578,71 @@ void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
 }
 
 void runRedScreenPixelProbe(EGLDisplay display, EGLSurface surface) {
+    // Passive window-framebuffer sampling only. Never clear, flash, or otherwise
+    // modify the game's backbuffer: the old red probe could replace real frames.
     static std::atomic<unsigned> probeFrame{0};
     const unsigned frame = probeFrame.fetch_add(1) + 1;
-    if (frame < 300 || frame >= 420) return;
+    if (frame != 2 && frame != 60 && frame != 300 && frame != 600) return;
 
-    if (eglGetCurrentContext() == EGL_NO_CONTEXT) {
-        if (frame == 300) log::warn("FALKANA_RED_PROBE status=SKIPPED reason=NO_CURRENT_EGL_CONTEXT");
-        return;
-    }
-    if (!gAngleGlesHandle) {
-        if (frame == 300) log::warn("FALKANA_RED_PROBE status=SKIPPED reason=ANGLE_GLES_HANDLE_MISSING");
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT || !gAngleGlesHandle) {
+        log::warn("FALKANA_GAME_FRAMEBUFFER_SAMPLE frame={} status=SKIPPED reason=no_angle_context_or_gles", frame);
         return;
     }
 
     using GetIntegervFn = void (*)(GLenum, GLint*);
-    using GetBooleanvFn = void (*)(GLenum, GLboolean*);
-    using GetFloatvFn = void (*)(GLenum, GLfloat*);
-    using IsEnabledFn = GLboolean (*)(GLenum);
     using BindFramebufferFn = void (GL_APIENTRY *)(GLenum, GLuint);
-    using EnableDisableFn = void (GL_APIENTRY *)(GLenum);
-    using ScissorFn = void (GL_APIENTRY *)(GLint, GLint, GLsizei, GLsizei);
-    using ColorMaskFn = void (GL_APIENTRY *)(GLboolean, GLboolean, GLboolean, GLboolean);
-    using ClearColorFn = void (GL_APIENTRY *)(GLfloat, GLfloat, GLfloat, GLfloat);
-    using ClearFn = void (GL_APIENTRY *)(GLbitfield);
     using ReadPixelsFn = void (GL_APIENTRY *)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
     using GetErrorFn = GLenum (GL_APIENTRY *)();
 
     auto getInt = reinterpret_cast<GetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
-    auto getBool = reinterpret_cast<GetBooleanvFn>(dlsym(gAngleGlesHandle, "glGetBooleanv"));
-    auto getFloat = reinterpret_cast<GetFloatvFn>(dlsym(gAngleGlesHandle, "glGetFloatv"));
-    auto isEnabled = reinterpret_cast<IsEnabledFn>(dlsym(gAngleGlesHandle, "glIsEnabled"));
     auto bindFramebuffer = reinterpret_cast<BindFramebufferFn>(dlsym(gAngleGlesHandle, "glBindFramebuffer"));
-    auto enable = reinterpret_cast<EnableDisableFn>(dlsym(gAngleGlesHandle, "glEnable"));
-    auto disable = reinterpret_cast<EnableDisableFn>(dlsym(gAngleGlesHandle, "glDisable"));
-    auto scissor = reinterpret_cast<ScissorFn>(dlsym(gAngleGlesHandle, "glScissor"));
-    auto colorMask = reinterpret_cast<ColorMaskFn>(dlsym(gAngleGlesHandle, "glColorMask"));
-    auto clearColor = reinterpret_cast<ClearColorFn>(dlsym(gAngleGlesHandle, "glClearColor"));
-    auto clear = reinterpret_cast<ClearFn>(dlsym(gAngleGlesHandle, "glClear"));
-    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, ("gl" "Read" "Pixels")));
+    auto readPixels = reinterpret_cast<ReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
     auto getError = reinterpret_cast<GetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
-
-    if (!getInt || !getBool || !getFloat || !isEnabled || !bindFramebuffer ||
-        !enable || !disable || !scissor || !colorMask || !clearColor ||
-        !clear || !readPixels || !getError) {
-        if (frame == 300) log::warn("FALKANA_RED_PROBE status=SKIPPED reason=ANGLE_GL_ENTRYPOINT_MISSING");
+    if (!getInt || !bindFramebuffer || !readPixels || !getError) {
+        log::warn("FALKANA_GAME_FRAMEBUFFER_SAMPLE frame={} status=SKIPPED reason=gles_entrypoint_missing", frame);
         return;
     }
 
     GLint previousFramebuffer = 0;
-    GLint previousScissorBox[4]{};
-    GLboolean previousColorMask[4]{};
-    GLfloat previousClearColor[4]{};
-    const bool scissorWasEnabled = isEnabled(GL_SCISSOR_TEST) == GL_TRUE;
+    GLint viewport[4]{};
     getInt(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
-    getInt(GL_SCISSOR_BOX, previousScissorBox);
-    getBool(GL_COLOR_WRITEMASK, previousColorMask);
-    getFloat(GL_COLOR_CLEAR_VALUE, previousClearColor);
+    getInt(GL_VIEWPORT, viewport);
 
-    // Read from the EGL window's default framebuffer, not an intermediate Cocos FBO.
-    bindFramebuffer(GL_FRAMEBUFFER, 0);
-    if (frame == 300) {
-        GLint viewport[4]{};
-        getInt(GL_VIEWPORT, viewport);
-        const GLint x = viewport[2] > 0 ? viewport[2] / 2 : 0;
-        const GLint y = viewport[3] > 0 ? viewport[3] / 2 : 0;
-        GLubyte pixel[4]{};
-        const GLenum errorBeforeRead = getError();
-        readPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
-        const GLenum errorAfterRead = getError();
-        log::info("FALKANA_RED_PROBE_PIXEL frame={} xy={},{} rgba={},{},{},{} framebuffer_before={} viewport={},{},{},{} gl_error_before=0x{:x} gl_error_after=0x{:x} display={} surface={}",
-            frame, x, y, pixel[0], pixel[1], pixel[2], pixel[3],
-            previousFramebuffer, viewport[0], viewport[1], viewport[2], viewport[3],
-            errorBeforeRead, errorAfterRead,
-            static_cast<void*>(display), static_cast<void*>(surface));
+    EGLint surfaceWidth = 0, surfaceHeight = 0;
+    const bool widthOk = gAngle_eglQuerySurface &&
+        gAngle_eglQuerySurface(display, surface, EGL_WIDTH, &surfaceWidth) == EGL_TRUE;
+    const bool heightOk = gAngle_eglQuerySurface &&
+        gAngle_eglQuerySurface(display, surface, EGL_HEIGHT, &surfaceHeight) == EGL_TRUE;
+    if (!widthOk || !heightOk || surfaceWidth <= 0 || surfaceHeight <= 0) {
+        surfaceWidth = viewport[2];
+        surfaceHeight = viewport[3];
     }
 
-    // Force a visible red diagnostic frame while preserving all touched GL state.
-    disable(GL_SCISSOR_TEST);
-    colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    clearColor(1.f, 0.f, 0.f, 1.f);
-    clear(GL_COLOR_BUFFER_BIT);
-    const GLenum clearError = getError();
-
-    clearColor(previousClearColor[0], previousClearColor[1],
-        previousClearColor[2], previousClearColor[3]);
-    colorMask(previousColorMask[0], previousColorMask[1],
-        previousColorMask[2], previousColorMask[3]);
-    scissor(previousScissorBox[0], previousScissorBox[1],
-        previousScissorBox[2], previousScissorBox[3]);
-    if (scissorWasEnabled) enable(GL_SCISSOR_TEST);
-    else disable(GL_SCISSOR_TEST);
+    // Read only from ANGLE's default window framebuffer immediately before
+    // eglSwapBuffers. Sparse samples distinguish a black backbuffer from a
+    // rendered frame without changing GL state or pixels.
+    bindFramebuffer(GL_FRAMEBUFFER, 0);
+    const GLint xs[] = {surfaceWidth / 2, surfaceWidth / 4, (surfaceWidth * 3) / 4};
+    const GLint ys[] = {surfaceHeight / 2, surfaceHeight / 4, (surfaceHeight * 3) / 4};
+    unsigned black = 0, nonBlack = 0;
+    std::uint64_t pixelHash = 1469598103934665603ull;
+    const GLenum errorBefore = getError();
+    for (unsigned i = 0; i < 3; ++i) {
+        GLubyte pixel[4]{};
+        readPixels(xs[i], ys[i], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        if (pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0) ++black;
+        else ++nonBlack;
+        for (GLubyte channel : pixel) {
+            pixelHash ^= channel;
+            pixelHash *= 1099511628211ull;
+        }
+    }
+    const GLenum errorAfter = getError();
     bindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
 
-    if (frame == 300 || frame == 419) {
-        log::info("FALKANA_RED_PROBE_CLEAR frame={} active=yes clear_error=0x{:x} framebuffer_restored={} scissor_restored={} color_mask_restored=yes clear_color_restored=yes",
-            frame, clearError, previousFramebuffer, scissorWasEnabled ? "enabled" : "disabled");
-    }
+    log::info("FALKANA_GAME_FRAMEBUFFER_SAMPLE frame={} status=PASS surface={}x{} viewport={},{},{},{} framebuffer_before={} samples=3 black={} non_black={} hash={:x} gl_error_before=0x{:x} gl_error_after=0x{:x} mode=READ_ONLY",
+        frame, surfaceWidth, surfaceHeight, viewport[0], viewport[1], viewport[2], viewport[3],
+        previousFramebuffer, black, nonBlack, pixelHash, errorBefore, errorAfter);
 }
 
 #if defined(GEODE_IS_ANDROID64)
@@ -1771,10 +1740,14 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
 #if defined(GEODE_IS_ANDROID64)
     const EGLuint64KHR androidFrameId = beginAndroidPresentationProbe(d, s);
 #endif
-    // Diagnostic-only branch: sample the window framebuffer and flash red
-    // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
+    // Read-only backbuffer sampling; never modifies the game's rendered frame.
     runRedScreenPixelProbe(d, s);
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
+    if (r != EGL_TRUE) {
+        const EGLint swapError = gAngle_eglGetError ? gAngle_eglGetError() : EGL_SUCCESS;
+        log::error("FALKANA_ANGLE_EGL_PRESENT_FAILURE display={} surface={} egl_error=0x{:x}",
+            static_cast<void*>(d), static_cast<void*>(s), swapError);
+    }
 #if defined(GEODE_IS_ANDROID64)
     endAndroidPresentationProbe(androidFrameId, r);
 #endif
