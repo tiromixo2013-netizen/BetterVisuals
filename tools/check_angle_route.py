@@ -20,8 +20,11 @@ assert "isGlSurfaceViewThreadName" not in get_display
 assert "patchCocosGlesRelocations()" not in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
 
-# An unknown ANGLE native visual must fail closed before any game-window EGL hook is armed.
-assert "rgba8 && depthStencil && nativeVisualKnown" in source
+# ANGLE window configs must exactly match the observed host native visual; unknown formats fail closed.
+assert "native_visual_filter" in source
+assert "visual == hostFormat" in source
+assert "gLastNativeFormat.load() <= 0" in source
+assert "installEglCreateWindowSurfaceObserver()" in source
 assert "if (!gAngleWindowConfigAvailable.load())" in source
 assert "ANGLE_NATIVE_VISUAL_UNSPECIFIED" in source
 
