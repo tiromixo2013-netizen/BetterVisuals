@@ -748,7 +748,9 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
     // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
     // identifies the game's EGL lifecycle.
-    if (gAngleHandoffEnabled.load()) {
+    if (gAngleHandoffEnabled.load() && gAngleWindowConfigAvailable.load() &&
+        gGlThreadWindowCount.load() > 0 && gLastGlWindow.load() != 0 &&
+        gLastNativeFormat.load() > 0) {
         long long expected = 0;
         (void)gGlThreadTid.compare_exchange_strong(expected, tid);
         long long firstExpected = 0;
@@ -3133,48 +3135,54 @@ $on_mod(Loaded) {
 #endif
     stageAndLoadAngleRuntime();
 #if defined(GEODE_IS_ANDROID64)
-    // Wait briefly for the pass-through observer to see the actual Cocos window.
-    // If the format is still unknown, the preflight below fails closed to system GLES.
-    for (unsigned attempt = 0; attempt < 250 &&
-         (gGlThreadWindowCount.load() == 0 || gLastGlWindow.load() == 0 ||
-          gLastNativeFormat.load() <= 0); ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    if (gGlThreadWindowCount.load() == 0 || gLastGlWindow.load() == 0 ||
-        gLastNativeFormat.load() <= 0) {
-        log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=COCOS_GLTHREAD_NATIVE_WINDOW_NOT_CAPTURED fallback=SYSTEM_GLES window_untouched=yes provisional_format_ignored={}",
-            gObservedNativeFormatCandidate.load());
-        return;
-    }
-    // Require an explicit ANGLE native visual from the captured Cocos window
-    // before touching the game's EGL lifecycle.
-    // The device reports RGB565 (format=4), while visual_id=0 previously allowed
-    // ANGLE to switch the window to RGBA8888 (format=1) and produce a black screen.
-    // The private Vulkan probe may pass, but that does not prove window compatibility.
-    std::thread visualProbe([] { runAnglePrivateVulkanProbe(); });
-    visualProbe.join();
-    if (!gAngleWindowConfigAvailable.load()) {
-        log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=ANGLE_NATIVE_VISUAL_UNSPECIFIED fallback=SYSTEM_GLES window_untouched=yes");
-        return;
-    }
-#endif
+    // Arm pass-through-safe EGL detours before Cocos starts its GLThread. The
+    // game must remain on system EGL until its real ANativeWindow has been
+    // captured and ANGLE proves an exact native-visual match.
     const bool eglHooksReady = installAngleEglHooks();
-    // Cocos imports EGL through its own ELF relocation table. Arm the selective
-    // GOT route before the engine creates its first EGL display/context; global
-    // hooks alone do not redirect those already-bound imports.
     const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();
-    log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
+    log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={} route_gate=WAIT_FOR_REAL_COCOS_WINDOW policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
         eglHooksReady ? "armed" : "blocked",
         cocosEglGotReady ? "patched" : "blocked");
-    if (!cocosEglGotReady) {
-        // The retail game has no EGL relocation slots in libcocos2dcpp.so.
-        // Keep the selective libEGL entrypoint hooks armed: Cocos may recreate
-        // its EGL context after the first draw (for example on Activity/Surface
-        // resume). The validated GLThread is the only thread allowed to route
-        // that future lifecycle to ANGLE; all other threads remain on system EGL.
-        // Do not patch any EGL GOT slot or disturb the currently working context.
-        log::warn("FALKANA_ANGLE_HANDOFF status=ARMED_WAITING_FOR_EGL_RECREATE reason=NO_COCOS_EGL_GOT_SLOTS hooks_retained=yes glthread_tid={} policy=GLTHREAD_ONLY",
-            gGlThreadTid.load());
+
+    // Do not block the Geode Loaded callback: Cocos creates GLThread only after
+    // this callback returns. A worker waits for that real window, then performs
+    // the private ANGLE config probe without touching the live system surface.
+    if (eglHooksReady) {
+        std::thread([] {
+            bool captured = false;
+            for (unsigned attempt = 0; attempt < 500; ++attempt) {
+                if (gGlThreadWindowCount.load() > 0 && gLastGlWindow.load() != 0 &&
+                    gLastNativeFormat.load() > 0) {
+                    captured = true;
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            if (!captured) {
+                log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=DEFERRED_COCOS_WINDOW_CAPTURE_TIMEOUT fallback=SYSTEM_GLES window_untouched=yes provisional_format_ignored={}",
+                    gObservedNativeFormatCandidate.load());
+                return;
+            }
+            log::info("FALKANA_ANGLE_HANDOFF status=COCOS_WINDOW_CAPTURED timing=DEFERRED glthread_events={} native_format={} action=RUN_PRIVATE_VISUAL_PREFLIGHT",
+                gGlThreadWindowCount.load(), gLastNativeFormat.load());
+            runAnglePrivateVulkanProbe();
+            if (!gAngleWindowConfigAvailable.load()) {
+                log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=ANGLE_NATIVE_VISUAL_UNSPECIFIED fallback=SYSTEM_GLES window_untouched=yes");
+                return;
+            }
+            log::info("FALKANA_ANGLE_HANDOFF status=ARMED_WAITING_FOR_EGL_RECREATE reason=INITIAL_SYSTEM_EGL_CONTEXT_ALREADY_CREATED route_gate=OPEN_ONLY_FOR_NEXT_VALIDATED_GLTHREAD_EGL_GETDISPLAY glthread_tid={}",
+                gGlThreadTid.load());
+        }).detach();
     }
-    log::info("FALKANA_PROBE v1.0.4 native-visual preflight before ANGLE handoff; safe system GLES fallback retained");
+    if (!cocosEglGotReady) {
+        log::warn("FALKANA_ANGLE_HANDOFF status=WAITING_FOR_EGL_RECREATE reason=NO_COCOS_EGL_GOT_SLOTS hooks_retained={} policy=GLTHREAD_ONLY",
+            eglHooksReady ? "yes" : "no");
+    }
+    log::info("FALKANA_PROBE v1.0.5 deferred native-visual preflight; system EGL remains active until exact Cocos window match");
+#else
+    const bool eglHooksReady = installAngleEglHooks();
+    const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();
+    log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={}",
+        eglHooksReady ? "armed" : "blocked", cocosEglGotReady ? "patched" : "blocked");
+#endif
 }
