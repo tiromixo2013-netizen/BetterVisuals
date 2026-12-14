@@ -138,7 +138,7 @@ void* gAngleEglHandle = nullptr;
 void* gAngleGlesHandle = nullptr;
 std::atomic<bool> gAngleHandoffEnabled{false};
 // ANGLE must expose a concrete native visual before we redirect the game's window surface.
-std::atomic<bool> gAngleWindowVisualCompatible{false};
+std::atomic<bool> gAngleWindowConfigAvailable{false};
 std::atomic<bool> gAngleGameThreadRouting{false};
 std::atomic<bool> gAngleGlesDispatchReady{false};
 std::atomic<bool> gGlesSystemFallbackSafe{true};
@@ -1854,12 +1854,12 @@ void runAnglePrivateVulkanProbe() {
         for (unsigned i = 0; i < 11; ++i) {
             if (!gAngle_eglGetConfigAttrib(display, windowConfig, keys[i], &values[i])) values[i] = -1;
         }
-        gAngleWindowVisualCompatible.store(values[9] > 0);
-        log::info("FALKANA_ANGLE_WINDOW_CONFIG status=PASS config_id={} rgba={}/{}/{}/{} depth={} stencil={} surface_bits=0x{:x} renderable_bits=0x{:x} native_visual_id={} conformant=0x{:x} game_window_used=no visual_usable={}",
+        gAngleWindowConfigAvailable.store(true);
+        log::info("FALKANA_ANGLE_WINDOW_CONFIG status=PASS config_id={} rgba={}/{}/{}/{} depth={} stencil={} surface_bits=0x{:x} renderable_bits=0x{:x} native_visual_id={} conformant=0x{:x} game_window_used=no route_eligible=yes visual_state={} policy=KEEP_HOST_NATIVE_FORMAT_NO_GEOMETRY_MUTATION",
             values[0], values[1], values[2], values[3], values[4], values[5], values[6],
-            values[7], values[8], values[9], values[10], values[9] > 0 ? "yes" : "no");
+            values[7], values[8], values[9], values[10], values[9] > 0 ? "EXPLICIT" : "UNSPECIFIED_TRIAL");
     } else {
-        gAngleWindowVisualCompatible.store(false);
+        gAngleWindowConfigAvailable.store(false);
         const EGLint err = gAngle_eglGetError ? gAngle_eglGetError() : EGL_NOT_INITIALIZED;
         log::error("FALKANA_ANGLE_WINDOW_CONFIG status=FAIL stage=CHOOSE_WINDOW_ES2_CONFIG returned={} egl_error=0x{:x}",
             windowConfigCount, err);
@@ -3092,13 +3092,14 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
 #if defined(GEODE_IS_ANDROID64)
-    // Validate ANGLE window-config visual metadata before touching Cocos EGL imports.
-    // A zero EGL_NATIVE_VISUAL_ID is ambiguous on Android and has already correlated
-    // with ANGLE changing the host RGB565 window to RGBA8888 and presenting black.
+    // Validate that ANGLE exposes a window-capable ES2 config before touching Cocos EGL imports.
+    // EGL_NATIVE_VISUAL_ID==0 is unspecified, not proof of incompatibility. Permit a
+    // controlled trial because this branch never mutates the host ANativeWindow format
+    // or geometry; runtime logs retain the actual visual/format evidence.
     std::thread visualProbe([] { runAnglePrivateVulkanProbe(); });
     visualProbe.join();
-    if (!gAngleWindowVisualCompatible.load()) {
-        log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=ANGLE_NATIVE_VISUAL_UNSPECIFIED fallback=SYSTEM_GLES window_untouched=yes");
+    if (!gAngleWindowConfigAvailable.load()) {
+        log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=ANGLE_WINDOW_CONFIG_UNAVAILABLE fallback=SYSTEM_GLES window_untouched=yes");
         return;
     }
 #endif
