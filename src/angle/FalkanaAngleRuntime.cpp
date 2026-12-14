@@ -30,6 +30,7 @@
 #include <array>
 #include <vector>
 #include <thread>
+#include <chrono>
 
 using namespace geode::prelude;
 
@@ -3091,8 +3092,20 @@ $on_mod(Loaded) {
     log::info("FALKANA_PROBE GEODE_MOD_LOADED monotonic_ns={}", modLoadedNs.load());
     log::info("FALKANA_THREAD_DIAGNOSTICS mode=PASSIVE egl_hooks=UNARMED egl_redirect=NONE dispatch=SYSTEM_ONLY policy=GLOBAL_INTERCEPT_SELECTIVE_CONTEXT_ROUTE");
     snapshotAtModLoad();
+#if defined(GEODE_IS_ANDROID64)
+    // Capture the real host ANativeWindow format before the ANGLE preflight.
+    // This pass-through observer never changes the system EGL call or window.
+    const bool nativeWindowObserverReady = installEglCreateWindowSurfaceObserver();
+    log::info("FALKANA_HOST_WINDOW_OBSERVER status={} policy=SYSTEM_EGL_PASSTHROUGH",
+        nativeWindowObserverReady ? "INSTALLED" : "UNAVAILABLE");
+#endif
     stageAndLoadAngleRuntime();
 #if defined(GEODE_IS_ANDROID64)
+    // Wait briefly for the pass-through observer to see the actual Cocos window.
+    // If the format is still unknown, the preflight below fails closed to system GLES.
+    for (unsigned attempt = 0; attempt < 100 && gLastNativeFormat.load() <= 0; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
     // Require an explicit ANGLE native visual before touching the game's EGL lifecycle.
     // The device reports RGB565 (format=4), while visual_id=0 previously allowed
     // ANGLE to switch the window to RGBA8888 (format=1) and produce a black screen.
