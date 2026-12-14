@@ -812,7 +812,7 @@ EGLBoolean EGLAPIENTRY falkana_eglDestroySurface(EGLDisplay d, EGLSurface s) {
     const EGLBoolean result = fn(d, s);
     if (angleOwned && result == EGL_TRUE) {
         auto expected = reinterpret_cast<std::uintptr_t>(s);
-        (void)gCocosCurrentSurface.compare_exchange_strong(expected, 0);
+        (void)gAngleCurrentSurface.compare_exchange_strong(expected, 0);
         if (reinterpret_cast<std::uintptr_t>(s) == gLastGlSurface.load()) {
             gLastGlSurface.store(0);
             gLastGlWindow.store(0);
