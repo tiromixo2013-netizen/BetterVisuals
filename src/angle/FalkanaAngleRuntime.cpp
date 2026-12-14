@@ -3175,8 +3175,14 @@ $on_mod(Loaded) {
         }).detach();
     }
     if (!cocosEglGotReady) {
-        log::warn("FALKANA_ANGLE_HANDOFF status=WAITING_FOR_EGL_RECREATE reason=NO_COCOS_EGL_GOT_SLOTS hooks_retained={} policy=GLTHREAD_ONLY",
-            eglHooksReady ? "yes" : "no");
+        if (eglHooksReady) {
+            // The retail game has no EGL GOT slots; keep the global selective
+            // hooks armed for the next validated GLThread context recreation.
+            log::warn("FALKANA_ANGLE_HANDOFF status=ARMED_WAITING_FOR_EGL_RECREATE reason=NO_COCOS_EGL_GOT_SLOTS hooks_retained=yes glthread_tid={} policy=GLTHREAD_ONLY route_gate=WAIT_FOR_NATIVE_VISUAL",
+                gGlThreadTid.load());
+        } else {
+            log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=EGL_HOOK_INSTALL_FAILED hooks_retained=no fallback=SYSTEM_GLES");
+        }
     }
     log::info("FALKANA_PROBE v1.0.5 deferred native-visual preflight; system EGL remains active until exact Cocos window match");
 #else
