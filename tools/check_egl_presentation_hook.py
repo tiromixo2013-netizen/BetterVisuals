@@ -55,3 +55,9 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+    assert "g_failedSwapIntervalDisplay" in source
+    assert "g_failedSwapIntervalContext" in source
+    assert "g_failedSwapIntervalSurface" in source
+    assert "failedTupleMatches(requestedInterval)" in source
+    assert "currentDisplay != display" in source
