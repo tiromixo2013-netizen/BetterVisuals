@@ -6,6 +6,7 @@ on:
       - deep-repair/android-opengl-hooks
       - feature/gles-fg-2-smart-frame-pacing
       - rebuild/vulkan-angle-sgsr2-arm-asr
+      - safety/isolated-vulkan-resource-gate
   pull_request:
     branches:
       - deep-repair/android-opengl-hooks
