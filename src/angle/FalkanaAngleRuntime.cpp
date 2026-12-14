@@ -1874,19 +1874,19 @@ void runAnglePrivateVulkanProbe() {
         for (unsigned i = 0; i < 11; ++i) {
             if (!gAngle_eglGetConfigAttrib(display, windowConfig, keys[i], &values[i])) values[i] = -1;
         }
-        // EGL_NATIVE_VISUAL_ID is optional on some ANGLE Android builds. Do not
-        // reject an otherwise valid EGL_WINDOW_BIT + ES2 config solely because
-        // ANGLE reports visual_id=0. The game-window path remains experimental:
-        // it never changes ANativeWindow geometry, and GLES dispatch is not
-        // enabled until the tracked ANGLE window surface successfully becomes
-        // current. The EGL/GLES routing order is gated by successful MakeCurrent.
+        // This target previously presented black frames when ANGLE returned
+        // EGL_NATIVE_VISUAL_ID=0 for an RGB565 Android window. Treat an
+        // unspecified visual as unverified and keep the known-good system GLES
+        // renderer; do not redirect the game's EGL lifecycle on a guess.
+        // Native window geometry is never mutated by this mod.
         const bool windowCapable = (values[7] & EGL_WINDOW_BIT) != 0;
         const bool es2Capable = (values[8] & EGL_OPENGL_ES2_BIT) != 0;
         const bool rgba8 = values[1] >= 8 && values[2] >= 8 &&
             values[3] >= 8 && values[4] >= 8;
         const bool depthStencil = values[5] >= 24 && values[6] >= 8;
         const bool nativeVisualKnown = values[9] > 0;
-        const bool configUsable = windowCapable && es2Capable && rgba8 && depthStencil;
+        const bool configUsable = windowCapable && es2Capable &&
+            rgba8 && depthStencil && nativeVisualKnown;
         gAngleWindowConfigAvailable.store(configUsable);
         log::info("FALKANA_ANGLE_WINDOW_CONFIG status={} config_id={} rgba={}/{}/{}/{} depth={} stencil={} surface_bits=0x{:x} renderable_bits=0x{:x} native_visual_id={} conformant=0x{:x} game_window_used=no visual_known={} visual_policy={} config_usable={}",
             configUsable ? "PASS" : "FAIL",
