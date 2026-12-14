@@ -13,6 +13,7 @@ def main() -> None:
     # ANGLE remains the game's GLES presentation backend. The experimental
     # standalone Vulkan device is intentionally dormant until safe interop exists.
     assert '"/src/render/Vulkan[^/]*\\\\.cpp$"' in cmake
+    assert '"/src/render/FeatureVulkanRuntime\\\\.cpp$"' in cmake
     assert "g_vulkanRuntime" not in main_cpp
     assert '#include "render/VulkanRuntime.hpp"' not in main_cpp
     assert "VulkanSwappy.hpp" not in main_cpp
