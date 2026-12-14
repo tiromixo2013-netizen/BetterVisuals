@@ -19,6 +19,9 @@ assert "patchCocosEglRelocations()" not in install
 assert "isGlSurfaceViewThreadName" not in get_display
 assert "patchCocosGlesRelocations()" not in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
+assert "gCocosThreadCorrelationValidated.load()" in get_display
+assert "tid == gGlThreadTid.load()" in get_display
+assert "tid == gFirstCocosDrawTid.load()" in get_display
 
 # ANGLE window configs must exactly match the observed host native visual; unknown formats fail closed.
 assert "native_visual_filter" in source
