@@ -115,7 +115,7 @@ bool hasExtension(const char* extensions, std::string_view name) {
 
 bool framebufferSupports(GLuint framebuffer, GLuint texture, GLenum internalFormat,
                           GLenum format, GLenum type) {
-    gl::clearErrors();
+    bv::render::gl::clearErrors();
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -128,6 +128,13 @@ bool framebufferSupports(GLuint framebuffer, GLuint texture, GLenum internalForm
     return glGetError() == GL_NO_ERROR &&
         glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
+
+#if defined(BV_GL_HAS_EGL_GET_PROC_ADDRESS)
+using DrawBuffersProc = void (GL_APIENTRY *)(GLsizei, const GLenum*);
+DrawBuffersProc resolveDrawBuffers() {
+    return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers"));
+}
+#endif
 
 } // namespace
 
@@ -213,10 +220,13 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
             GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1,
             GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3
         };
-        gl::clearErrors();
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        glDrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
-        for (std::size_t i = 0; i < attachments.size(); ++i) {
+#if defined(BV_GL_HAS_EGL_GET_PROC_ADDRESS)
+        auto const drawBuffers = resolveDrawBuffers();
+        if (drawBuffers) {
+            gl::clearErrors();
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            drawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
+            for (std::size_t i = 0; i < attachments.size(); ++i) {
             const GLuint texture = i < 3 ? textures[11 + i] : textures[5];
             glBindTexture(GL_TEXTURE_2D, texture);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -226,9 +236,11 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
             glFramebufferTexture2D(GL_FRAMEBUFFER, attachments[i],
                 GL_TEXTURE_2D, texture, 0);
         }
-        result.fourTargetFramebuffer =
-            glGetError() == GL_NO_ERROR &&
-            glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            result.fourTargetFramebuffer =
+                glGetError() == GL_NO_ERROR &&
+                glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        }
+#endif
     }
 
     glDeleteTextures(static_cast<GLsizei>(textures.size()), textures.data());
