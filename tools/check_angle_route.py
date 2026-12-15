@@ -35,7 +35,7 @@ assert "bool isAngleExecutionThread()" in source
 assert "angleExecutionThread = isAngleExecutionThread()" in source
 assert "context_verified=yes" in source
 assert "FALKANA_ANGLE_WINDOW_SURFACE" in source
-assert "egl_owner=ANGLE_VULKAN" in source
+assert "backend=ANGLE_VULKAN" in source
 assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in source
 assert "const bool angleDispatchReady = gAngleGlesDispatchReady.load();" in source
 assert "THREAD_ID_IS_DIAGNOSTIC_ONLY" in source
