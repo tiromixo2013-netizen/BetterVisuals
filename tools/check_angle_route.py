@@ -99,6 +99,10 @@ assert "falkana_eglSwapBuffersWithDamageEXT" in source
 assert "eglSwapBuffersWithDamageKHR" in source
 assert "eglSwapBuffersWithDamageEXT" in source
 assert "FALKANA_ANGLE_EGL_PRESENT path=eglSwapBuffers" in source
+assert "FRAMEWORK_EGL_PRESENT path={}" in source
+assert "FRAMEWORK_DAMAGE_SWAP_ENTRYPOINT_MISSING" in source
+assert "cocosCaller || trackedGameSurface || isGlSurfaceViewThreadName(currentThreadName())" in source
+assert "gSystem_eglGetProcAddress(entry)" in source
 assert "FALKANA_COCOS_FRAME sequence=" in source
 assert "gAngleEglDamageSwapCalls" in source
 
