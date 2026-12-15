@@ -1403,7 +1403,7 @@ namespace {
             if (m_checked) return;
             m_checked = true;
             auto const raw = reinterpret_cast<char const*>(glGetString(GL_EXTENSIONS));
-            if (!raw || std::string_view(raw).find("GL_EXT_disjoint_timer_query") == std::string_view::npos) {
+            if (!hasEglExtension(raw, "GL_EXT_disjoint_timer_query")) {
                 log::info("[FrameGeneration][GPU] EXT_disjoint_timer_query unavailable; GPU timing disabled");
                 return;
             }
