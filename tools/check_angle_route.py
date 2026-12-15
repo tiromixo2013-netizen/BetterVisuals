@@ -21,6 +21,12 @@ assert "FRAMEWORK_SYSTEM_EGL" in get_display
 assert "FALKANA_ANGLE_STRICT status=FAIL_CLOSED" in get_display
 assert "return EGL_NO_DISPLAY;" in get_display
 assert "FALLBACK_TO_SYSTEM" not in get_display
+# Identify Geometry Dash EGL calls from the Cocos module even if Android
+# renames/recreates the render thread; game swaps must never use system EGL.
+assert "bool isCocosModuleCaller(void* returnAddress)" in source
+assert "isCocosModuleCaller(__builtin_return_address(0))" in source
+assert "GAME_PRESENT_WITHOUT_ANGLE_CONTEXT" in source
+assert "trackedGameSurface" in source
 # Strict ANGLE must fail closed on the captured game thread even if Android
 # gives that render thread a non-standard name (not containing "GLThread").
 assert "angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())" in source
