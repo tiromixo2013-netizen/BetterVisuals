@@ -40,7 +40,7 @@ assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in sour
 assert "const bool angleDispatchReady = gAngleGlesDispatchReady.load();" in source
 assert "THREAD_ID_IS_DIAGNOSTIC_ONLY" in source
 assert "FALKANA_FRAME_STATE_PROBE" in source
-assert "logAngleFrameContentProbe(probeFrame)" in source
+assert "logAngleFrameStateProbe(probeFrame)" in source
 assert "GL_FRAMEBUFFER_BINDING" in source or "0x8CA6" in source
 assert '"eglSwapBuffers"' in source
 assert "falkana_eglSwapBuffersWithDamageKHR" in source
