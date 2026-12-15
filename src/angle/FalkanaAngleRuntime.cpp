@@ -1029,6 +1029,8 @@ EGLBoolean EGLAPIENTRY falkana_eglTerminate(EGLDisplay d) {
 FWD(EGLBoolean,eglGetConfigs,(EGLDisplay d,EGLConfig* c,EGLint n,EGLint* count),(d,c,n,count),EGL_FALSE)
 FWD(EGLBoolean,eglChooseConfig,(EGLDisplay d,const EGLint* a,EGLConfig* c,EGLint n,EGLint* count),(d,a,c,n,count),EGL_FALSE)
 FWD(EGLBoolean,eglGetConfigAttrib,(EGLDisplay d,EGLConfig c,EGLint a,EGLint* v),(d,c,a,v),EGL_FALSE)
+void enableAngleFrameTimestampDiagnostics(EGLDisplay display, EGLSurface surface);
+
 EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
     EGLDisplay d, EGLConfig c, EGLNativeWindowType w, const EGLint* a
 ) {
