@@ -1212,6 +1212,9 @@ GetNextFrameIdAndroidFn gAngleGetNextFrameIdAndroid = nullptr;
 GetFrameTimestampsAndroidFn gAngleGetFrameTimestampsAndroid = nullptr;
 QueryTimestampSupportedAndroidFn gAngleQueryTimestampSupportedAndroid = nullptr;
 std::atomic<bool> gAngleFrameTimestampsEnabled{false};
+std::atomic<bool> gAngleTimestampRenderCompleteSupported{false};
+std::atomic<bool> gAngleTimestampCompositionLatchSupported{false};
+std::atomic<bool> gAngleTimestampDisplayPresentSupported{false};
 std::array<EGLuint64KHR, 4> gAnglePendingFrameIds{};
 std::atomic<std::uintptr_t> gAngleTimestampDisplay{0}, gAngleTimestampSurface{0};
 std::atomic<unsigned> gAngleTimestampQueryCount{0};
@@ -1232,6 +1235,9 @@ bool hasEglExtensionToken(const char* extensions, const char* token) {
 
 void enableAngleFrameTimestampDiagnostics(EGLDisplay display, EGLSurface surface) {
     gAngleFrameTimestampsEnabled.store(false);
+    gAngleTimestampRenderCompleteSupported.store(false);
+    gAngleTimestampCompositionLatchSupported.store(false);
+    gAngleTimestampDisplayPresentSupported.store(false);
     gAnglePendingFrameIds.fill(0);
     if (!gAngle_eglQueryString || !gAngle_eglGetProcAddress || !gAngle_eglSurfaceAttrib) return;
     const char* extensions = gAngle_eglQueryString(display, EGL_EXTENSIONS);
@@ -1250,8 +1256,19 @@ void enableAngleFrameTimestampDiagnostics(EGLDisplay display, EGLSurface surface
         log::warn("FALKANA_ANGLE_COMPOSITOR_TIMESTAMPS status=UNAVAILABLE reason=ENTRYPOINT_MISSING");
         return;
     }
+    constexpr EGLint kRenderingCompleteTimeAndroid = 0x3435;
+    constexpr EGLint kCompositionLatchTimeAndroid = 0x3436;
     constexpr EGLint kDisplayPresentTimeAndroid = 0x343A;
-    if (gAngleQueryTimestampSupportedAndroid(display, surface, kDisplayPresentTimeAndroid) != EGL_TRUE) {
+    const bool renderSupported = gAngleQueryTimestampSupportedAndroid(
+        display, surface, kRenderingCompleteTimeAndroid) == EGL_TRUE;
+    const bool latchSupported = gAngleQueryTimestampSupportedAndroid(
+        display, surface, kCompositionLatchTimeAndroid) == EGL_TRUE;
+    const bool presentSupported = gAngleQueryTimestampSupportedAndroid(
+        display, surface, kDisplayPresentTimeAndroid) == EGL_TRUE;
+    gAngleTimestampRenderCompleteSupported.store(renderSupported);
+    gAngleTimestampCompositionLatchSupported.store(latchSupported);
+    gAngleTimestampDisplayPresentSupported.store(presentSupported);
+    if (!presentSupported) {
         log::info("FALKANA_ANGLE_COMPOSITOR_TIMESTAMPS status=UNAVAILABLE reason=DISPLAY_PRESENT_TIMESTAMP_UNSUPPORTED");
         return;
     }
@@ -1277,27 +1294,41 @@ void queryPreviousAngleFrameTimestamp(EGLDisplay display, EGLSurface surface) {
     constexpr EGLint kDisplayPresent = 0x343A;
     constexpr EGLnsecsANDROID kPending = static_cast<EGLnsecsANDROID>(-2);
     constexpr EGLnsecsANDROID kInvalid = static_cast<EGLnsecsANDROID>(-1);
-    const EGLint names[] = {kRenderingComplete, kCompositionLatch, kDisplayPresent};
     for (auto& frameId : gAnglePendingFrameIds) {
         if (!frameId || !gAngleGetFrameTimestampsAndroid) continue;
-        EGLnsecsANDROID values[3] = {};
-        if (gAngleGetFrameTimestampsAndroid(display, surface, frameId, 3, names, values) != EGL_TRUE) {
+        EGLint names[3]{};
+        EGLnsecsANDROID values[3]{};
+        int count = 0, renderIndex = -1, latchIndex = -1, presentIndex = -1;
+        if (gAngleTimestampRenderCompleteSupported.load()) {
+            renderIndex = count; names[count++] = kRenderingComplete;
+        }
+        if (gAngleTimestampCompositionLatchSupported.load()) {
+            latchIndex = count; names[count++] = kCompositionLatch;
+        }
+        if (gAngleTimestampDisplayPresentSupported.load()) {
+            presentIndex = count; names[count++] = kDisplayPresent;
+        }
+        if (count == 0 || presentIndex < 0) { frameId = 0; continue; }
+        if (gAngleGetFrameTimestampsAndroid(display, surface, frameId, count, names, values) != EGL_TRUE) {
             const EGLint error = gAngle_eglGetError ? gAngle_eglGetError() : EGL_SUCCESS;
             if (gAngleTimestampQueryCount.fetch_add(1) < 8)
                 log::warn("FALKANA_ANGLE_COMPOSITOR_FRAME frame_id={} status=QUERY_FAILED egl_error=0x{:x}", static_cast<std::uint64_t>(frameId), error);
             frameId = 0;
             continue;
         }
+        const auto renderTime = renderIndex >= 0 ? values[renderIndex] : kInvalid;
+        const auto latchTime = latchIndex >= 0 ? values[latchIndex] : kInvalid;
+        const auto presentTime = values[presentIndex];
         const unsigned event = gAngleTimestampQueryCount.fetch_add(1) + 1;
-        if (event <= 16 || values[2] > 0) {
+        if (event <= 16 || presentTime > 0) {
             log::info("FALKANA_ANGLE_COMPOSITOR_FRAME frame_id={} render_complete_ns={} composition_latch_ns={} display_present_ns={} status={}",
-                static_cast<std::uint64_t>(frameId), static_cast<std::int64_t>(values[0]),
-                static_cast<std::int64_t>(values[1]), static_cast<std::int64_t>(values[2]),
-                values[2] > 0 ? "DISPLAY_PRESENT_CONFIRMED" :
-                values[2] == kPending ? "PENDING" :
-                values[2] == kInvalid ? "INVALID_OR_NOT_OCCURRED" : "UNKNOWN");
+                static_cast<std::uint64_t>(frameId), static_cast<std::int64_t>(renderTime),
+                static_cast<std::int64_t>(latchTime), static_cast<std::int64_t>(presentTime),
+                presentTime > 0 ? "DISPLAY_PRESENT_CONFIRMED" :
+                presentTime == kPending ? "PENDING" :
+                presentTime == kInvalid ? "INVALID_OR_NOT_OCCURRED" : "UNKNOWN");
         }
-        if (values[2] != kPending && values[0] != kPending && values[1] != kPending)
+        if (presentTime != kPending && renderTime != kPending && latchTime != kPending)
             frameId = 0;
     }
 }
