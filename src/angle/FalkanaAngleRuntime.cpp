@@ -421,31 +421,23 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
         if (eglGetConfigAttrib(display, config, EGL_STENCIL_SIZE, &value)) stencil = value;
     }
 #if defined(GEODE_IS_ANDROID64)
-    int nwQuery = -1, nhQuery = -1, formatQuery = -1;
-    int minUndequeued = -1, queuesToComposer = -1, consumerBehind = -1;
-    int consumerUsage = -1, defaultDataspace = -1, bufferAge = -1, transformHint = -1;
-    int qWidth = -1, qHeight = -1, qFormat = -1, qMinUndequeued = -1;
-    int qQueuesToComposer = -1, qConsumerBehind = -1, qConsumerUsage = -1;
-    int qDefaultDataspace = -1, qBufferAge = -1, qTransformHint = -1;
+    int defaultWidth = -1, defaultHeight = -1, minUndequeued = -1;
+    int bufferAge = -1, transformHint = -1;
+    int qDefaultWidth = -1, qDefaultHeight = -1, qMinUndequeued = -1;
+    int qBufferAge = -1, qTransformHint = -1;
     if (window) {
         auto* nativeWindow = reinterpret_cast<ANativeWindow*>(window);
         nw = ANativeWindow_getWidth(nativeWindow);
         nh = ANativeWindow_getHeight(nativeWindow);
         nf = ANativeWindow_getFormat(nativeWindow);
-        // ANativeWindow_query is read-only. Query IDs follow the public NDK
-        // native-window contract: width=0, height=1, format=2,
-        // min-undequeued=3, queues-to-composer=4, consumer-behind=5,
-        // consumer-usage=6, default-dataspace=7, buffer-age=8, transform-hint=11.
-        qWidth = ANativeWindow_query(nativeWindow, 0, &nwQuery);
-        qHeight = ANativeWindow_query(nativeWindow, 1, &nhQuery);
-        qFormat = ANativeWindow_query(nativeWindow, 2, &formatQuery);
+        // Read-only VNDK queries supported by ANativeWindow_query:
+        // min-undequeued=3, default width=6, default height=7,
+        // transform hint=8, buffer age=13.
         qMinUndequeued = ANativeWindow_query(nativeWindow, 3, &minUndequeued);
-        qQueuesToComposer = ANativeWindow_query(nativeWindow, 4, &queuesToComposer);
-        qConsumerBehind = ANativeWindow_query(nativeWindow, 5, &consumerBehind);
-        qConsumerUsage = ANativeWindow_query(nativeWindow, 6, &consumerUsage);
-        qDefaultDataspace = ANativeWindow_query(nativeWindow, 7, &defaultDataspace);
-        qBufferAge = ANativeWindow_query(nativeWindow, 8, &bufferAge);
-        qTransformHint = ANativeWindow_query(nativeWindow, 11, &transformHint);
+        qDefaultWidth = ANativeWindow_query(nativeWindow, 6, &defaultWidth);
+        qDefaultHeight = ANativeWindow_query(nativeWindow, 7, &defaultHeight);
+        qTransformHint = ANativeWindow_query(nativeWindow, 8, &transformHint);
+        qBufferAge = ANativeWindow_query(nativeWindow, 13, &bufferAge);
     }
 #endif
     const auto currentContext = eglGetCurrentContext();
@@ -479,13 +471,10 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
             renderBuffer, renderBufferOk == EGL_TRUE ? "ok" : "fail",
             swapBehavior, swapBehaviorOk == EGL_TRUE ? "ok" : "fail");
         if (window) {
-            log::info("FALKANA_NATIVE_WINDOW_QUEUE event={} direct={}x{} format={} query_status={}/{}/{} query_values={}x{} format={} min_undequeued={} queues_to_composer={} consumer_running_behind={} consumer_usage=0x{:x} default_dataspace={} buffer_age={} transform_hint={} query_results={}/{}/{}/{}/{}/{}/{}/{}/{}/{}",
-                count, nw, nh, nf, qWidth, qHeight, qFormat, nwQuery, nhQuery, formatQuery,
-                minUndequeued, queuesToComposer, consumerBehind,
-                static_cast<unsigned>(consumerUsage), defaultDataspace, bufferAge, transformHint,
-                qMinUndequeued, qQueuesToComposer, qConsumerBehind, qConsumerUsage,
-                qDefaultDataspace, qBufferAge, qTransformHint,
-                qWidth, qHeight, qFormat);
+            log::info("FALKANA_NATIVE_WINDOW_QUEUE event={} direct={}x{} format={} default_size={}x{} min_undequeued={} buffer_age={} transform_hint={} query_status={}/{}/{}/{}/{}",
+                count, nw, nh, nf, defaultWidth, defaultHeight, minUndequeued,
+                bufferAge, transformHint, qMinUndequeued, qDefaultWidth,
+                qDefaultHeight, qTransformHint, qBufferAge);
         }
     }
     return surface;
