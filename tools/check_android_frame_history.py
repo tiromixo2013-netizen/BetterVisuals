@@ -26,6 +26,11 @@ required_source = (
     'eglGetProcAddress("eglPresentationTimeANDROID")',
     'eglGetProcAddress("eglGetFrameTimestampsANDROID")',
     "logAndroidPresentationCapabilities(display)",
+    "betterVisualsEglMakeCurrent",
+    "eglMakeCurrent(display, draw, read, context)",
+    "EGL_CONTEXT_CLIENT_VERSION",
+    "[EGL][SwapBuffers] FAILED",
+    "logAndroidEglSurfaceState",
     "Display pacing is separate.",
 )
 for token in required_source:
