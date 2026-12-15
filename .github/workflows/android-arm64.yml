@@ -37,6 +37,8 @@ jobs:
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
           python3 tools/check_vulkan_backend.py
+          python3 tools/check_arm_asr_capabilities.py
+          python3 tools/check_portability.py
 
       - name: Build Android64 Geode mod
         id: build
