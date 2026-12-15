@@ -1327,15 +1327,32 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d, EGLSurface s) {
 }
 
 EGLBoolean angleSwapBuffersWithDamage(const char* entry, EGLDisplay d, EGLSurface s,
-                                      const EGLint* rects, EGLint rectCount) {
+                                      const EGLint* rects, EGLint rectCount, bool cocosCaller) {
     if (!isAngleExecutionThread()) {
-        const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
-        if (gAngleStrictMode.load() && (cocosCaller || isGlSurfaceViewThreadName(currentThreadName()))) {
-            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call={} reason=GAME_PRESENT_WITHOUT_ANGLE_CONTEXT", entry);
-        } else {
-            log::error("FALKANA_ANGLE_PRESENT status=BLOCKED reason=DAMAGE_SWAP_OUTSIDE_ANGLE_CONTEXT entry={}", entry);
+        const bool trackedGameSurface =
+            reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() &&
+            reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load() &&
+            d != EGL_NO_DISPLAY && s != EGL_NO_SURFACE;
+        if (gAngleStrictMode.load() &&
+            (cocosCaller || trackedGameSurface || isGlSurfaceViewThreadName(currentThreadName()))) {
+            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call={} reason=GAME_PRESENT_WITHOUT_ANGLE_CONTEXT cocos_caller={} tracked_surface={}",
+                entry, cocosCaller ? "yes" : "no", trackedGameSurface ? "yes" : "no");
+            return EGL_FALSE;
         }
-        return EGL_FALSE;
+        // Android framework surfaces remain on their original system EGL
+        // implementation. This branch is never available to Cocos-originated
+        // game presentation in strict ANGLE mode.
+        auto systemFn = gSystem_eglGetProcAddress
+            ? reinterpret_cast<SwapBuffersWithDamageFn>(gSystem_eglGetProcAddress(entry)) : nullptr;
+        if (!systemFn) {
+            log::error("FALKANA_ANGLE_PRESENT status=BLOCKED reason=FRAMEWORK_DAMAGE_SWAP_ENTRYPOINT_MISSING entry={}", entry);
+            return EGL_FALSE;
+        }
+        const EGLBoolean systemResult = systemFn(d, s, rects, rectCount);
+        log::info("FALKANA_FRAMEWORK_EGL_PRESENT path={} success={} backend=SYSTEM_EGL tid={} thread={}",
+            entry, systemResult == EGL_TRUE ? "yes" : "no",
+            static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+        return systemResult;
     }
     auto fn = gAngle_eglGetProcAddress
         ? reinterpret_cast<SwapBuffersWithDamageFn>(gAngle_eglGetProcAddress(entry)) : nullptr;
@@ -1359,13 +1376,15 @@ EGLBoolean angleSwapBuffersWithDamage(const char* entry, EGLDisplay d, EGLSurfac
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageKHR(
     EGLDisplay d, EGLSurface s, const EGLint* rects, EGLint rectCount
 ) {
-    return angleSwapBuffersWithDamage("eglSwapBuffersWithDamageKHR", d, s, rects, rectCount);
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    return angleSwapBuffersWithDamage("eglSwapBuffersWithDamageKHR", d, s, rects, rectCount, cocosCaller);
 }
 
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageEXT(
     EGLDisplay d, EGLSurface s, const EGLint* rects, EGLint rectCount
 ) {
-    return angleSwapBuffersWithDamage("eglSwapBuffersWithDamageEXT", d, s, rects, rectCount);
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    return angleSwapBuffersWithDamage("eglSwapBuffersWithDamageEXT", d, s, rects, rectCount, cocosCaller);
 }
 template<class Fn, class Detour>
 bool installAngleEglHook(const char* name, Detour detour, Fn& originalOut,
