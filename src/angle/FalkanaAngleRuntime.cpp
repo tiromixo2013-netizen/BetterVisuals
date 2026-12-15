@@ -820,7 +820,7 @@ void stageAndLoadAngleRuntime() {
             const char* error = dlerror();
             log::error("FALKANA_ANGLE_RUNTIME load=FAIL file={} error={}",
                        name, error ? error : "unknown dlopen error");
-            log::warn("FALKANA_ANGLE_RUNTIME no EGL/GLES dispatch changes were made; Cocos remains on its current driver");
+            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=RUNTIME_LOAD reason=ANGLE_DSO_LOAD_FAILED game_rendering=BLOCKED system_gles_fallback=FORBIDDEN");
             return;
         }
         gAngleRuntimeHandles.push_back(handle);
