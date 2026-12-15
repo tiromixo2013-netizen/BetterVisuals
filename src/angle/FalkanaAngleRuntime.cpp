@@ -384,6 +384,9 @@ std::atomic<std::uintptr_t> gLastGlWindow{0}, gLastGlSurface{0}, gLastGlDisplay{
 std::atomic<int> gLastNativeWidth{0}, gLastNativeHeight{0}, gLastNativeFormat{0};
 std::atomic<int> gLastSurfaceWidth{0}, gLastSurfaceHeight{0};
 std::atomic<int> gLastRed{0}, gLastGreen{0}, gLastBlue{0}, gLastAlpha{0}, gLastDepth{0}, gLastStencil{0};
+std::atomic<int> gAngleLastWindowWidth{-1}, gAngleLastWindowHeight{-1}, gAngleLastWindowFormat{-1};
+std::atomic<int> gAngleLastSurfaceWidth{-1}, gAngleLastSurfaceHeight{-1}, gAngleLastNativeVisual{-1};
+std::atomic<int> gAngleLastConfigId{-1};
 
 EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
     EGLDisplay display, EGLConfig config, EGLNativeWindowType window, const EGLint* attributes
@@ -1072,6 +1075,15 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
             windowFormat = ANativeWindow_getFormat(nativeWindow);
         }
 #endif
+        if (surface != EGL_NO_SURFACE) {
+            gAngleLastWindowWidth.store(windowWidth);
+            gAngleLastWindowHeight.store(windowHeight);
+            gAngleLastWindowFormat.store(windowFormat);
+            gAngleLastSurfaceWidth.store(surfaceWidth);
+            gAngleLastSurfaceHeight.store(surfaceHeight);
+            gAngleLastNativeVisual.store(configNativeVisual);
+            gAngleLastConfigId.store(surfaceConfigId);
+        }
         const EGLint surfaceError = surface == EGL_NO_SURFACE && gAngle_eglGetError
             ? gAngle_eglGetError() : EGL_SUCCESS;
         log::info("FALKANA_ANGLE_WINDOW_SURFACE event={} success={} display={} config={} native_window={} window={}x{} format={} surface={}x{} query_ok={}/{} config_id={} rgba={}/{}/{}/{} native_visual={} color_type=0x{:x} surface_bits=0x{:x} renderable_bits=0x{:x} render_buffer=0x{:x} egl_error=0x{:x} tid={} thread={}",
@@ -1271,6 +1283,41 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
         gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(d));
+        const EGLDisplay actualDisplay = gAngle_eglGetCurrentDisplay
+            ? gAngle_eglGetCurrentDisplay() : EGL_NO_DISPLAY;
+        const EGLSurface actualDraw = gAngle_eglGetCurrentSurface
+            ? gAngle_eglGetCurrentSurface(EGL_DRAW) : EGL_NO_SURFACE;
+        const EGLSurface actualRead = gAngle_eglGetCurrentSurface
+            ? gAngle_eglGetCurrentSurface(EGL_READ) : EGL_NO_SURFACE;
+        EGLint actualWidth = -1, actualHeight = -1;
+        const EGLBoolean widthOk = gAngle_eglQuerySurface
+            ? gAngle_eglQuerySurface(d, actualDraw, EGL_WIDTH, &actualWidth) : EGL_FALSE;
+        const EGLBoolean heightOk = gAngle_eglQuerySurface
+            ? gAngle_eglQuerySurface(d, actualDraw, EGL_HEIGHT, &actualHeight) : EGL_FALSE;
+        const bool handlesMatch = actualDisplay == d && actualDraw == draw &&
+            actualRead == read && current == c;
+        const int nativeWidth = gAngleLastWindowWidth.load();
+        const int nativeHeight = gAngleLastWindowHeight.load();
+        const int nativeFormat = gAngleLastWindowFormat.load();
+        const int nativeVisual = gAngleLastNativeVisual.load();
+        const bool sizeMatch = actualWidth > 0 && actualHeight > 0 &&
+            (nativeWidth <= 0 || nativeWidth == actualWidth) &&
+            (nativeHeight <= 0 || nativeHeight == actualHeight);
+        log::info("FALKANA_ANGLE_POST_MAKE_CURRENT backend=ANGLE_VULKAN requested_display={} actual_display={} requested_draw={} actual_draw={} requested_read={} actual_read={} requested_context={} actual_context={} surface_size={}x{} query_ok={}/{} native_window_size={}x{} native_format={} native_visual={} config_id={} handles_match={} size_match={} tid={} thread={}",
+            static_cast<void*>(d), static_cast<void*>(actualDisplay),
+            static_cast<void*>(draw), static_cast<void*>(actualDraw),
+            static_cast<void*>(read), static_cast<void*>(actualRead),
+            static_cast<void*>(c), static_cast<void*>(current),
+            actualWidth, actualHeight, widthOk == EGL_TRUE ? "yes" : "no",
+            heightOk == EGL_TRUE ? "yes" : "no", nativeWidth, nativeHeight,
+            nativeFormat, nativeVisual, gAngleLastConfigId.load(),
+            handlesMatch ? "yes" : "no", sizeMatch ? "yes" : "no",
+            static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+        if (!handlesMatch || !sizeMatch) {
+            log::warn("FALKANA_ANGLE_POST_MAKE_CURRENT status=VERIFY_REQUIRED reason={}{}",
+                !handlesMatch ? "CURRENT_HANDLE_MISMATCH" : "",
+                !sizeMatch ? "SURFACE_SIZE_MISMATCH_OR_UNAVAILABLE" : "");
+        }
         log::info("FALKANA_ANGLE_STRICT status=CONTEXT_ACTIVE backend=ANGLE_VULKAN display={} surface={} context={} tid={} thread={} context_verified=yes",
             static_cast<void*>(d), static_cast<void*>(draw), static_cast<void*>(c),
             static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
