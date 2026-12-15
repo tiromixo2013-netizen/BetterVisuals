@@ -194,6 +194,15 @@ std::string currentThreadName() {
     return result == 0 && name[0] ? std::string(name) : std::string("unavailable");
 }
 
+// Thread names are not a reliable identity for the game render thread.
+// Classify EGL calls originating in the Geometry Dash Cocos module as game
+// calls, so a renamed/recreated GL thread can never silently take system EGL.
+bool isCocosModuleCaller(void* returnAddress) {
+    Dl_info info{};
+    return returnAddress && dladdr(returnAddress, &info) != 0 &&
+        info.dli_fname && std::strstr(info.dli_fname, "libcocos2dcpp.so");
+}
+
 bool isGlSurfaceViewThreadName(const std::string& name) {
     // Android commonly names GLSurfaceView render threads "GLThread <n>".
     // This is only a candidate marker, never sufficient authorization to route EGL.
@@ -842,8 +851,9 @@ bool patchCocosGlesRelocations();
 bool rollbackGlesRelocationPatches(const char* reason);
 
 #define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { \
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0)); \
     const bool angleExecutionThread = isAngleExecutionThread(); \
-    const bool angleCandidate = gAngleStrictMode.load() && (angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())); \
+    const bool angleCandidate = gAngleStrictMode.load() && (cocosCaller || angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())); \
     if (angleExecutionThread && gAngleHandoffEnabled.load() && gAngle_##name) return gAngle_##name args; \
     if (angleCandidate) { \
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call={} reason=ANGLE_CONTEXT_NOT_CURRENT tid={}", #name, static_cast<long long>(syscall(SYS_gettid))); \
@@ -854,6 +864,7 @@ bool rollbackGlesRelocationPatches(const char* reason);
 EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
     const auto threadName = currentThreadName();
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
     if (gAngleStrictMode.load() && isAngleContextCurrentThread() && gAngle_eglGetCurrentDisplay) {
         return gAngle_eglGetCurrentDisplay();
     }
@@ -861,7 +872,7 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     // Android may make EGL calls from UI/framework threads before Cocos' GLThread.
     // Routing GLES on that early thread can pair ANGLE function pointers with a
     // system-EGL context, which produces a black frame or invalid GL resources.
-    if (gAngleStrictMode.load() && !isGlSurfaceViewThreadName(threadName) && !isAngleGameThread()) {
+    if (gAngleStrictMode.load() && !cocosCaller && !isGlSurfaceViewThreadName(threadName) && !isAngleGameThread()) {
         static std::atomic<unsigned> skippedNonGlThread{0};
         const unsigned event = skippedNonGlThread.fetch_add(1) + 1;
         if (event <= 8) {
@@ -999,7 +1010,8 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
         return surface;
     }
     const bool candidate = gAngleStrictMode.load() &&
-        (isGlSurfaceViewThreadName(currentThreadName()) || isAngleGameThread());
+        (isCocosModuleCaller(__builtin_return_address(0)) ||
+         isGlSurfaceViewThreadName(currentThreadName()) || isAngleGameThread());
     if (candidate) {
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglCreateWindowSurface reason=ANGLE_CONTEXT_NOT_CURRENT");
         return EGL_NO_SURFACE;
@@ -1034,7 +1046,8 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageEXT(EGLDisplay, EGLSurfac
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY falkana_eglGetProcAddress(const char* n) {
     const bool angleExecutionThread = isAngleExecutionThread();
     const bool angleCandidate = gAngleStrictMode.load() &&
-        (angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
+        (isCocosModuleCaller(__builtin_return_address(0)) ||
+         angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
     if (angleExecutionThread && gAngleHandoffEnabled.load() && gAngle_eglGetProcAddress) {
         // EGL implementations commonly hand clients cached function pointers from
         // eglGetProcAddress. Return our presentation trampolines for every swap
@@ -1068,7 +1081,8 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     const bool angleAlreadyCurrent = isAngleContextCurrentThread();
     const bool angleRouteThread = isAngleGameThread() || angleAlreadyCurrent;
     const bool angleCandidate = gAngleStrictMode.load() &&
-        (angleRouteThread || isGlSurfaceViewThreadName(currentThreadName()));
+        (isCocosModuleCaller(__builtin_return_address(0)) ||
+         angleRouteThread || isGlSurfaceViewThreadName(currentThreadName()));
     if (angleCandidate && !angleRouteThread) {
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglMakeCurrent reason=ANGLE_CONTEXT_NOT_ROUTED tid={} thread={}",
             static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
@@ -1109,7 +1123,19 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
 std::atomic<unsigned> gAngleEglDamageSwapCalls{0};
 
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d, EGLSurface s) {
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    const bool trackedGameSurface =
+        reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() &&
+        reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load() &&
+        d != EGL_NO_DISPLAY && s != EGL_NO_SURFACE;
     if (!isAngleExecutionThread()) {
+        if (gAngleStrictMode.load() &&
+            (cocosCaller || trackedGameSurface || isGlSurfaceViewThreadName(currentThreadName()))) {
+            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglSwapBuffers reason=GAME_PRESENT_WITHOUT_ANGLE_CONTEXT cocos_caller={} tracked_surface={} tid={} thread={}",
+                cocosCaller ? "yes" : "no", trackedGameSurface ? "yes" : "no",
+                static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+            return EGL_FALSE;
+        }
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
     if (!gAngle_eglSwapBuffers) {
@@ -1132,7 +1158,12 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d, EGLSurface s) {
 EGLBoolean angleSwapBuffersWithDamage(const char* entry, EGLDisplay d, EGLSurface s,
                                       const EGLint* rects, EGLint rectCount) {
     if (!isAngleExecutionThread()) {
-        log::error("FALKANA_ANGLE_PRESENT status=BLOCKED reason=DAMAGE_SWAP_OUTSIDE_ANGLE_CONTEXT entry={}", entry);
+        const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+        if (gAngleStrictMode.load() && (cocosCaller || isGlSurfaceViewThreadName(currentThreadName()))) {
+            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call={} reason=GAME_PRESENT_WITHOUT_ANGLE_CONTEXT", entry);
+        } else {
+            log::error("FALKANA_ANGLE_PRESENT status=BLOCKED reason=DAMAGE_SWAP_OUTSIDE_ANGLE_CONTEXT entry={}", entry);
+        }
         return EGL_FALSE;
     }
     auto fn = gAngle_eglGetProcAddress
