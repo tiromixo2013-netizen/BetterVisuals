@@ -2140,17 +2140,22 @@ void installTouchSafetyGuard() {
 }
 
 
-void logAngleFrameContentProbe(unsigned frame) {
+void logAngleFrameStateProbe(unsigned frame) {
     using GlGetIntegervFn = void (*)(unsigned int, int*);
+    using GlGetFloatvFn = void (*)(unsigned int, float*);
+    using GlGetBooleanvFn = void (*)(unsigned int, unsigned char*);
     using GlGetErrorFn = unsigned int (*)();
-    using GlReadPixelsFn = void (*)(int, int, int, int, unsigned int, unsigned int, void*);
+    using GlIsEnabledFn = unsigned char (*)(unsigned int);
     auto getInteger = reinterpret_cast<GlGetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
+    auto getFloat = reinterpret_cast<GlGetFloatvFn>(dlsym(gAngleGlesHandle, "glGetFloatv"));
+    auto getBoolean = reinterpret_cast<GlGetBooleanvFn>(dlsym(gAngleGlesHandle, "glGetBooleanv"));
     auto getError = reinterpret_cast<GlGetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
-    auto readPixels = reinterpret_cast<GlReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
-    if (!getInteger || !getError || !readPixels || !gAngle_eglGetCurrentDisplay ||
-        !gAngle_eglGetCurrentSurface || !gAngle_eglQuerySurface) {
-        log::error("FALKANA_FRAME_CONTENT_PROBE status=UNAVAILABLE frame={} glGetIntegerv={} glGetError={} glReadPixels={}",
-            frame, getInteger ? "yes" : "no", getError ? "yes" : "no", readPixels ? "yes" : "no");
+    auto isEnabled = reinterpret_cast<GlIsEnabledFn>(dlsym(gAngleGlesHandle, "glIsEnabled"));
+    if (!getInteger || !getFloat || !getBoolean || !getError || !isEnabled ||
+        !gAngle_eglGetCurrentDisplay || !gAngle_eglGetCurrentSurface || !gAngle_eglQuerySurface) {
+        log::error("FALKANA_FRAME_STATE_PROBE status=UNAVAILABLE frame={} get_integer={} get_float={} get_boolean={} get_error={} is_enabled={}",
+            frame, getInteger ? "yes" : "no", getFloat ? "yes" : "no",
+            getBoolean ? "yes" : "no", getError ? "yes" : "no", isEnabled ? "yes" : "no");
         return;
     }
     const EGLDisplay display = gAngle_eglGetCurrentDisplay();
@@ -2158,46 +2163,27 @@ void logAngleFrameContentProbe(unsigned frame) {
     EGLint width = 0, height = 0;
     const EGLBoolean widthOk = gAngle_eglQuerySurface(display, surface, EGL_WIDTH, &width);
     const EGLBoolean heightOk = gAngle_eglQuerySurface(display, surface, EGL_HEIGHT, &height);
-    int viewport[4]{}, framebuffer = -1;
-    getInteger(0x0BA2, viewport);       // GL_VIEWPORT
-    getInteger(0x8CA6, &framebuffer);  // GL_FRAMEBUFFER_BINDING
-    const unsigned int glErrorBeforeRead = getError();
-    unsigned char pixels[5][4]{};
-    const int xs[5] = {
-        viewport[0] + viewport[2] / 2,
-        viewport[0] + viewport[2] / 4,
-        viewport[0] + (viewport[2] * 3) / 4,
-        viewport[0] + viewport[2] / 4,
-        viewport[0] + (viewport[2] * 3) / 4
-    };
-    const int ys[5] = {
-        viewport[1] + viewport[3] / 2,
-        viewport[1] + viewport[3] / 4,
-        viewport[1] + viewport[3] / 4,
-        viewport[1] + (viewport[3] * 3) / 4,
-        viewport[1] + (viewport[3] * 3) / 4
-    };
-    if (viewport[2] > 0 && viewport[3] > 0 && framebuffer == 0) {
-        for (unsigned i = 0; i < 5; ++i) {
-            readPixels(xs[i], ys[i], 1, 1, 0x1908, 0x1401, pixels[i]); // RGBA / UNSIGNED_BYTE
-        }
-    }
-    const unsigned int glErrorAfterRead = getError();
-    log::info("FALKANA_FRAME_CONTENT_PROBE frame={} display={} surface={} surface_size={}x{} surface_query={}/{} viewport={},{},{},{} framebuffer={} gl_error_before=0x{:x} gl_error_after=0x{:x} samples_rgb_sum=[{},{},{},{},{}] samples_rgba=[{}/{}/{}/{},{}/{}/{}/{},{}/{}/{}/{},{}/{}/{}/{},{}/{}/{}/{}]",
+    int viewport[4]{}, framebuffer = -1, currentProgram = 0, activeTexture = 0, boundTexture2D = 0;
+    float clearColor[4]{};
+    unsigned char colorMask[4]{};
+    getInteger(0x0BA2, viewport);             // GL_VIEWPORT
+    getInteger(0x8CA6, &framebuffer);          // GL_FRAMEBUFFER_BINDING
+    getInteger(0x8B8D, &currentProgram);       // GL_CURRENT_PROGRAM
+    getInteger(0x84E0, &activeTexture);        // GL_ACTIVE_TEXTURE
+    getInteger(0x8069, &boundTexture2D);       // GL_TEXTURE_BINDING_2D
+    getFloat(0x0C22, clearColor);              // GL_COLOR_CLEAR_VALUE
+    getBoolean(0x0C23, colorMask);             // GL_COLOR_WRITEMASK
+    const unsigned char blendEnabled = isEnabled(0x0BE2);   // GL_BLEND
+    const unsigned char scissorEnabled = isEnabled(0x0C11); // GL_SCISSOR_TEST
+    const unsigned int glErrorAfterState = getError();
+    log::info("FALKANA_FRAME_STATE_PROBE frame={} display={} surface={} surface_size={}x{} surface_query={}/{} viewport={},{},{},{} framebuffer={} current_program={} active_texture=0x{:x} bound_texture_2d={} blend={} scissor={} color_mask={}/{}/{}/{} clear_color={:.3f}/{:.3f}/{:.3f}/{:.3f} gl_error=0x{:x} readback=disabled",
         frame, static_cast<void*>(display), static_cast<void*>(surface),
         width, height, widthOk == EGL_TRUE ? "ok" : "fail", heightOk == EGL_TRUE ? "ok" : "fail",
         viewport[0], viewport[1], viewport[2], viewport[3], framebuffer,
-        glErrorBeforeRead, glErrorAfterRead,
-        pixels[0][0] + pixels[0][1] + pixels[0][2],
-        pixels[1][0] + pixels[1][1] + pixels[1][2],
-        pixels[2][0] + pixels[2][1] + pixels[2][2],
-        pixels[3][0] + pixels[3][1] + pixels[3][2],
-        pixels[4][0] + pixels[4][1] + pixels[4][2],
-        pixels[0][0], pixels[0][1], pixels[0][2], pixels[0][3],
-        pixels[1][0], pixels[1][1], pixels[1][2], pixels[1][3],
-        pixels[2][0], pixels[2][1], pixels[2][2], pixels[2][3],
-        pixels[3][0], pixels[3][1], pixels[3][2], pixels[3][3],
-        pixels[4][0], pixels[4][1], pixels[4][2], pixels[4][3]);
+        currentProgram, activeTexture, boundTexture2D,
+        blendEnabled ? "yes" : "no", scissorEnabled ? "yes" : "no",
+        colorMask[0], colorMask[1], colorMask[2], colorMask[3],
+        clearColor[0], clearColor[1], clearColor[2], clearColor[3], glErrorAfterState);
 }
 
 class $modify(FalkanaProbeDirector, CCDirector) {
@@ -2378,7 +2364,7 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             }
             static std::atomic<unsigned> frameContentProbeCount{0};
             const unsigned probeFrame = frameContentProbeCount.fetch_add(1) + 1;
-            if (probeFrame <= 5) logAngleFrameContentProbe(probeFrame);
+            if (probeFrame <= 5) logAngleFrameStateProbe(probeFrame);
         }
     }
 };
