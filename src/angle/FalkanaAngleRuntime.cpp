@@ -1426,9 +1426,14 @@ bool resolveAngleEglFunctions() {
 void runAnglePrivateVulkanProbe() {
 #if defined(GEODE_IS_ANDROID64)
     log::info("FALKANA_ANGLE_PRIVATE_PROBE status=START backend=VULKAN device=HARDWARE validation_layers=OFF surface=PBUFFER thread=WORKER");
-    if (!resolveAngleEglFunctions()) {
-        log::error("FALKANA_ANGLE_PRIVATE_PROBE status=FAIL stage=RESOLVE_ANGLE_EGL");
-        return;
+    // stageAndLoadAngleRuntime resolves the immutable ANGLE dispatch before
+    // this worker is launched. Do not rewrite shared function pointers while
+    // the game GL thread may already be using them.
+    if (!gAngle_eglGetProcAddress || !gAngleGetPlatformDisplayExt || !gAngleGlGetString) {
+        if (!resolveAngleEglFunctions()) {
+            log::error("FALKANA_ANGLE_PRIVATE_PROBE status=FAIL stage=RESOLVE_ANGLE_EGL");
+            return;
+        }
     }
 
     const EGLint displayAttrs[] = {
