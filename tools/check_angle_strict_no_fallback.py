@@ -7,6 +7,8 @@ required = (
     "angle-strict-no-system-fallback",
     "gStrictNoSystemFallbackEnabled.store(strictNoSystemFallback)",
     "gStrictNoSystemFallbackArmed.store(true)",
+    "bool isCocosGlThread()",
+    "gStrictNoSystemFallbackArmed.load() && isCocosGlThread()",
     "reason=ANGLE_CONTEXT_NOT_ROUTED system_gles_fallback=DISABLED",
     "reason=ANGLE_PRESENTATION_NOT_READY system_gles_fallback=DISABLED",
     "timing=AFTER_NATIVE_WINDOW_PREFLIGHT",
