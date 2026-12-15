@@ -974,7 +974,31 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
 }
 FWD(EGLBoolean,eglInitialize,(EGLDisplay d,EGLint* a,EGLint* b),(d,a,b),EGL_FALSE)
-FWD(EGLBoolean,eglTerminate,(EGLDisplay d),(d),EGL_FALSE)
+EGLBoolean EGLAPIENTRY falkana_eglTerminate(EGLDisplay d) {
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    (void)rebindAngleGameThreadForKnownDisplay(cocosCaller, d, "TERMINATE_DISPLAY");
+    const bool angleThread = isAngleExecutionThread();
+    const bool gameCandidate = gAngleStrictMode.load() &&
+        (cocosCaller || angleThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
+    if (angleThread && gAngleHandoffEnabled.load() && gAngle_eglTerminate) {
+        const EGLBoolean result = gAngle_eglTerminate(d);
+        const bool tracked = reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load();
+        if (result == EGL_TRUE && tracked) {
+            gCocosCurrentContext.store(0);
+            gCocosCurrentSurface.store(0);
+            gCocosCurrentDisplay.store(0);
+        }
+        log::info("FALKANA_ANGLE_LIFECYCLE event=TERMINATE_DISPLAY success={} display={} tracked_display={} tid={} thread={}",
+            result == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), tracked ? "yes" : "no",
+            static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+        return result;
+    }
+    if (gameCandidate) {
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglTerminate reason=GAME_DISPLAY_TERMINATE_WITHOUT_ANGLE");
+        return EGL_FALSE;
+    }
+    return gSystem_eglTerminate ? gSystem_eglTerminate(d) : EGL_FALSE;
+}
 FWD(EGLBoolean,eglGetConfigs,(EGLDisplay d,EGLConfig* c,EGLint n,EGLint* count),(d,c,n,count),EGL_FALSE)
 FWD(EGLBoolean,eglChooseConfig,(EGLDisplay d,const EGLint* a,EGLConfig* c,EGLint n,EGLint* count),(d,a,c,n,count),EGL_FALSE)
 FWD(EGLBoolean,eglGetConfigAttrib,(EGLDisplay d,EGLConfig c,EGLint a,EGLint* v),(d,c,a,v),EGL_FALSE)
