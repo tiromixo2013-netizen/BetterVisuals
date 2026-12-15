@@ -63,9 +63,11 @@ assert "diagnosticGlesTarget(name, target)" in source
 assert "falkanaGlDrawElements" in source
 assert "falkanaGlDrawArrays" in source
 assert "FALKANA_GL_DRAW_DIAGNOSTIC frame=" in source
-assert "readback=disabled" in source
 assert "gDiagCompileShader" in source
+assert "FALKANA_FRAME_PIXEL_READBACK" in source
+assert "enabled_5_single_pixel_samples" in source
+assert "glReadPixels" in source
+assert "points[]" in source
+assert "readback=disabled" not in source
 
-assert "glReadPixels" not in source
-
-print("GLThread-selective ANGLE EGL routing + non-blocking draw-state diagnostics passed (static only).")
+print("GLThread-selective ANGLE EGL routing + bounded post-draw pixel readback diagnostics passed (static only).")
