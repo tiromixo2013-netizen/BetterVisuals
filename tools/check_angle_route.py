@@ -59,4 +59,11 @@ assert "mprotect(" in gles_patch
 assert "PROT_WRITE" in gles_patch
 assert "final_permissions=RESTORED" in gles_patch or "mprotect" in gles_patch
 
-print("GLThread-selective ANGLE EGL routing source checks passed (static only).")
+assert "diagnosticGlesTarget(name, target)" in source
+assert "falkanaGlDrawElements" in source
+assert "falkanaGlDrawArrays" in source
+assert "FALKANA_GL_DRAW_DIAGNOSTIC frame=" in source
+assert "samples_rgba=" in source
+assert "gDiagCompileShader" in source
+
+print("GLThread-selective ANGLE EGL routing + draw-pipeline diagnostic checks passed (static only).")
