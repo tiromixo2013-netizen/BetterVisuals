@@ -2221,16 +2221,19 @@ void logAngleFrameStateProbe(unsigned frame) {
     using GlGetBooleanvFn = void (*)(unsigned int, unsigned char*);
     using GlGetErrorFn = unsigned int (*)();
     using GlIsEnabledFn = unsigned char (*)(unsigned int);
+    using GlReadPixelsFn = void (*)(int, int, int, int, unsigned int, unsigned int, void*);
     auto getInteger = reinterpret_cast<GlGetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
     auto getFloat = reinterpret_cast<GlGetFloatvFn>(dlsym(gAngleGlesHandle, "glGetFloatv"));
     auto getBoolean = reinterpret_cast<GlGetBooleanvFn>(dlsym(gAngleGlesHandle, "glGetBooleanv"));
     auto getError = reinterpret_cast<GlGetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
     auto isEnabled = reinterpret_cast<GlIsEnabledFn>(dlsym(gAngleGlesHandle, "glIsEnabled"));
+    auto readPixels = reinterpret_cast<GlReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
     if (!getInteger || !getFloat || !getBoolean || !getError || !isEnabled ||
         !gAngle_eglGetCurrentDisplay || !gAngle_eglGetCurrentSurface || !gAngle_eglQuerySurface) {
-        log::error("FALKANA_FRAME_STATE_PROBE status=UNAVAILABLE frame={} get_integer={} get_float={} get_boolean={} get_error={} is_enabled={}",
+        log::error("FALKANA_FRAME_STATE_PROBE status=UNAVAILABLE frame={} get_integer={} get_float={} get_boolean={} get_error={} is_enabled={} read_pixels={}",
             frame, getInteger ? "yes" : "no", getFloat ? "yes" : "no",
-            getBoolean ? "yes" : "no", getError ? "yes" : "no", isEnabled ? "yes" : "no");
+            getBoolean ? "yes" : "no", getError ? "yes" : "no", isEnabled ? "yes" : "no",
+            readPixels ? "yes" : "no");
         return;
     }
     const EGLDisplay display = gAngle_eglGetCurrentDisplay();
@@ -2250,17 +2253,42 @@ void logAngleFrameStateProbe(unsigned frame) {
     getBoolean(0x0C23, colorMask);             // GL_COLOR_WRITEMASK
     const unsigned char blendEnabled = isEnabled(0x0BE2);   // GL_BLEND
     const unsigned char scissorEnabled = isEnabled(0x0C11); // GL_SCISSOR_TEST
-    const unsigned int glErrorAfterState = getError();
-    log::info("FALKANA_FRAME_STATE_PROBE frame={} display={} surface={} surface_size={}x{} surface_query={}/{} viewport={},{},{},{} framebuffer={} current_program={} active_texture=0x{:x} bound_texture_2d={} blend={} scissor={} color_mask={}/{}/{}/{} clear_color={:.3f}/{:.3f}/{:.3f}/{:.3f} gl_error=0x{:x} readback=disabled",
+    const unsigned int glErrorBeforeRead = getError();
+    log::info("FALKANA_FRAME_STATE_PROBE frame={} display={} surface={} surface_size={}x{} surface_query={}/{} viewport={},{},{},{} framebuffer={} current_program={} active_texture=0x{:x} bound_texture_2d={} blend={} scissor={} color_mask={}/{}/{}/{} clear_color={:.3f}/{:.3f}/{:.3f}/{:.3f} gl_error_before_read=0x{:x} readback={}",
         frame, static_cast<void*>(display), static_cast<void*>(surface),
         width, height, widthOk == EGL_TRUE ? "ok" : "fail", heightOk == EGL_TRUE ? "ok" : "fail",
         viewport[0], viewport[1], viewport[2], viewport[3], framebuffer,
         currentProgram, activeTexture, boundTexture2D,
         blendEnabled ? "yes" : "no", scissorEnabled ? "yes" : "no",
         colorMask[0], colorMask[1], colorMask[2], colorMask[3],
-        clearColor[0], clearColor[1], clearColor[2], clearColor[3], glErrorAfterState);
-}
+        clearColor[0], clearColor[1], clearColor[2], clearColor[3],
+        glErrorBeforeRead, readPixels ? "enabled_5_single_pixel_samples" : "unavailable");
 
+    // Read five RGBA pixels from the current draw target after Cocos drawScene()
+    // and before EGL swap. This is a bounded, read-only probe: it changes no GL
+    // state and avoids glFinish; glReadPixels itself synchronizes only as required.
+    if (!readPixels || width <= 0 || height <= 0) {
+        log::warn("FALKANA_FRAME_PIXEL_READBACK status=SKIPPED frame={} reason={} size={}x{}",
+            frame, !readPixels ? "GL_READ_PIXELS_UNAVAILABLE" : "INVALID_SURFACE_SIZE", width, height);
+        return;
+    }
+    struct PixelPoint { const char* name; int x; int y; };
+    const PixelPoint points[] = {
+        {"center", width / 2, height / 2},
+        {"quarter", width / 4, height / 4},
+        {"three_quarter", (width * 3) / 4, (height * 3) / 4},
+        {"left_center", width / 8, height / 2},
+        {"right_center", (width * 7) / 8, height / 2}
+    };
+    for (const auto& point : points) {
+        unsigned char rgba[4]{0, 0, 0, 0};
+        readPixels(point.x, point.y, 1, 1, 0x1908, 0x1401, rgba); // GL_RGBA, GL_UNSIGNED_BYTE
+        const unsigned int readError = getError();
+        log::info("FALKANA_FRAME_PIXEL_READBACK frame={} point={} xy={},{} rgba={}/{}/{}/{} result={} gl_error=0x{:x} framebuffer={}",
+            frame, point.name, point.x, point.y, rgba[0], rgba[1], rgba[2], rgba[3],
+            readError == 0 ? "ok" : "gl_error", readError, framebuffer);
+    }
+}
 class $modify(FalkanaProbeDirector, CCDirector) {
     void drawScene() {
         static std::atomic<bool> reported{false};
