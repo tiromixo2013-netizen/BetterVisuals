@@ -887,7 +887,19 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     }
     if (gAngleHandoffEnabled.load()) {
         long long expected = 0;
-        (void)gGlThreadTid.compare_exchange_strong(expected, tid);
+        if (cocosCaller) {
+            // A real Cocos-originated EGL call is stronger evidence than a
+            // stale GLThread TID. Android may recreate the render thread after
+            // pause/resume or Surface loss; allow the game thread to rebind.
+            const long long previousTid = gGlThreadTid.exchange(tid);
+            gAngleGameThreadRouting.store(true);
+            if (previousTid != 0 && previousTid != tid) {
+                log::info("FALKANA_ANGLE_THREAD_REBIND source=COCOS_EGL_CALL old_tid={} new_tid={} thread={} context_must_be_revalidated=yes",
+                    previousTid, tid, threadName);
+            }
+        } else {
+            (void)gGlThreadTid.compare_exchange_strong(expected, tid);
+        }
         long long firstExpected = 0;
         (void)gFirstGlThreadTid.compare_exchange_strong(firstExpected, tid);
         if (gGlThreadTid.load() == tid && gAngleGetPlatformDisplayExt) {
