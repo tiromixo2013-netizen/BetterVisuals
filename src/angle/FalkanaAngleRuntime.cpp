@@ -705,6 +705,22 @@ bool isAngleContextCurrentThread() {
 bool isAngleExecutionThread() {
     return isAngleGameThread() || isAngleContextCurrentThread();
 }
+
+bool rebindAngleGameThreadForKnownDisplay(bool cocosCaller, EGLDisplay display, const char* stage) {
+    if (!cocosCaller || !gAngleStrictMode.load() || !gAngleHandoffEnabled.load() ||
+        display == EGL_NO_DISPLAY ||
+        reinterpret_cast<std::uintptr_t>(display) != gCocosCurrentDisplay.load()) {
+        return false;
+    }
+    const auto tid = static_cast<long long>(syscall(SYS_gettid));
+    const auto previousTid = gGlThreadTid.exchange(tid);
+    gAngleGameThreadRouting.store(true);
+    if (previousTid != tid) {
+        log::info("FALKANA_ANGLE_THREAD_REBIND source=COCOS_EGL_LIFECYCLE stage={} old_tid={} new_tid={} thread={} display_match=yes",
+            stage, previousTid, tid, currentThreadName());
+    }
+    return true;
+}
 using AngleGlGetString = const unsigned char* (*)(unsigned int);
 using AngleGetPlatformDisplay = EGLDisplay (*)(EGLenum, void*, const EGLint*);
 AngleGlGetString gAngleGlGetString = nullptr;
@@ -889,11 +905,10 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
         long long expected = 0;
         if (cocosCaller) {
             // A real Cocos-originated EGL call is stronger evidence than a
-            // stale GLThread TID. Android may recreate the render thread after
-            // pause/resume or Surface loss; allow the game thread to rebind.
+            // stale GLThread TID after Android pause/resume or Surface loss.
             const long long previousTid = gGlThreadTid.exchange(tid);
             gAngleGameThreadRouting.store(true);
-            if (previousTid != 0 && previousTid != tid) {
+            if (previousTid != tid) {
                 log::info("FALKANA_ANGLE_THREAD_REBIND source=COCOS_EGL_CALL old_tid={} new_tid={} thread={} context_must_be_revalidated=yes",
                     previousTid, tid, threadName);
             }
@@ -929,6 +944,7 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                 FALKANA_EGL_PLATFORM_ANGLE, reinterpret_cast<void*>(d), attrs);
             if (angleDisplay != EGL_NO_DISPLAY) {
                 gAngleGameThreadRouting.store(true);
+                gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(angleDisplay));
                 if (gAngleEglGetDisplayCalls.fetch_add(1) == 0) {
                     log::info("FALKANA_ANGLE_EGL_CALL eglGetDisplay routed=ANGLE backend=VULKAN device=HARDWARE validation_layers=OFF tid={} display={}",
                         tid, static_cast<void*>(angleDisplay));
@@ -965,6 +981,8 @@ FWD(EGLBoolean,eglGetConfigAttrib,(EGLDisplay d,EGLConfig c,EGLint a,EGLint* v),
 EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
     EGLDisplay d, EGLConfig c, EGLNativeWindowType w, const EGLint* a
 ) {
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    (void)rebindAngleGameThreadForKnownDisplay(cocosCaller, d, "CREATE_WINDOW_SURFACE");
     if (isAngleExecutionThread() && gAngleHandoffEnabled.load() && gAngle_eglCreateWindowSurface) {
         EGLSurface surface = gAngle_eglCreateWindowSurface(d, c, w, a);
         const unsigned event = gAngleWindowSurfaceCalls.fetch_add(1) + 1;
@@ -1090,11 +1108,12 @@ bool patchCocosEglRelocations();
 bool rollbackCocosEglRelocations(const char* reason);
 
 EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c) {
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    (void)rebindAngleGameThreadForKnownDisplay(cocosCaller, d, "MAKE_CURRENT");
     const bool angleAlreadyCurrent = isAngleContextCurrentThread();
     const bool angleRouteThread = isAngleGameThread() || angleAlreadyCurrent;
     const bool angleCandidate = gAngleStrictMode.load() &&
-        (isCocosModuleCaller(__builtin_return_address(0)) ||
-         angleRouteThread || isGlSurfaceViewThreadName(currentThreadName()));
+        (cocosCaller || angleRouteThread || isGlSurfaceViewThreadName(currentThreadName()));
     if (angleCandidate && !angleRouteThread) {
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglMakeCurrent reason=ANGLE_CONTEXT_NOT_ROUTED tid={} thread={}",
             static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
