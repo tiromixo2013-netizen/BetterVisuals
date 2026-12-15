@@ -1049,9 +1049,50 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
     return gSystem_eglCreateWindowSurface ? gSystem_eglCreateWindowSurface(d, c, w, a) : EGL_NO_SURFACE;
 }
 FWD(EGLSurface,eglCreatePbufferSurface,(EGLDisplay d,EGLConfig c,const EGLint* a),(d,c,a),EGL_NO_SURFACE)
-FWD(EGLBoolean,eglDestroySurface,(EGLDisplay d,EGLSurface s),(d,s),EGL_FALSE)
-FWD(EGLBoolean,eglQuerySurface,(EGLDisplay d,EGLSurface s,EGLint a,EGLint* v),(d,s,a,v),EGL_FALSE)FWD(EGLContext,eglCreateContext,(EGLDisplay d,EGLConfig c,EGLContext share,const EGLint* a),(d,c,share,a),EGL_NO_CONTEXT)
-FWD(EGLBoolean,eglDestroyContext,(EGLDisplay d,EGLContext c),(d,c),EGL_FALSE)
+EGLBoolean EGLAPIENTRY falkana_eglDestroySurface(EGLDisplay d, EGLSurface surface) {
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    (void)rebindAngleGameThreadForKnownDisplay(cocosCaller, d, "DESTROY_SURFACE");
+    const bool angleThread = isAngleExecutionThread();
+    const bool gameCandidate = gAngleStrictMode.load() &&
+        (cocosCaller || angleThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
+    if (angleThread && gAngleHandoffEnabled.load() && gAngle_eglDestroySurface) {
+        const EGLBoolean result = gAngle_eglDestroySurface(d, surface);
+        const bool tracked = reinterpret_cast<std::uintptr_t>(surface) == gCocosCurrentSurface.load();
+        if (result == EGL_TRUE && tracked) gCocosCurrentSurface.store(0);
+        log::info("FALKANA_ANGLE_LIFECYCLE event=DESTROY_SURFACE success={} display={} surface={} tracked_surface={} tid={} thread={}",
+            result == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), static_cast<void*>(surface),
+            tracked ? "yes" : "no", static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+        return result;
+    }
+    if (gameCandidate) {
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglDestroySurface reason=GAME_SURFACE_DESTROY_WITHOUT_ANGLE");
+        return EGL_FALSE;
+    }
+    return gSystem_eglDestroySurface ? gSystem_eglDestroySurface(d, surface) : EGL_FALSE;
+}
+FWD(EGLBoolean,eglQuerySurface,(EGLDisplay d,EGLSurface s,EGLint a,EGLint* v),(d,s,a,v),EGL_FALSE)
+FWD(EGLContext,eglCreateContext,(EGLDisplay d,EGLConfig c,EGLContext share,const EGLint* a),(d,c,share,a),EGL_NO_CONTEXT)
+EGLBoolean EGLAPIENTRY falkana_eglDestroyContext(EGLDisplay d, EGLContext context) {
+    const bool cocosCaller = isCocosModuleCaller(__builtin_return_address(0));
+    (void)rebindAngleGameThreadForKnownDisplay(cocosCaller, d, "DESTROY_CONTEXT");
+    const bool angleThread = isAngleExecutionThread();
+    const bool gameCandidate = gAngleStrictMode.load() &&
+        (cocosCaller || angleThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
+    if (angleThread && gAngleHandoffEnabled.load() && gAngle_eglDestroyContext) {
+        const EGLBoolean result = gAngle_eglDestroyContext(d, context);
+        const bool tracked = reinterpret_cast<std::uintptr_t>(context) == gCocosCurrentContext.load();
+        if (result == EGL_TRUE && tracked) gCocosCurrentContext.store(0);
+        log::info("FALKANA_ANGLE_LIFECYCLE event=DESTROY_CONTEXT success={} display={} context={} tracked_context={} tid={} thread={}",
+            result == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), static_cast<void*>(context),
+            tracked ? "yes" : "no", static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+        return result;
+    }
+    if (gameCandidate) {
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglDestroyContext reason=GAME_CONTEXT_DESTROY_WITHOUT_ANGLE");
+        return EGL_FALSE;
+    }
+    return gSystem_eglDestroyContext ? gSystem_eglDestroyContext(d, context) : EGL_FALSE;
+}
 FWD(EGLContext,eglGetCurrentContext,(),(),EGL_NO_CONTEXT)
 FWD(EGLSurface,eglGetCurrentSurface,(EGLint w),(w),EGL_NO_SURFACE)
 FWD(EGLDisplay,eglGetCurrentDisplay,(),(),EGL_NO_DISPLAY)
