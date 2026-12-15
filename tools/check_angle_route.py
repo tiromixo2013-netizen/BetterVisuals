@@ -21,6 +21,10 @@ assert "FRAMEWORK_SYSTEM_EGL" in get_display
 assert "FALKANA_ANGLE_STRICT status=FAIL_CLOSED" in get_display
 assert "return EGL_NO_DISPLAY;" in get_display
 assert "FALLBACK_TO_SYSTEM" not in get_display
+# Strict ANGLE must fail closed on the captured game thread even if Android
+# gives that render thread a non-standard name (not containing "GLThread").
+assert "angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())" in source
+assert "!isGlSurfaceViewThreadName(threadName) && !isAngleGameThread()" in get_display
 assert "FALKANA_ANGLE_STRICT status=FAIL_CLOSED" in source
 assert "reason=GAME_CONTEXT_NOT_ANGLE" in source
 assert "Never draw Geometry Dash with system GLES in strict ANGLE mode" in source
