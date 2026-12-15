@@ -1207,12 +1207,12 @@ FWD(EGLBoolean,eglSwapInterval,(EGLDisplay d,EGLint i),(d,i),EGL_FALSE)
 using SwapBuffersWithDamageFn = EGLBoolean (EGLAPIENTRY *)(EGLDisplay, EGLSurface, const EGLint*, EGLint);
 using GetNextFrameIdAndroidFn = EGLBoolean (EGLAPIENTRY *)(EGLDisplay, EGLSurface, EGLuint64KHR*);
 using GetFrameTimestampsAndroidFn = EGLBoolean (EGLAPIENTRY *)(EGLDisplay, EGLSurface, EGLuint64KHR, EGLint, const EGLint*, EGLnsecsANDROID*);
-using GetFrameTimestampSupportedAndroidFn = EGLBoolean (EGLAPIENTRY *)(EGLDisplay, EGLSurface, EGLint);
+using QueryTimestampSupportedAndroidFn = EGLBoolean (EGLAPIENTRY *)(EGLDisplay, EGLSurface, EGLint);
 GetNextFrameIdAndroidFn gAngleGetNextFrameIdAndroid = nullptr;
 GetFrameTimestampsAndroidFn gAngleGetFrameTimestampsAndroid = nullptr;
-GetFrameTimestampSupportedAndroidFn gAngleGetFrameTimestampSupportedAndroid = nullptr;
+QueryTimestampSupportedAndroidFn gAngleQueryTimestampSupportedAndroid = nullptr;
 std::atomic<bool> gAngleFrameTimestampsEnabled{false};
-std::atomic<std::uint64_t> gAnglePendingFrameId{0};
+std::array<EGLuint64KHR, 4> gAnglePendingFrameIds{};
 std::atomic<std::uintptr_t> gAngleTimestampDisplay{0}, gAngleTimestampSurface{0};
 std::atomic<unsigned> gAngleTimestampQueryCount{0};
 
@@ -1231,6 +1231,8 @@ bool hasEglExtensionToken(const char* extensions, const char* token) {
 }
 
 void enableAngleFrameTimestampDiagnostics(EGLDisplay display, EGLSurface surface) {
+    gAngleFrameTimestampsEnabled.store(false);
+    gAnglePendingFrameIds.fill(0);
     if (!gAngle_eglQueryString || !gAngle_eglGetProcAddress || !gAngle_eglSurfaceAttrib) return;
     const char* extensions = gAngle_eglQueryString(display, EGL_EXTENSIONS);
     if (!hasEglExtensionToken(extensions, "EGL_ANDROID_get_frame_timestamps")) {
@@ -1241,15 +1243,15 @@ void enableAngleFrameTimestampDiagnostics(EGLDisplay display, EGLSurface surface
         gAngle_eglGetProcAddress("eglGetNextFrameIdANDROID"));
     gAngleGetFrameTimestampsAndroid = reinterpret_cast<GetFrameTimestampsAndroidFn>(
         gAngle_eglGetProcAddress("eglGetFrameTimestampsANDROID"));
-    gAngleGetFrameTimestampSupportedAndroid = reinterpret_cast<GetFrameTimestampSupportedAndroidFn>(
-        gAngle_eglGetProcAddress("eglGetFrameTimestampSupportedANDROID"));
+    gAngleQueryTimestampSupportedAndroid = reinterpret_cast<QueryTimestampSupportedAndroidFn>(
+        gAngle_eglGetProcAddress("eglQueryTimestampSupportedANDROID"));
     if (!gAngleGetNextFrameIdAndroid || !gAngleGetFrameTimestampsAndroid ||
-        !gAngleGetFrameTimestampSupportedAndroid) {
+        !gAngleQueryTimestampSupportedAndroid) {
         log::warn("FALKANA_ANGLE_COMPOSITOR_TIMESTAMPS status=UNAVAILABLE reason=ENTRYPOINT_MISSING");
         return;
     }
     constexpr EGLint kDisplayPresentTimeAndroid = 0x343A;
-    if (gAngleGetFrameTimestampSupportedAndroid(display, surface, kDisplayPresentTimeAndroid) != EGL_TRUE) {
+    if (gAngleQueryTimestampSupportedAndroid(display, surface, kDisplayPresentTimeAndroid) != EGL_TRUE) {
         log::info("FALKANA_ANGLE_COMPOSITOR_TIMESTAMPS status=UNAVAILABLE reason=DISPLAY_PRESENT_TIMESTAMP_UNSUPPORTED");
         return;
     }
@@ -1261,7 +1263,7 @@ void enableAngleFrameTimestampDiagnostics(EGLDisplay display, EGLSurface surface
     }
     gAngleTimestampDisplay.store(reinterpret_cast<std::uintptr_t>(display));
     gAngleTimestampSurface.store(reinterpret_cast<std::uintptr_t>(surface));
-    gAnglePendingFrameId.store(0);
+    gAnglePendingFrameIds.fill(0);
     gAngleFrameTimestampsEnabled.store(true);
     log::info("FALKANA_ANGLE_COMPOSITOR_TIMESTAMPS status=ENABLED backend=ANGLE_ANDROID_LOADER metric=DISPLAY_PRESENT_TIME_ANDROID");
 }
@@ -1270,34 +1272,34 @@ void queryPreviousAngleFrameTimestamp(EGLDisplay display, EGLSurface surface) {
     if (!gAngleFrameTimestampsEnabled.load() ||
         reinterpret_cast<std::uintptr_t>(display) != gAngleTimestampDisplay.load() ||
         reinterpret_cast<std::uintptr_t>(surface) != gAngleTimestampSurface.load()) return;
-    const EGLuint64KHR frameId = static_cast<EGLuint64KHR>(gAnglePendingFrameId.load());
-    if (!frameId || !gAngleGetFrameTimestampsAndroid) return;
     constexpr EGLint kRenderingComplete = 0x3435;
     constexpr EGLint kCompositionLatch = 0x3436;
     constexpr EGLint kDisplayPresent = 0x343A;
-    const EGLint names[] = {kRenderingComplete, kCompositionLatch, kDisplayPresent};
-    EGLnsecsANDROID values[3] = {};
-    if (gAngleGetFrameTimestampsAndroid(display, surface, frameId, 3, names, values) != EGL_TRUE) {
-        const EGLint error = gAngle_eglGetError ? gAngle_eglGetError() : EGL_SUCCESS;
-        if (gAngleTimestampQueryCount.fetch_add(1) < 8)
-            log::warn("FALKANA_ANGLE_COMPOSITOR_FRAME frame_id={} status=QUERY_FAILED egl_error=0x{:x}", static_cast<std::uint64_t>(frameId), error);
-        gAnglePendingFrameId.store(0);
-        return;
-    }
     constexpr EGLnsecsANDROID kPending = static_cast<EGLnsecsANDROID>(-2);
     constexpr EGLnsecsANDROID kInvalid = static_cast<EGLnsecsANDROID>(-1);
-    const unsigned event = gAngleTimestampQueryCount.fetch_add(1) + 1;
-    if (event <= 16 || values[2] > 0) {
-        log::info("FALKANA_ANGLE_COMPOSITOR_FRAME frame_id={} render_complete_ns={} composition_latch_ns={} display_present_ns={} status={}",
-            static_cast<std::uint64_t>(frameId), static_cast<std::int64_t>(values[0]),
-            static_cast<std::int64_t>(values[1]), static_cast<std::int64_t>(values[2]),
-            values[2] > 0 ? "DISPLAY_PRESENT_CONFIRMED" :
-            values[2] == kPending ? "PENDING" :
-            values[2] == kInvalid ? "INVALID_OR_NOT_OCCURRED" : "UNKNOWN");
+    const EGLint names[] = {kRenderingComplete, kCompositionLatch, kDisplayPresent};
+    for (auto& frameId : gAnglePendingFrameIds) {
+        if (!frameId || !gAngleGetFrameTimestampsAndroid) continue;
+        EGLnsecsANDROID values[3] = {};
+        if (gAngleGetFrameTimestampsAndroid(display, surface, frameId, 3, names, values) != EGL_TRUE) {
+            const EGLint error = gAngle_eglGetError ? gAngle_eglGetError() : EGL_SUCCESS;
+            if (gAngleTimestampQueryCount.fetch_add(1) < 8)
+                log::warn("FALKANA_ANGLE_COMPOSITOR_FRAME frame_id={} status=QUERY_FAILED egl_error=0x{:x}", static_cast<std::uint64_t>(frameId), error);
+            frameId = 0;
+            continue;
+        }
+        const unsigned event = gAngleTimestampQueryCount.fetch_add(1) + 1;
+        if (event <= 16 || values[2] > 0) {
+            log::info("FALKANA_ANGLE_COMPOSITOR_FRAME frame_id={} render_complete_ns={} composition_latch_ns={} display_present_ns={} status={}",
+                static_cast<std::uint64_t>(frameId), static_cast<std::int64_t>(values[0]),
+                static_cast<std::int64_t>(values[1]), static_cast<std::int64_t>(values[2]),
+                values[2] > 0 ? "DISPLAY_PRESENT_CONFIRMED" :
+                values[2] == kPending ? "PENDING" :
+                values[2] == kInvalid ? "INVALID_OR_NOT_OCCURRED" : "UNKNOWN");
+        }
+        if (values[2] != kPending && values[0] != kPending && values[1] != kPending)
+            frameId = 0;
     }
-    if (values[2] == kPending || values[0] == kPending || values[1] == kPending)
-        return;
-    gAnglePendingFrameId.store(0);
 }
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay, EGLSurface);
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageKHR(EGLDisplay, EGLSurface, const EGLint*, EGLint);
@@ -1467,7 +1469,14 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d, EGLSurface s) {
     const unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
     if (r == EGL_TRUE && timestampSurface) {
         queryPreviousAngleFrameTimestamp(d, s);
-        if (submittedFrameId) gAnglePendingFrameId.store(static_cast<std::uint64_t>(submittedFrameId));
+        if (submittedFrameId) {
+            bool stored = false;
+            for (auto& pendingId : gAnglePendingFrameIds) {
+                if (!pendingId) { pendingId = submittedFrameId; stored = true; break; }
+            }
+            if (!stored && n <= 8)
+                log::warn("FALKANA_ANGLE_COMPOSITOR_FRAME status=QUEUE_FULL frame_id={}", static_cast<std::uint64_t>(submittedFrameId));
+        }
     }
     if (n <= 10 || n % 120 == 0 || r != EGL_TRUE) {
         const EGLint err = r == EGL_TRUE || !gAngle_eglGetError ? EGL_SUCCESS : gAngle_eglGetError();
