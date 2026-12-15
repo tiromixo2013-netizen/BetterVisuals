@@ -853,12 +853,33 @@ FWD(EGLBoolean,eglSurfaceAttrib,(EGLDisplay d,EGLSurface s,EGLint a,EGLint v),(d
 FWD(EGLBoolean,eglBindTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_FALSE)
 FWD(EGLBoolean,eglReleaseTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_FALSE)
 FWD(EGLBoolean,eglSwapInterval,(EGLDisplay d,EGLint i),(d,i),EGL_FALSE)
+using SwapBuffersWithDamageFn = EGLBoolean (EGLAPIENTRY *)(EGLDisplay, EGLSurface, const EGLint*, EGLint);
+EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay, EGLSurface);
+EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageKHR(EGLDisplay, EGLSurface, const EGLint*, EGLint);
+EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageEXT(EGLDisplay, EGLSurface, const EGLint*, EGLint);
+
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY falkana_eglGetProcAddress(const char* n) {
     const bool angleExecutionThread = isAngleExecutionThread();
     const bool angleCandidate = gAngleStrictMode.load() &&
         (angleExecutionThread || isGlSurfaceViewThreadName(currentThreadName()));
-    if (angleExecutionThread && gAngleHandoffEnabled.load() && gAngle_eglGetProcAddress)
+    if (angleExecutionThread && gAngleHandoffEnabled.load() && gAngle_eglGetProcAddress) {
+        // EGL implementations commonly hand clients cached function pointers from
+        // eglGetProcAddress. Return our presentation trampolines for every swap
+        // entry point so those calls cannot bypass the ANGLE presentation audit.
+        if (n && std::strcmp(n, "eglSwapBuffers") == 0)
+            return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglSwapBuffers);
+        if (n && std::strcmp(n, "eglSwapBuffersWithDamageKHR") == 0) {
+            if (gAngle_eglGetProcAddress(n))
+                return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglSwapBuffersWithDamageKHR);
+            return nullptr;
+        }
+        if (n && std::strcmp(n, "eglSwapBuffersWithDamageEXT") == 0) {
+            if (gAngle_eglGetProcAddress(n))
+                return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(&falkana_eglSwapBuffersWithDamageEXT);
+            return nullptr;
+        }
         return gAngle_eglGetProcAddress(n);
+    }
     if (angleCandidate) {
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglGetProcAddress reason=ANGLE_CONTEXT_NOT_CURRENT tid={}",
             static_cast<long long>(syscall(SYS_gettid)));
@@ -912,7 +933,9 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         n, r == EGL_TRUE ? "yes" : "no", static_cast<void*>(current));
     return r;
 }
-EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
+std::atomic<unsigned> gAngleEglDamageSwapCalls{0};
+
+EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d, EGLSurface s) {
     if (!isAngleExecutionThread()) {
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
@@ -920,14 +943,54 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglSwapBuffers reason=ANGLE_ENTRYPOINT_MISSING");
         return EGL_FALSE;
     }
-    EGLBoolean r = gAngle_eglSwapBuffers(d, s);
-    unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
-    if (n == 1 || n % 300 == 0) {
-        log::info("FALKANA_ANGLE_EGL_PRESENT swaps={} success={} egl_owner=ANGLE_VULKAN tid={} thread={}",
-            n, r == EGL_TRUE ? "yes" : "no",
+    const auto tid = static_cast<long long>(syscall(SYS_gettid));
+    const auto before = nowNs();
+    const EGLBoolean r = gAngle_eglSwapBuffers(d, s);
+    const unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
+    if (n <= 10 || n % 120 == 0 || r != EGL_TRUE) {
+        const EGLint err = r == EGL_TRUE || !gAngle_eglGetError ? EGL_SUCCESS : gAngle_eglGetError();
+        log::info("FALKANA_ANGLE_EGL_PRESENT path=eglSwapBuffers sequence={} success={} egl_error=0x{:x} display={} surface={} elapsed_us={} backend=ANGLE_VULKAN tid={} thread={}",
+            n, r == EGL_TRUE ? "yes" : "no", err, static_cast<void*>(d), static_cast<void*>(s),
+            (nowNs() - before) / 1000, tid, currentThreadName());
+    }
+    return r;
+}
+
+EGLBoolean angleSwapBuffersWithDamage(const char* entry, EGLDisplay d, EGLSurface s,
+                                      const EGLint* rects, EGLint rectCount) {
+    if (!isAngleExecutionThread()) {
+        log::error("FALKANA_ANGLE_PRESENT status=BLOCKED reason=DAMAGE_SWAP_OUTSIDE_ANGLE_CONTEXT entry={}", entry);
+        return EGL_FALSE;
+    }
+    auto fn = gAngle_eglGetProcAddress
+        ? reinterpret_cast<SwapBuffersWithDamageFn>(gAngle_eglGetProcAddress(entry)) : nullptr;
+    if (!fn) {
+        log::error("FALKANA_ANGLE_PRESENT status=BLOCKED reason=ANGLE_DAMAGE_SWAP_ENTRYPOINT_MISSING entry={}", entry);
+        return EGL_FALSE;
+    }
+    const auto before = nowNs();
+    const EGLBoolean r = fn(d, s, rects, rectCount);
+    const unsigned n = gAngleEglDamageSwapCalls.fetch_add(1) + 1;
+    if (n <= 10 || n % 120 == 0 || r != EGL_TRUE) {
+        const EGLint err = r == EGL_TRUE || !gAngle_eglGetError ? EGL_SUCCESS : gAngle_eglGetError();
+        log::info("FALKANA_ANGLE_EGL_PRESENT path={} sequence={} success={} egl_error=0x{:x} display={} surface={} damage_rects={} elapsed_us={} backend=ANGLE_VULKAN tid={} thread={}",
+            entry, n, r == EGL_TRUE ? "yes" : "no", err, static_cast<void*>(d), static_cast<void*>(s),
+            rectCount, (nowNs() - before) / 1000,
             static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
     }
     return r;
+}
+
+EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageKHR(
+    EGLDisplay d, EGLSurface s, const EGLint* rects, EGLint rectCount
+) {
+    return angleSwapBuffersWithDamage("eglSwapBuffersWithDamageKHR", d, s, rects, rectCount);
+}
+
+EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageEXT(
+    EGLDisplay d, EGLSurface s, const EGLint* rects, EGLint rectCount
+) {
+    return angleSwapBuffersWithDamage("eglSwapBuffersWithDamageEXT", d, s, rects, rectCount);
 }
 template<class Fn, class Detour>
 bool installAngleEglHook(const char* name, Detour detour, Fn& originalOut,
@@ -2181,8 +2244,21 @@ class $modify(FalkanaProbeDirector, CCDirector) {
                     static_cast<long long>(syscall(SYS_gettid)), gGlThreadTid.load());
             }
         }
+        const auto drawBeginNs = nowNs();
         CCDirector::drawScene();
         if (gAngleStrictMode.load() && angleContextCurrent && angleDispatchReady) {
+            static std::atomic<unsigned> cocosFrameCount{0};
+            const unsigned cocosFrame = cocosFrameCount.fetch_add(1) + 1;
+            if (cocosFrame <= 10 || cocosFrame % 120 == 0) {
+                const auto currentContext = gAngle_eglGetCurrentContext
+                    ? gAngle_eglGetCurrentContext() : EGL_NO_CONTEXT;
+                const auto currentSurface = gAngle_eglGetCurrentSurface
+                    ? gAngle_eglGetCurrentSurface(FALKANA_EGL_DRAW) : EGL_NO_SURFACE;
+                log::info("FALKANA_COCOS_FRAME sequence={} draw_elapsed_us={} context_current={} surface_current={} tid={} thread={}",
+                    cocosFrame, (nowNs() - drawBeginNs) / 1000,
+                    static_cast<void*>(currentContext), static_cast<void*>(currentSurface),
+                    static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+            }
             static std::atomic<unsigned> frameContentProbeCount{0};
             const unsigned probeFrame = frameContentProbeCount.fetch_add(1) + 1;
             if (probeFrame <= 5) logAngleFrameContentProbe(probeFrame);
