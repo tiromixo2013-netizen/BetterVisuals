@@ -37,6 +37,10 @@ assert "FALKANA_ANGLE_LIFECYCLE event=DESTROY_SURFACE" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=DESTROY_CONTEXT" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=MAKE_CURRENT_UNBIND" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=TERMINATE_DISPLAY" in source
+assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in source
+assert "SYSTEM_PRE_HANDOFF_DIAGNOSTIC" in source
+assert "angleContextCurrent ? reinterpret_cast<GetString>(gAngleGlGetString)" in source
+assert "angleContextCurrent ? dlsym(gAngleGlesHandle, name)" in source
 assert "gCocosCurrentDisplay.store(0)" in source
 assert "gCocosCurrentContext.store(0)" in source
 assert "gCocosCurrentSurface.store(0)" in source
