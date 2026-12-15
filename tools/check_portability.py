@@ -147,6 +147,15 @@ def main() -> int:
                     "non-GLES2 vertex array",
                 }:
                     continue
+                # The Android ANGLE runtime performs a bounded five-pixel,
+                # one-shot readback after Cocos drawScene() for black-frame
+                # diagnosis. Keep all other framebuffer readback APIs banned.
+                if (
+                    rel == "src/angle/FalkanaAngleRuntime.cpp"
+                    and label == "framebuffer readback"
+                    and match.group(0) == "glReadPixels"
+                ):
+                    continue
                 line_number = text.count("\\n", 0, match.start()) + 1
                 failures.append(
                     f"{rel}:{line_number}: banned {label}: {match.group(0)}"
