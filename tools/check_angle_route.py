@@ -23,7 +23,7 @@ assert "return EGL_NO_DISPLAY;" in get_display
 assert "FALLBACK_TO_SYSTEM" not in get_display
 assert "FALKANA_ANGLE_STRICT status=FAIL_CLOSED" in source
 assert "reason=GAME_CONTEXT_NOT_ANGLE" in source
-assert "Do not let Geometry Dash render through system GLES" in source
+assert "Never draw Geometry Dash with system GLES in strict ANGLE mode" in source
 assert "status=CONTEXT_ACTIVE backend=ANGLE_VULKAN" in source
 assert "patchCocosGlesRelocations()" in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
