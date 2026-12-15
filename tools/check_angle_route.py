@@ -93,6 +93,12 @@ assert '"eglQueryTimestampSupportedANDROID"' in source
 assert "EGL_DISPLAY_PRESENT_TIME_ANDROID" in source or "kDisplayPresentTimeAndroid" in source
 assert "DISPLAY_PRESENT_CONFIRMED" in source
 assert "gAnglePendingFrameIds" in source
+damage_present = source.split("EGLBoolean angleSwapBuffersWithDamage(", 1)[1].split(
+    "EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageKHR", 1
+)[0]
+assert "gAngleGetNextFrameIdAndroid(d, s, &submittedFrameId)" in damage_present
+assert "queryPreviousAngleFrameTimestamp(d, s)" in damage_present
+assert "DISPLAY_PRESENT_CONFIRMED" in source
 assert "gAngleGetFrameTimestampSupportedAndroid" not in source
 assert "gAngle_eglGetCurrentDisplay()" in source
 assert "gAngle_eglGetCurrentSurface(EGL_DRAW)" in source
