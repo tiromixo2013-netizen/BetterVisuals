@@ -35,6 +35,9 @@ assert "rebindAngleGameThreadForKnownDisplay(cocosCaller, d, \"CREATE_WINDOW_SUR
 assert "rebindAngleGameThreadForKnownDisplay(cocosCaller, d, \"MAKE_CURRENT\")" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=DESTROY_SURFACE" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=DESTROY_CONTEXT" in source
+assert "FALKANA_ANGLE_LIFECYCLE event=MAKE_CURRENT_UNBIND" in source
+assert "gCocosCurrentContext.store(0)" in source
+assert "gCocosCurrentSurface.store(0)" in source
 assert "gCocosCurrentSurface.store(0)" in source
 assert "gCocosCurrentContext.store(0)" in source
 assert "gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(angleDisplay))" in get_display
