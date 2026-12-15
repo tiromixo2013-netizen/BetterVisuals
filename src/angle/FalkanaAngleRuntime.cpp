@@ -26,7 +26,6 @@
 #include <unordered_set>
 #include <array>
 #include <vector>
-#include <thread>
 
 using namespace geode::prelude;
 
@@ -682,7 +681,7 @@ bool installEglCreateWindowSurfaceObserver() {
 
 void rollbackAngleEglHooks();
 bool resolveAngleEglFunctions();
-void runAnglePrivateVulkanProbe();
+[[maybe_unused]] void runAnglePrivateVulkanProbe();
 bool installAngleEglHooks();
 #define FALKANA_DECLARE_EGL(name) decltype(&::name) gAngle_##name = nullptr; decltype(&::name) gSystem_##name = nullptr
 FALKANA_DECLARE_EGL(eglGetDisplay); FALKANA_DECLARE_EGL(eglInitialize); FALKANA_DECLARE_EGL(eglTerminate); FALKANA_DECLARE_EGL(eglGetConfigs); FALKANA_DECLARE_EGL(eglChooseConfig); FALKANA_DECLARE_EGL(eglGetConfigAttrib); FALKANA_DECLARE_EGL(eglCreateWindowSurface); FALKANA_DECLARE_EGL(eglCreatePbufferSurface); FALKANA_DECLARE_EGL(eglDestroySurface); FALKANA_DECLARE_EGL(eglQuerySurface); FALKANA_DECLARE_EGL(eglCreateContext); FALKANA_DECLARE_EGL(eglDestroyContext); FALKANA_DECLARE_EGL(eglMakeCurrent); FALKANA_DECLARE_EGL(eglGetCurrentContext); FALKANA_DECLARE_EGL(eglGetCurrentSurface); FALKANA_DECLARE_EGL(eglGetCurrentDisplay); FALKANA_DECLARE_EGL(eglQueryContext); FALKANA_DECLARE_EGL(eglWaitGL); FALKANA_DECLARE_EGL(eglWaitNative); FALKANA_DECLARE_EGL(eglSwapBuffers); FALKANA_DECLARE_EGL(eglCopyBuffers); FALKANA_DECLARE_EGL(eglGetError); FALKANA_DECLARE_EGL(eglQueryString); FALKANA_DECLARE_EGL(eglBindAPI); FALKANA_DECLARE_EGL(eglQueryAPI); FALKANA_DECLARE_EGL(eglReleaseThread); FALKANA_DECLARE_EGL(eglSurfaceAttrib); FALKANA_DECLARE_EGL(eglBindTexImage); FALKANA_DECLARE_EGL(eglReleaseTexImage); FALKANA_DECLARE_EGL(eglSwapInterval); FALKANA_DECLARE_EGL(eglGetProcAddress);
@@ -1423,7 +1422,7 @@ bool resolveAngleEglFunctions() {
 // never patches Cocos GLES relocations. A PASS proves only that ANGLE's
 // Vulkan-backed offscreen context can execute GL commands, not that Cocos
 // has been redirected to ANGLE.
-void runAnglePrivateVulkanProbe() {
+[[maybe_unused]] void runAnglePrivateVulkanProbe() {
 #if defined(GEODE_IS_ANDROID64)
     log::info("FALKANA_ANGLE_PRIVATE_PROBE status=START backend=VULKAN device=HARDWARE validation_layers=OFF surface=PBUFFER thread=WORKER");
     // stageAndLoadAngleRuntime resolves the immutable ANGLE dispatch before
@@ -2779,7 +2778,10 @@ $on_mod(Loaded) {
         eglHooksReady ? "armed" : "blocked");
     if (!eglHooksReady) gAngleHandoffEnabled.store(false);
 #if defined(GEODE_IS_ANDROID64)
-    std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
+    // Do not run an offscreen worker that could terminate the same ANGLE
+    // EGLDisplay later adopted by the game. The verified in-game context probe
+    // below is the authoritative Vulkan/Adreno proof and has no second display.
+    log::info("FALKANA_ANGLE_PRIVATE_PROBE status=DISABLED reason=AVOID_SHARED_DISPLAY_TERMINATION actual_game_context_probe=ENABLED");
 #endif
     log::info("FALKANA_PROBE strict ANGLE routing: system GLES rendering is blocked until ANGLE context is current; framework EGL remains isolated");
 }
