@@ -945,10 +945,57 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
     if (isAngleExecutionThread() && gAngleHandoffEnabled.load() && gAngle_eglCreateWindowSurface) {
         EGLSurface surface = gAngle_eglCreateWindowSurface(d, c, w, a);
         const unsigned event = gAngleWindowSurfaceCalls.fetch_add(1) + 1;
-        log::info("FALKANA_ANGLE_WINDOW_SURFACE event={} success={} display={} config={} native_window={} tid={} thread={}",
+        EGLint surfaceWidth = -1;
+        EGLint surfaceHeight = -1;
+        EGLint surfaceConfigId = -1;
+        EGLint surfaceColorType = -1;
+        EGLint surfaceRenderBuffer = -1;
+        EGLint surfaceWidthOk = EGL_FALSE;
+        EGLint surfaceHeightOk = EGL_FALSE;
+        EGLint configRed = -1, configGreen = -1, configBlue = -1, configAlpha = -1;
+        EGLint configNativeVisual = -1, configSurfaceBits = -1, configRenderableBits = -1;
+        if (surface != EGL_NO_SURFACE) {
+            surfaceWidthOk = gAngle_eglQuerySurface
+                ? gAngle_eglQuerySurface(d, surface, EGL_WIDTH, &surfaceWidth) : EGL_FALSE;
+            surfaceHeightOk = gAngle_eglQuerySurface
+                ? gAngle_eglQuerySurface(d, surface, EGL_HEIGHT, &surfaceHeight) : EGL_FALSE;
+            if (gAngle_eglQuerySurface) {
+                gAngle_eglQuerySurface(d, surface, EGL_RENDER_BUFFER, &surfaceRenderBuffer);
+            }
+            if (gAngle_eglGetConfigAttrib) {
+                gAngle_eglGetConfigAttrib(d, c, EGL_CONFIG_ID, &surfaceConfigId);
+                gAngle_eglGetConfigAttrib(d, c, EGL_COLOR_BUFFER_TYPE, &surfaceColorType);
+                gAngle_eglGetConfigAttrib(d, c, EGL_RED_SIZE, &configRed);
+                gAngle_eglGetConfigAttrib(d, c, EGL_GREEN_SIZE, &configGreen);
+                gAngle_eglGetConfigAttrib(d, c, EGL_BLUE_SIZE, &configBlue);
+                gAngle_eglGetConfigAttrib(d, c, EGL_ALPHA_SIZE, &configAlpha);
+                gAngle_eglGetConfigAttrib(d, c, EGL_NATIVE_VISUAL_ID, &configNativeVisual);
+                gAngle_eglGetConfigAttrib(d, c, EGL_SURFACE_TYPE, &configSurfaceBits);
+                gAngle_eglGetConfigAttrib(d, c, EGL_RENDERABLE_TYPE, &configRenderableBits);
+            }
+        }
+        int windowWidth = -1, windowHeight = -1, windowFormat = -1;
+#if defined(GEODE_IS_ANDROID64)
+        if (w) {
+            auto* nativeWindow = reinterpret_cast<ANativeWindow*>(w);
+            windowWidth = ANativeWindow_getWidth(nativeWindow);
+            windowHeight = ANativeWindow_getHeight(nativeWindow);
+            windowFormat = ANativeWindow_getFormat(nativeWindow);
+        }
+#endif
+        const EGLint surfaceError = surface == EGL_NO_SURFACE && gAngle_eglGetError
+            ? gAngle_eglGetError() : EGL_SUCCESS;
+        log::info("FALKANA_ANGLE_WINDOW_SURFACE event={} success={} display={} config={} native_window={} window={}x{} format={} surface={}x{} query_ok={}/{} config_id={} rgba={}/{}/{}/{} native_visual={} color_type=0x{:x} surface_bits=0x{:x} renderable_bits=0x{:x} render_buffer=0x{:x} egl_error=0x{:x} tid={} thread={}",
             event, surface != EGL_NO_SURFACE ? "yes" : "no", static_cast<void*>(d),
-            static_cast<void*>(c), static_cast<void*>(w),
-            static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+            static_cast<void*>(c), static_cast<void*>(w), windowWidth, windowHeight, windowFormat,
+            surfaceWidth, surfaceHeight, surfaceWidthOk == EGL_TRUE ? "yes" : "no",
+            surfaceHeightOk == EGL_TRUE ? "yes" : "no", surfaceConfigId,
+            configRed, configGreen, configBlue, configAlpha, configNativeVisual,
+            surfaceColorType, configSurfaceBits, configRenderableBits, surfaceRenderBuffer,
+            surfaceError, static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+        if (gAngleStrictMode.load() && surface == EGL_NO_SURFACE) {
+            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=WINDOW_SURFACE reason=ANGLE_CREATE_WINDOW_SURFACE_FAILED egl_error=0x{:x}", surfaceError);
+        }
         return surface;
     }
     const bool candidate = gAngleStrictMode.load() &&
