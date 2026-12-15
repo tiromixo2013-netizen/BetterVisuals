@@ -47,6 +47,8 @@ assert "FALKANA_ANGLE_EGL_INITIALIZE success=" in source
 assert "FALKANA_ANGLE_EGL_CREATE_CONTEXT success=" in source
 assert "Do not rewrite shared function pointers while" in source
 assert "if (!gAngle_eglGetProcAddress || !gAngleGetPlatformDisplayExt || !gAngleGlGetString)" in source
+assert "FALKANA_ANGLE_PRIVATE_PROBE status=DISABLED reason=AVOID_SHARED_DISPLAY_TERMINATION" in source
+assert "std::thread([] { runAnglePrivateVulkanProbe(); }).detach()" not in source
 assert "GAME_DISPLAY_INITIALIZE_WITHOUT_ANGLE" in source
 assert "GAME_CONTEXT_CREATE_WITHOUT_ANGLE" in source
 assert "BLOCKED_STRICT" in source
