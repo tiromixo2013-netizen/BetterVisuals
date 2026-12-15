@@ -42,6 +42,14 @@ assert "THREAD_ID_IS_DIAGNOSTIC_ONLY" in source
 assert "FALKANA_FRAME_CONTENT_PROBE" in source
 assert "logAngleFrameContentProbe(probeFrame)" in source
 assert "GL_FRAMEBUFFER_BINDING" in source or "0x8CA6" in source
+assert '"eglSwapBuffers"' in source
+assert "falkana_eglSwapBuffersWithDamageKHR" in source
+assert "falkana_eglSwapBuffersWithDamageEXT" in source
+assert "eglSwapBuffersWithDamageKHR" in source
+assert "eglSwapBuffersWithDamageEXT" in source
+assert "FALKANA_ANGLE_EGL_PRESENT path=eglSwapBuffers" in source
+assert "FALKANA_COCOS_FRAME sequence=" in source
+assert "gAngleEglDamageSwapCalls" in source
 
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
 gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
