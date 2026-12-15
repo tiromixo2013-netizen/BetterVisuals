@@ -36,6 +36,8 @@ assert "rebindAngleGameThreadForKnownDisplay(cocosCaller, d, \"MAKE_CURRENT\")" 
 assert "FALKANA_ANGLE_LIFECYCLE event=DESTROY_SURFACE" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=DESTROY_CONTEXT" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=MAKE_CURRENT_UNBIND" in source
+assert "FALKANA_ANGLE_LIFECYCLE event=TERMINATE_DISPLAY" in source
+assert "gCocosCurrentDisplay.store(0)" in source
 assert "gCocosCurrentContext.store(0)" in source
 assert "gCocosCurrentSurface.store(0)" in source
 assert "gCocosCurrentSurface.store(0)" in source
