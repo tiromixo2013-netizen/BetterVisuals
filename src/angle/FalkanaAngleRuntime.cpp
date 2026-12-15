@@ -1241,8 +1241,14 @@ void enableAngleFrameTimestampDiagnostics(EGLDisplay display, EGLSurface surface
     gAnglePendingFrameIds.fill(0);
     if (!gAngle_eglQueryString || !gAngle_eglGetProcAddress || !gAngle_eglSurfaceAttrib) return;
     const char* extensions = gAngle_eglQueryString(display, EGL_EXTENSIONS);
-    if (!hasEglExtensionToken(extensions, "EGL_ANDROID_get_frame_timestamps")) {
-        log::info("FALKANA_ANGLE_COMPOSITOR_TIMESTAMPS status=UNAVAILABLE reason=EXTENSION_NOT_EXPOSED");
+    const bool androidTimestampExtension =
+        hasEglExtensionToken(extensions, "EGL_ANDROID_get_frame_timestamps");
+    const bool angleTimestampSurfaceAttribute =
+        hasEglExtensionToken(extensions, "EGL_ANGLE_timestamp_surface_attribute");
+    if (!androidTimestampExtension || !angleTimestampSurfaceAttribute) {
+        log::info("FALKANA_ANGLE_COMPOSITOR_TIMESTAMPS status=UNAVAILABLE reason=REQUIRED_EXTENSION_MISSING android_timestamps={} angle_surface_attribute={}",
+            androidTimestampExtension ? "yes" : "no",
+            angleTimestampSurfaceAttribute ? "yes" : "no");
         return;
     }
     gAngleGetNextFrameIdAndroid = reinterpret_cast<GetNextFrameIdAndroidFn>(
