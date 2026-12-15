@@ -139,6 +139,9 @@ std::vector<void*> gAngleRuntimeHandles;
 void* gAngleEglHandle = nullptr;
 void* gAngleGlesHandle = nullptr;
 std::atomic<bool> gAngleHandoffEnabled{false};
+// Test-only gate: after native-window preflight, prevent Cocos GLThread from silently returning to System GLES.
+std::atomic<bool> gStrictNoSystemFallbackEnabled{false};
+std::atomic<bool> gStrictNoSystemFallbackArmed{false};
 // ANGLE must expose a concrete native visual before we redirect the game's window surface.
 std::atomic<bool> gAngleWindowConfigAvailable{false};
 std::atomic<bool> gAngleGameThreadRouting{false};
@@ -1041,7 +1044,13 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     const bool angleOwned = isAngleGameThread() ||
         isAngleTrackedGameContext(d, c) ||
         isAngleTrackedGameSurface(d, draw) || isAngleTrackedGameSurface(d, read);
-    if (!angleOwned) return gSystem_eglMakeCurrent ? gSystem_eglMakeCurrent(d, draw, read, c) : EGL_FALSE;
+    if (!angleOwned) {
+        if (gStrictNoSystemFallbackArmed.load() && isAngleGameThread()) {
+            log::error("FALKANA_ANGLE_STRICT_TEST status=BLOCKED egl_call=eglMakeCurrent reason=ANGLE_CONTEXT_NOT_ROUTED system_gles_fallback=DISABLED");
+            return EGL_FALSE;
+        }
+        return gSystem_eglMakeCurrent ? gSystem_eglMakeCurrent(d, draw, read, c) : EGL_FALSE;
+    }
     if (!gAngle_eglMakeCurrent) return EGL_FALSE;
     EGLBoolean r = gAngle_eglMakeCurrent(d, draw, read, c);
     unsigned n = gAngleEglMakeCurrentCalls.fetch_add(1) + 1;
@@ -1727,6 +1736,13 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
         reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() &&
         reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load();
     if ((!gameThreadRoute && !trackedSurfaceRoute) || !presentationReady) {
+        if ((gameThreadRoute || trackedSurfaceRoute) && gStrictNoSystemFallbackArmed.load()) {
+            log::error("FALKANA_ANGLE_STRICT_TEST status=BLOCKED egl_call=eglSwapBuffers reason=ANGLE_PRESENTATION_NOT_READY system_gles_fallback=DISABLED display_match={} surface_match={} dispatch_ready={}",
+                reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() ? "yes" : "no",
+                reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load() ? "yes" : "no",
+                gAngleGlesDispatchReady.load() ? "yes" : "no");
+            return EGL_FALSE;
+        }
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
@@ -3190,6 +3206,10 @@ $on_mod(Loaded) {
     installTouchSafetyGuard();
     modLoadedNs.store(nowNs());
     const bool angleEnabled = Mod::get()->getSettingValue<bool>("angle-vulkan-experimental");
+    const bool strictNoSystemFallback = Mod::get()->getSettingValue<bool>("angle-strict-no-system-fallback");
+    gStrictNoSystemFallbackEnabled.store(strictNoSystemFallback);
+    log::info("FALKANA_ANGLE_STRICT_TEST setting={} policy=ARM_ONLY_AFTER_NATIVE_WINDOW_PREFLIGHT default_safe_mode={}",
+        strictNoSystemFallback ? "enabled" : "disabled", strictNoSystemFallback ? "off" : "on");
     log::info("BETTERVISUALS_ANGLE startup enabled={} backend=VULKAN device=HARDWARE validation_layers=OFF policy=GLTHREAD_ONLY",
         angleEnabled ? "yes" : "no");
     if (!angleEnabled) {
@@ -3239,6 +3259,10 @@ $on_mod(Loaded) {
             log::info("FALKANA_ANGLE_HANDOFF status=COCOS_WINDOW_CAPTURED timing=DEFERRED glthread_events={} native_format={} action=RUN_PRIVATE_VISUAL_PREFLIGHT",
                 gGlThreadWindowCount.load(), gLastNativeFormat.load());
             runAnglePrivateVulkanProbe();
+            if (gStrictNoSystemFallbackEnabled.load()) {
+                gStrictNoSystemFallbackArmed.store(true);
+                log::warn("FALKANA_ANGLE_STRICT_TEST status=ARMED scope=COCOS_GLTHREAD timing=AFTER_NATIVE_WINDOW_PREFLIGHT system_gles_fallback=DISABLED");
+            }
             if (!gAngleWindowConfigAvailable.load()) {
                 log::error("FALKANA_ANGLE_HANDOFF status=BLOCKED reason=ANGLE_NATIVE_VISUAL_UNSPECIFIED fallback=SYSTEM_GLES window_untouched=yes");
                 return;
