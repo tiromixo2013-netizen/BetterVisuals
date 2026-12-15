@@ -175,6 +175,10 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
         result.imageLoadStore = result.maxImageUnits > 0;
     }
 
+    // Sized single/dual-channel formats and MRT probing require GLES 3.x.
+    // Do not issue these enums on an older context.
+    if (result.majorVersion < 3) return result;
+
     GlStateGuard state;
     glActiveTexture(GL_TEXTURE0);
     gl::clearErrors();
@@ -214,6 +218,8 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
         for (std::size_t i = 0; i < attachments.size(); ++i) {
             const GLuint texture = i < 3 ? textures[11 + i] : textures[5];
             glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0,
                 GL_RGBA, GL_HALF_FLOAT, nullptr);
             glFramebufferTexture2D(GL_FRAMEBUFFER, attachments[i],
