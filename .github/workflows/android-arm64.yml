@@ -17,6 +17,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest ARM64 build for this branch; stale queued builds waste
+# runner time and can delay the artifact needed for on-device verification.
+concurrency:
+  group: android-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android64:
     name: Build Geode Android64
