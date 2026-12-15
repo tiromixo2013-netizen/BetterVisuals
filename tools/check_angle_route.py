@@ -27,6 +27,10 @@ assert "bool isCocosModuleCaller(void* returnAddress)" in source
 assert "isCocosModuleCaller(__builtin_return_address(0))" in source
 assert "GAME_PRESENT_WITHOUT_ANGLE_CONTEXT" in source
 assert "trackedGameSurface" in source
+# Recreated Android GL threads must be rebound using the Cocos module caller,
+# not rejected forever because the previous render-thread TID was stale.
+assert "gGlThreadTid.exchange(tid)" in get_display
+assert "FALKANA_ANGLE_THREAD_REBIND source=COCOS_EGL_CALL" in get_display
 # Strict ANGLE must fail closed on the captured game thread even if Android
 # gives that render thread a non-standard name (not containing "GLThread").
 assert "angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())" in source
