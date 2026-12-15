@@ -714,6 +714,9 @@ namespace {
     std::atomic<bool> g_eglSwapHookReached = false;
     std::atomic<bool> g_eglSwapContextMismatchLogged = false;
     std::atomic<bool> g_eglPresentationDiagnosticsLogged = false;
+    std::atomic<bool> g_eglMakeCurrentLogged = false;
+    std::atomic<bool> g_eglMakeCurrentFailureLogged = false;
+    std::atomic<bool> g_eglSwapFailureLogged = false;
     std::atomic<bool> g_frameHistoryEnabled = false;
     std::atomic<bool> g_framePacingEnabled = false;
     std::atomic<bool> g_lowLatencyEnabled = false;
@@ -755,6 +758,121 @@ namespace {
             hasPresentationTime, presentationTimeProc,
             hasFrameTimestamps, frameTimestampsProc
         );
+    }
+
+    void logAndroidEglSurfaceState(
+        char const* stage, EGLDisplay display, EGLSurface surface, EGLContext context
+    ) {
+        if (display == EGL_NO_DISPLAY || surface == EGL_NO_SURFACE) {
+            log::warn(
+                "[EGL][{}] invalid handle: display=0x{:x}, surface=0x{:x}, context=0x{:x}",
+                stage,
+                reinterpret_cast<std::uintptr_t>(display),
+                reinterpret_cast<std::uintptr_t>(surface),
+                reinterpret_cast<std::uintptr_t>(context)
+            );
+            return;
+        }
+
+        EGLint width = 0;
+        EGLint height = 0;
+        EGLint configId = 0;
+        EGLint renderBuffer = 0;
+        EGLint swapBehavior = 0;
+        auto query = [&](EGLint attribute, EGLint& value) {
+            if (eglQuerySurface(display, surface, attribute, &value) == EGL_TRUE) {
+                return true;
+            }
+            auto const error = eglGetError();
+            log::warn("[EGL][{}] eglQuerySurface(0x{:x}) failed: 0x{:x}",
+                stage, attribute, error);
+            return false;
+        };
+        auto const widthOk = query(EGL_WIDTH, width);
+        auto const heightOk = query(EGL_HEIGHT, height);
+        auto const configOk = query(EGL_CONFIG_ID, configId);
+        auto const renderBufferOk = query(EGL_RENDER_BUFFER, renderBuffer);
+        auto const swapBehaviorOk = query(EGL_SWAP_BEHAVIOR, swapBehavior);
+
+        EGLint clientVersion = 0;
+        bool contextVersionOk = false;
+        if (context != EGL_NO_CONTEXT) {
+            contextVersionOk =
+                eglQueryContext(display, context, EGL_CONTEXT_CLIENT_VERSION, &clientVersion) == EGL_TRUE;
+            if (!contextVersionOk) (void)eglGetError();
+        }
+
+        auto const vendor = eglQueryString(display, EGL_VENDOR);
+        auto const version = eglQueryString(display, EGL_VERSION);
+        auto const clientApis = eglQueryString(display, EGL_CLIENT_APIS);
+        log::info(
+            "[EGL][{}] current display=0x{:x} draw=0x{:x} read=0x{:x} context=0x{:x}; "
+            "surface={}x{} ({}), config={} ({}), render-buffer=0x{:x} ({}), "
+            "swap-behavior=0x{:x} ({}), client-version={} ({}); vendor='{}', version='{}', APIs='{}'",
+            stage,
+            reinterpret_cast<std::uintptr_t>(eglGetCurrentDisplay()),
+            reinterpret_cast<std::uintptr_t>(eglGetCurrentSurface(EGL_DRAW)),
+            reinterpret_cast<std::uintptr_t>(eglGetCurrentSurface(EGL_READ)),
+            reinterpret_cast<std::uintptr_t>(eglGetCurrentContext()),
+            width, height, widthOk && heightOk,
+            configId, configOk,
+            renderBuffer, renderBufferOk,
+            swapBehavior, swapBehaviorOk,
+            clientVersion, contextVersionOk,
+            vendor ? vendor : "(null)",
+            version ? version : "(null)",
+            clientApis ? clientApis : "(null)"
+        );
+    }
+
+    EGLBoolean betterVisualsEglMakeCurrent(
+        EGLDisplay display, EGLSurface draw, EGLSurface read, EGLContext context
+    ) {
+        auto const result = eglMakeCurrent(display, draw, read, context);
+        if (result == EGL_TRUE) {
+            if (!g_eglMakeCurrentLogged.exchange(true, std::memory_order_relaxed)) {
+                log::info(
+                    "[EGL][MakeCurrent] success display=0x{:x}, draw=0x{:x}, read=0x{:x}, context=0x{:x}",
+                    reinterpret_cast<std::uintptr_t>(display),
+                    reinterpret_cast<std::uintptr_t>(draw),
+                    reinterpret_cast<std::uintptr_t>(read),
+                    reinterpret_cast<std::uintptr_t>(context)
+                );
+                logAndroidEglSurfaceState("MakeCurrent", display, draw, context);
+            }
+        }
+        else if (!g_eglMakeCurrentFailureLogged.exchange(true, std::memory_order_relaxed)) {
+            auto const error = eglGetError();
+            log::error(
+                "[EGL][MakeCurrent] FAILED error=0x{:x}; display=0x{:x}, draw=0x{:x}, "
+                "read=0x{:x}, context=0x{:x}",
+                error,
+                reinterpret_cast<std::uintptr_t>(display),
+                reinterpret_cast<std::uintptr_t>(draw),
+                reinterpret_cast<std::uintptr_t>(read),
+                reinterpret_cast<std::uintptr_t>(context)
+            );
+        }
+        return result;
+    }
+
+    void installAndroidEglMakeCurrentHook() {
+        auto const address = reinterpret_cast<void*>(eglMakeCurrent);
+        if (!address) {
+            log::warn("[EGL][MakeCurrent] symbol unavailable; lifecycle probe skipped");
+            return;
+        }
+        auto result = Mod::get()->hook(
+            address,
+            &betterVisualsEglMakeCurrent,
+            "Android eglMakeCurrent lifecycle probe",
+            tulip::hook::TulipConvention::Cdecl
+        );
+        if (result.isErr()) {
+            log::warn("[EGL][MakeCurrent] unable to install lifecycle probe: {}", result.unwrapErr());
+            return;
+        }
+        log::info("[EGL][MakeCurrent] lifecycle probe installed");
     }
 
     void applyAndroidSwapPolicy(EGLDisplay display) {
@@ -1206,6 +1324,11 @@ namespace {
             applyAndroidSwapPolicy(display);
         }
 
+        if (!g_eglSwapHookReached.load(std::memory_order_relaxed) &&
+            display != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE) {
+            logAndroidEglSurfaceState("SwapEntry", display, surface, context);
+        }
+
         EGLBoolean result = EGL_FALSE;
         bool const frameGenerationEnabled =
             isGamePresentationContext &&
@@ -1247,6 +1370,21 @@ namespace {
             result = eglSwapBuffers(display, surface);
         }
 
+        if (result != EGL_TRUE &&
+            !g_eglSwapFailureLogged.exchange(true, std::memory_order_relaxed)) {
+            auto const error = eglGetError();
+            log::error(
+                "[EGL][SwapBuffers] FAILED result={} error=0x{:x}; display=0x{:x}, "
+                "surface=0x{:x}, current-context=0x{:x}, current-draw=0x{:x}",
+                result,
+                error,
+                reinterpret_cast<std::uintptr_t>(display),
+                reinterpret_cast<std::uintptr_t>(surface),
+                reinterpret_cast<std::uintptr_t>(eglGetCurrentContext()),
+                reinterpret_cast<std::uintptr_t>(eglGetCurrentSurface(EGL_DRAW))
+            );
+            logAndroidEglSurfaceState("SwapFailure", display, surface, context);
+        }
         if (result == EGL_TRUE && isGamePresentationContext &&
             !g_eglSwapHookReached.exchange(true, std::memory_order_relaxed)) {
             log::info("[FrameGeneration] Android EGL swap reached on the active GL context");
@@ -1262,6 +1400,7 @@ namespace {
     }
 
     void installAndroidEglSwapHook() {
+        installAndroidEglMakeCurrentHook();
         auto const address = reinterpret_cast<void*>(eglSwapBuffers);
         if (!address) {
             log::warn("[FrameGeneration] eglSwapBuffers symbol is unavailable; presentation hook skipped");
