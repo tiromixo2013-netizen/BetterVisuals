@@ -42,6 +42,10 @@ assert "SYSTEM_PRE_HANDOFF_DIAGNOSTIC" in source
 assert "angleContextCurrent ? reinterpret_cast<GetString>(gAngleGlGetString)" in source
 assert "angleContextCurrent ? dlsym(gAngleGlesHandle, name)" in source
 assert "FALKANA_ANGLE_BACKEND_PROBE status=CONTEXT_VERIFIED backend=ANGLE_VULKAN" in source
+assert "FALKANA_ANGLE_EGL_INITIALIZE success=" in source
+assert "FALKANA_ANGLE_EGL_CREATE_CONTEXT success=" in source
+assert "GAME_DISPLAY_INITIALIZE_WITHOUT_ANGLE" in source
+assert "GAME_CONTEXT_CREATE_WITHOUT_ANGLE" in source
 assert "static std::atomic<bool> angleBackendReported{false}" in source
 assert "inspectCurrentContext();" in source
 assert "gCocosCurrentDisplay.store(0)" in source
