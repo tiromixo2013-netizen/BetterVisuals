@@ -2673,7 +2673,8 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             log::info("FALKANA_REPORT_HANDOFF status={} thread_identity_validated={} egl_router_hooks={} game_thread_routed={} cocos_gles_patch={}",
                 handoffStatus, gCocosThreadCorrelationValidated.load() ? "yes" : "no",
                 gAngleHandoffEnabled.load() ? "installed" : "missing",
-                gAngleGameThreadRouting.load() ? "ANGLE" : "SYSTEM",
+                gAngleGameThreadRouting.load() ? "ANGLE" :
+                    (gAngleStrictMode.load() ? "BLOCKED_STRICT" : "SYSTEM_DISABLED"),
                 gAngleGlesDispatchReady.load() ? "APPLIED" : "NOT_APPLIED");
             log::info("FALKANA_REPORT_END status=COMPLETE scope=THREAD_SELECTIVE_ANGLE_EGL_ROUTER_PLUS_PRIVATE_VULKAN_PROBE");
             log::info("FALKANA_ANGLE_FEASIBILITY first_cocos_draw_context_observed={} glthread_identity={} selective_egl_routing={} renderthread_policy=SYSTEM_EGL",
