@@ -127,6 +127,8 @@ std::vector<void*> gAngleRuntimeHandles;
 void* gAngleEglHandle = nullptr;
 void* gAngleGlesHandle = nullptr;
 std::atomic<bool> gAngleHandoffEnabled{false};
+// Strict mode makes ANGLE failure visible on the Cocos GL thread instead of silently using system GLES.
+std::atomic<bool> gAngleStrictMode{false};
 std::atomic<bool> gAngleGameThreadRouting{false};
 std::atomic<bool> gAngleGlesDispatchReady{false};
 std::atomic<bool> gGlesSystemFallbackSafe{true};
@@ -701,7 +703,16 @@ void stageAndLoadAngleRuntime() {
 bool patchCocosGlesRelocations();
 bool rollbackGlesRelocationPatches(const char* reason);
 
-#define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_##name) return gAngle_##name args; return gSystem_##name ? gSystem_##name args : fallback; }
+#define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { \
+    const bool angleCandidate = gAngleStrictMode.load() && (isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())); \
+    if (angleCandidate) { \
+        if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_##name) return gAngle_##name args; \
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call={} reason=ANGLE_DISPATCH_NOT_READY tid={}", #name, static_cast<long long>(syscall(SYS_gettid))); \
+        return fallback; \
+    } \
+    if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_##name) return gAngle_##name args; \
+    return gSystem_##name ? gSystem_##name args : fallback; \
+}
 EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
     const auto threadName = currentThreadName();
@@ -709,14 +720,18 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     // Android may make EGL calls from UI/framework threads before Cocos' GLThread.
     // Routing GLES on that early thread can pair ANGLE function pointers with a
     // system-EGL context, which produces a black frame or invalid GL resources.
-    if (gAngleHandoffEnabled.load() && !isGlSurfaceViewThreadName(threadName)) {
+    if (gAngleStrictMode.load() && !isGlSurfaceViewThreadName(threadName)) {
         static std::atomic<unsigned> skippedNonGlThread{0};
         const unsigned event = skippedNonGlThread.fetch_add(1) + 1;
         if (event <= 8) {
-            log::warn("FALKANA_ANGLE_ROUTE status=SYSTEM_FALLBACK reason=NOT_COCOS_GLTHREAD tid={} thread={} policy=WAIT_FOR_VERIFIED_GLTHREAD",
+            log::info("FALKANA_ANGLE_ROUTE status=FRAMEWORK_SYSTEM_EGL reason=NOT_COCOS_GLTHREAD tid={} thread={} policy=NON_GAME_FRAMEWORK_ONLY",
                 tid, threadName);
         }
         return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
+    }
+    if (gAngleStrictMode.load() && (!gAngleHandoffEnabled.load() || !gAngleGetPlatformDisplayExt)) {
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=GET_DISPLAY reason=ANGLE_RUNTIME_OR_ROUTER_NOT_READY tid={} thread={}", tid, threadName);
+        return EGL_NO_DISPLAY;
     }
     if (gAngleHandoffEnabled.load()) {
         long long expected = 0;
@@ -734,8 +749,8 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                         log::error("FALKANA_ANGLE_ROUTE status=BLOCKED reason=PARTIAL_GLES_PATCH_ROLLBACK_FAILED tid={}", tid);
                         return EGL_NO_DISPLAY;
                     }
-                    log::error("FALKANA_ANGLE_ROUTE status=FALLBACK_TO_SYSTEM reason=GLES_RELOCATION_COMMIT_FAILED tid={}", tid);
-                    return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
+                    log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=GLES_RELOCATION reason=COMMIT_FAILED tid={}", tid);
+                    return EGL_NO_DISPLAY;
                 }
                 gAngleGlesDispatchReady.store(true);
                 log::info("FALKANA_ANGLE_GLES_PATCH status=COMMITTED slots=85");
@@ -763,12 +778,18 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
                 log::error("FALKANA_ANGLE_ROUTE status=BLOCKED reason=GLES_ROLLBACK_FAILED stage=GET_PLATFORM_DISPLAY tid={}", tid);
                 return EGL_NO_DISPLAY;
             }
-            log::error("FALKANA_ANGLE_ROUTE status=FALLBACK_TO_SYSTEM stage=GET_PLATFORM_DISPLAY tid={}", tid);
+            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=GET_PLATFORM_DISPLAY tid={} rollback_ok={}", tid, restored ? "yes" : "no");
+            return EGL_NO_DISPLAY;
         }
         else {
-            log::warn("FALKANA_ANGLE_ROUTE status=SYSTEM_FALLBACK reason=NON_PRIMARY_COCOS_EGL_THREAD tid={} primary_tid={}",
+            log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED reason=NON_PRIMARY_COCOS_GLTHREAD tid={} primary_tid={}",
                 tid, gGlThreadTid.load());
+            return EGL_NO_DISPLAY;
         }
+    }
+    if (gAngleStrictMode.load()) {
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=GET_DISPLAY reason=ANGLE_ROUTE_NOT_ESTABLISHED tid={} thread={}", tid, threadName);
+        return EGL_NO_DISPLAY;
     }
     return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
 }
@@ -1046,9 +1067,12 @@ bool resolveSystemEglFunction(Fn& output, const char* name) {
 }
 
 bool installAngleEglHooks() {
-    if (!gAngleEglHandle || !gAngleGlesHandle || !gAngleGetPlatformDisplayExt) {
+    if ((!gAngleEglHandle || !gAngleGlesHandle || !gAngleGetPlatformDisplayExt) && !gAngleStrictMode.load()) {
         log::error("FALKANA_ANGLE_EGL_HOOK status=BLOCKED reason=ANGLE_RUNTIME_NOT_READY");
         return false;
+    }
+    if (gAngleStrictMode.load() && (!gAngleEglHandle || !gAngleGlesHandle || !gAngleGetPlatformDisplayExt)) {
+        log::error("FALKANA_ANGLE_EGL_HOOK status=STRICT_FAIL_CLOSED runtime_ready=no; hooks will intercept the game GLThread and return EGL_NO_DISPLAY");
     }
     auto* mod = Mod::get();
     if (!mod) {
@@ -1099,7 +1123,7 @@ bool installAngleEglHooks() {
         return false;
     }
     gAngleHandoffEnabled.store(true);
-    log::warn("FALKANA_ANGLE_EGL_HOOK status=ARMED hook_count={} policy=GLTHREAD_ANGLE_OTHER_THREADS_SYSTEM_EGL", installed.size());
+    log::warn("FALKANA_ANGLE_EGL_HOOK status=ARMED hook_count={} policy=STRICT_ANGLE_ON_COCOS_GLTHREAD_FRAMEWORK_EGL_ONLY_ON_OTHER_THREADS", installed.size());
     return true;
 }
 #undef FWD
@@ -2019,6 +2043,7 @@ $on_mod(Loaded) {
     installTouchSafetyGuard();
     modLoadedNs.store(nowNs());
     const bool angleEnabled = Mod::get()->getSettingValue<bool>("angle-vulkan-enabled");
+    gAngleStrictMode.store(angleEnabled);
     log::info("BETTERVISUALS_ANGLE startup enabled={} backend=VULKAN device=HARDWARE validation_layers=OFF policy=GLTHREAD_ONLY",
         angleEnabled ? "yes" : "no");
     if (!angleEnabled) {
@@ -2030,11 +2055,11 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
     const bool eglHooksReady = installAngleEglHooks();
-    log::info("FALKANA_EGL_ROUTER startup hooks={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
+    log::info("FALKANA_EGL_ROUTER startup hooks={} policy=STRICT_ANGLE_ON_COCOS_GLTHREAD framework_only=SYSTEM_EGL",
         eglHooksReady ? "armed" : "blocked");
     if (!eglHooksReady) gAngleHandoffEnabled.store(false);
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
 #endif
-    log::info("FALKANA_PROBE v1.0.3 thread-selective ANGLE EGL router; safe system EGL fallback retained");
+    log::info("FALKANA_PROBE strict ANGLE routing: no system GLES fallback on Cocos GLThread; framework EGL remains isolated");
 }
