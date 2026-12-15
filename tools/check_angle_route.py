@@ -45,6 +45,7 @@ assert "!isGlSurfaceViewThreadName(threadName) && !isAngleGameThread()" in get_d
 assert "FALKANA_ANGLE_STRICT status=FAIL_CLOSED" in source
 assert "reason=GAME_CONTEXT_NOT_ANGLE" in source
 assert "Never draw Geometry Dash with system GLES in strict ANGLE mode" in source
+assert "stage=RUNTIME_LOAD reason=ANGLE_DSO_LOAD_FAILED game_rendering=BLOCKED system_gles_fallback=FORBIDDEN" in source
 assert "status=CONTEXT_ACTIVE backend=ANGLE_VULKAN" in source
 assert "patchCocosGlesRelocations()" in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
