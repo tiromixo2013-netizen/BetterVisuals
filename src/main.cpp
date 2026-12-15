@@ -712,6 +712,7 @@ namespace {
 #ifdef GEODE_IS_ANDROID
 namespace {
     std::atomic<bool> g_eglSwapHookReached = false;
+    std::atomic<bool> g_eglSwapEntryLogged = false;
     std::atomic<bool> g_eglSwapContextMismatchLogged = false;
     std::atomic<bool> g_eglPresentationDiagnosticsLogged = false;
     std::atomic<bool> g_eglMakeCurrentLogged = false;
@@ -776,7 +777,6 @@ namespace {
 
         EGLint width = 0;
         EGLint height = 0;
-        EGLint configId = 0;
         EGLint renderBuffer = 0;
         EGLint swapBehavior = 0;
         auto query = [&](EGLint attribute, EGLint& value) {
@@ -790,7 +790,6 @@ namespace {
         };
         auto const widthOk = query(EGL_WIDTH, width);
         auto const heightOk = query(EGL_HEIGHT, height);
-        auto const configOk = query(EGL_CONFIG_ID, configId);
         auto const renderBufferOk = query(EGL_RENDER_BUFFER, renderBuffer);
         auto const swapBehaviorOk = query(EGL_SWAP_BEHAVIOR, swapBehavior);
 
@@ -807,7 +806,7 @@ namespace {
         auto const clientApis = eglQueryString(display, EGL_CLIENT_APIS);
         log::info(
             "[EGL][{}] current display=0x{:x} draw=0x{:x} read=0x{:x} context=0x{:x}; "
-            "surface={}x{} ({}), config={} ({}), render-buffer=0x{:x} ({}), "
+            "surface={}x{} ({}), render-buffer=0x{:x} ({}), "
             "swap-behavior=0x{:x} ({}), client-version={} ({}); vendor='{}', version='{}', APIs='{}'",
             stage,
             reinterpret_cast<std::uintptr_t>(eglGetCurrentDisplay()),
@@ -815,7 +814,6 @@ namespace {
             reinterpret_cast<std::uintptr_t>(eglGetCurrentSurface(EGL_READ)),
             reinterpret_cast<std::uintptr_t>(eglGetCurrentContext()),
             width, height, widthOk && heightOk,
-            configId, configOk,
             renderBuffer, renderBufferOk,
             swapBehavior, swapBehaviorOk,
             clientVersion, contextVersionOk,
@@ -1324,7 +1322,7 @@ namespace {
             applyAndroidSwapPolicy(display);
         }
 
-        if (!g_eglSwapHookReached.load(std::memory_order_relaxed) &&
+        if (!g_eglSwapEntryLogged.exchange(true, std::memory_order_relaxed) &&
             display != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE) {
             logAndroidEglSurfaceState("SwapEntry", display, surface, context);
         }
