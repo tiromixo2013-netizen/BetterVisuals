@@ -41,6 +41,9 @@ assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in sour
 assert "SYSTEM_PRE_HANDOFF_DIAGNOSTIC" in source
 assert "angleContextCurrent ? reinterpret_cast<GetString>(gAngleGlGetString)" in source
 assert "angleContextCurrent ? dlsym(gAngleGlesHandle, name)" in source
+assert "FALKANA_ANGLE_BACKEND_PROBE status=CONTEXT_VERIFIED backend=ANGLE_VULKAN" in source
+assert "static std::atomic<bool> angleBackendReported{false}" in source
+assert "inspectCurrentContext();" in source
 assert "gCocosCurrentDisplay.store(0)" in source
 assert "gCocosCurrentContext.store(0)" in source
 assert "gCocosCurrentSurface.store(0)" in source
