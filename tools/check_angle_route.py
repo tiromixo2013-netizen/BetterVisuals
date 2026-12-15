@@ -46,6 +46,8 @@ assert "FALKANA_ANGLE_EGL_INITIALIZE success=" in source
 assert "FALKANA_ANGLE_EGL_CREATE_CONTEXT success=" in source
 assert "GAME_DISPLAY_INITIALIZE_WITHOUT_ANGLE" in source
 assert "GAME_CONTEXT_CREATE_WITHOUT_ANGLE" in source
+assert "BLOCKED_STRICT" in source
+assert "SYSTEM_DISABLED" in source
 assert "static std::atomic<bool> angleBackendReported{false}" in source
 assert "inspectCurrentContext();" in source
 assert "gCocosCurrentDisplay.store(0)" in source
