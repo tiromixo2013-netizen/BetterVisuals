@@ -1980,6 +1980,62 @@ void installTouchSafetyGuard() {
 
 }
 
+
+void logAngleFrameContentProbe(unsigned frame) {
+    using GlGetIntegervFn = void (*)(unsigned int, int*);
+    using GlGetErrorFn = unsigned int (*)();
+    using GlReadPixelsFn = void (*)(int, int, int, int, unsigned int, unsigned int, void*);
+    auto getInteger = reinterpret_cast<GlGetIntegervFn>(dlsym(gAngleGlesHandle, "glGetIntegerv"));
+    auto getError = reinterpret_cast<GlGetErrorFn>(dlsym(gAngleGlesHandle, "glGetError"));
+    auto readPixels = reinterpret_cast<GlReadPixelsFn>(dlsym(gAngleGlesHandle, "glReadPixels"));
+    if (!getInteger || !getError || !readPixels || !gAngle_eglGetCurrentDisplay ||
+        !gAngle_eglGetCurrentSurface || !gAngle_eglQuerySurface) {
+        log::error("FALKANA_FRAME_CONTENT_PROBE status=UNAVAILABLE frame={} glGetIntegerv={} glGetError={} glReadPixels={}",
+            frame, getInteger ? "yes" : "no", getError ? "yes" : "no", readPixels ? "yes" : "no");
+        return;
+    }
+    const EGLDisplay display = gAngle_eglGetCurrentDisplay();
+    const EGLSurface surface = gAngle_eglGetCurrentSurface(FALKANA_EGL_DRAW);
+    EGLint width = 0, height = 0;
+    const EGLBoolean widthOk = gAngle_eglQuerySurface(display, surface, EGL_WIDTH, &width);
+    const EGLBoolean heightOk = gAngle_eglQuerySurface(display, surface, EGL_HEIGHT, &height);
+    int viewport[4]{}, framebuffer = -1;
+    getInteger(0x0BA2, viewport);       // GL_VIEWPORT
+    getInteger(0x8CA6, &framebuffer);  // GL_FRAMEBUFFER_BINDING
+    const unsigned int glErrorBeforeRead = getError();
+    unsigned char pixels[5][4]{};
+    const int xs[5] = {
+        viewport[0] + viewport[2] / 2,
+        viewport[0] + viewport[2] / 4,
+        viewport[0] + (viewport[2] * 3) / 4,
+        viewport[0] + viewport[2] / 4,
+        viewport[0] + (viewport[2] * 3) / 4
+    };
+    const int ys[5] = {
+        viewport[1] + viewport[3] / 2,
+        viewport[1] + viewport[3] / 4,
+        viewport[1] + viewport[3] / 4,
+        viewport[1] + (viewport[3] * 3) / 4,
+        viewport[1] + (viewport[3] * 3) / 4
+    };
+    if (viewport[2] > 0 && viewport[3] > 0 && framebuffer == 0) {
+        for (unsigned i = 0; i < 5; ++i) {
+            readPixels(xs[i], ys[i], 1, 1, 0x1908, 0x1401, pixels[i]); // RGBA / UNSIGNED_BYTE
+        }
+    }
+    const unsigned int glErrorAfterRead = getError();
+    log::info("FALKANA_FRAME_CONTENT_PROBE frame={} display={} surface={} surface_size={}x{} surface_query={}/{} viewport={},{},{},{} framebuffer={} gl_error_before=0x{:x} gl_error_after=0x{:x} samples=[{},{},{},{},{}]",
+        frame, static_cast<void*>(display), static_cast<void*>(surface),
+        width, height, widthOk == EGL_TRUE ? "ok" : "fail", heightOk == EGL_TRUE ? "ok" : "fail",
+        viewport[0], viewport[1], viewport[2], viewport[3], framebuffer,
+        glErrorBeforeRead, glErrorAfterRead,
+        pixels[0][0] + pixels[0][1] + pixels[0][2],
+        pixels[1][0] + pixels[1][1] + pixels[1][2],
+        pixels[2][0] + pixels[2][1] + pixels[2][2],
+        pixels[3][0] + pixels[3][1] + pixels[3][2],
+        pixels[4][0] + pixels[4][1] + pixels[4][2]);
+}
+
 class $modify(FalkanaProbeDirector, CCDirector) {
     void drawScene() {
         static std::atomic<bool> reported{false};
@@ -2126,6 +2182,11 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             }
         }
         CCDirector::drawScene();
+        if (gAngleStrictMode.load() && angleContextCurrent && angleDispatchReady) {
+            static std::atomic<unsigned> frameContentProbeCount{0};
+            const unsigned probeFrame = frameContentProbeCount.fetch_add(1) + 1;
+            if (probeFrame <= 5) logAngleFrameContentProbe(probeFrame);
+        }
     }
 };
 
