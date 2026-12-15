@@ -94,6 +94,15 @@
         "android"
       ]
     },
+    "angle-strict-no-system-fallback": {
+      "type": "bool",
+      "name": "ANGLE Strict No-System-GLES Fallback (TEST)",
+      "description": "Diagnostic only. After the real Cocos native window has been captured and ANGLE visual preflight has run, blocks System GLES fallback for the Cocos GL thread. If ANGLE routing is not ready, rendering may stop or show black; leave OFF for normal use.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
     "cpu-low-overhead-diagnostics": {
       "type": "bool",
       "name": "CPU Atlas Diagnostics (Android)",
