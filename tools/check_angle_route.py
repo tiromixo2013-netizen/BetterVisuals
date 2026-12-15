@@ -13,7 +13,7 @@ assert "installAngleEglHook(" in install
 assert "INSTALL_EGL(GetDisplay" in install
 assert "INSTALL_EGL(MakeCurrent" in install
 assert "INSTALL_EGL(SwapBuffers" in install
-assert "GLTHREAD_ANGLE_OTHER_THREADS_SYSTEM_EGL" in install
+assert "STRICT_ANGLE_ON_COCOS_GLTHREAD_FRAMEWORK_EGL_ONLY_ON_OTHER_THREADS" in install
 assert "gAngleHandoffEnabled.store(true)" in install
 assert "patchCocosEglRelocations()" not in install
 assert "isGlSurfaceViewThreadName(threadName)" in get_display
