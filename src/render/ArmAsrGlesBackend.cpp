@@ -2,7 +2,23 @@
 
 #include "ArmAsrGlesCapabilities.hpp"
 
-#include <cstring>
+#include <string_view>
+
+namespace {
+bool hasGlExtensionToken(const char* extensions, std::string_view token) {
+    if (!extensions || token.empty()) return false;
+    std::string_view list(extensions);
+    std::size_t position = 0;
+    while ((position = list.find(token, position)) != std::string_view::npos) {
+        const bool left = position == 0 || list[position - 1] == ' ';
+        const auto end = position + token.size();
+        const bool right = end == list.size() || list[end] == ' ';
+        if (left && right) return true;
+        position = end;
+    }
+    return false;
+}
+} // namespace
 
 namespace bv::render {
 
@@ -83,10 +99,8 @@ arm::FfxmErrorCode ArmAsrGlesBackend::getCapabilities(
     capabilities->waveLaneCountMin = 1;
     capabilities->waveLaneCountMax = 1;
     const auto* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
-    if (extensions) {
-        const char* fp16 = std::strstr(extensions, "GL_EXT_shader_explicit_arithmetic_types_float16");
-        capabilities->fp16Supported = fp16 != nullptr;
-    }
+    capabilities->fp16Supported = hasGlExtensionToken(
+        extensions, "GL_EXT_shader_explicit_arithmetic_types_float16");
     capabilities->raytracingSupported = false;
     return arm::FFXM_OK;
 }
