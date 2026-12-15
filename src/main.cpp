@@ -16,6 +16,7 @@
 #include "render/DepthProxyRenderer.hpp"
 #ifdef GEODE_IS_ANDROID
 #include "render/AngleSharedResourceBridge.hpp"
+#include "render/ArmAsrGlesCapabilities.hpp"
 #endif
 #ifdef GEODE_IS_ANDROID64
 #include "render/ArmAsrVulkanRuntime.hpp"
@@ -1369,6 +1370,20 @@ namespace {
         auto const frameTimestampsProc =
             eglGetProcAddress("eglGetFrameTimestampsANDROID") != nullptr;
 
+        auto const hasImageBase = hasEglExtension(extensions, "EGL_KHR_image_base");
+        auto const hasNativeBuffer = hasEglExtension(extensions, "EGL_ANDROID_image_native_buffer");
+        auto const hasNativeClientBuffer = hasEglExtension(extensions, "EGL_ANDROID_get_native_client_buffer");
+        auto const hasFenceSync = hasEglExtension(extensions, "EGL_KHR_fence_sync");
+        auto const hasBufferAge = hasEglExtension(extensions, "EGL_EXT_buffer_age");
+        auto const hasSwapDamage = hasEglExtension(extensions, "EGL_KHR_swap_buffers_with_damage") ||
+            hasEglExtension(extensions, "EGL_EXT_swap_buffers_with_damage");
+        log::info(
+            "[EGL] interop/presentation: imageBase={}, nativeBuffer={}, nativeClientBuffer={}, "
+            "createImageProc={}, nativeClientBufferProc={}, fenceSync={}, bufferAge={}, swapDamage={}",
+            hasImageBase, hasNativeBuffer, hasNativeClientBuffer,
+            eglGetProcAddress("eglCreateImageKHR") != nullptr,
+            eglGetProcAddress("eglGetNativeClientBufferANDROID") != nullptr,
+            hasFenceSync, hasBufferAge, hasSwapDamage);
         log::info(
             "[FrameGeneration] EGL pacing capabilities: presentation-time extension={}, "
             "entry-point={}, frame-timestamps extension={}, entry-point={}",
@@ -2103,6 +2118,55 @@ namespace {
 
         AndroidFrameHistory g_androidFrameHistory;
     EGLBoolean betterVisualsEglSwapBuffers(EGLDisplay display, EGLSurface surface) {
+        // Probe the actual ANGLE-backed GLES context only after the game has made
+        // it current. This is diagnostics only; it does not enable ASR or mutate
+        // the game's rendering path.
+        static std::atomic<bool> armAsrGlesProbeLogged{false};
+        if (eglGetCurrentContext() != EGL_NO_CONTEXT &&
+            !armAsrGlesProbeLogged.exchange(true, std::memory_order_relaxed)) {
+            auto const caps = bv::render::probeArmAsrGlesCapabilities();
+            auto const vendor = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+            auto const renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+            auto const version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+            auto const shading = reinterpret_cast<const char*>(glGetString(GL_SHADING_LANGUAGE_VERSION));
+            log::info("[ANGLE/GLES] vendor='{}' renderer='{}' version='{}' GLSL='{}'",
+                vendor ? vendor : "(null)", renderer ? renderer : "(null)",
+                version ? version : "(null)", shading ? shading : "(null)");
+            log::info(
+                "[ANGLE/GLES] limits: textureSize={}, renderbufferSize={}, textureUnits={}/{}, "
+                "drawBuffers={}, colorAttachments={}, imageUnits={}, computeInvocations={}, "
+                "UBObindings={}, SSBObindings={}, UBOsize={}, SSBOsize={}",
+                caps.maxTextureSize, caps.maxRenderbufferSize,
+                caps.maxTextureUnits, caps.maxCombinedTextureUnits,
+                caps.maxDrawBuffers, caps.maxColorAttachments, caps.maxImageUnits,
+                caps.maxComputeInvocations, caps.maxUniformBufferBindings,
+                caps.maxStorageBufferBindings, caps.maxUniformBlockSize,
+                caps.maxStorageBlockSize);
+            log::info(
+                "[ANGLE/GLES] extensions: colorFloat={}, colorHalfFloat={}, floatLinear={}, "
+                "halfFloatLinear={}, fp16Arithmetic={}, timerQuery={}, textureStorage={}, "
+                "bufferStorage={}, ASTC_LDR={}, ETC2={}, S3TC={}, EGLImageGL={}",
+                caps.colorBufferFloat, caps.colorBufferHalfFloat,
+                caps.floatLinearFiltering, caps.halfFloatLinearFiltering,
+                caps.explicitFloat16Arithmetic, caps.disjointTimerQuery,
+                caps.textureStorage, caps.bufferStorage, caps.astcLdr,
+                caps.etc2, caps.s3tc, caps.eglImage);
+            log::info(
+                "[ANGLE/GLES] FBO format probes (renderable): R8={}, RG8={}, RGBA8={}, "
+                "R16F={}, RG16F={}, RGBA16F={}, R32F={}, RG32F={}, RGBA32F={}, "
+                "R8UI={}, R32UI={}, MRT4xRGBA16F={}",
+                caps.r8Renderable, caps.rg8Renderable, caps.rgba8Renderable,
+                caps.r16fRenderable, caps.rg16fRenderable, caps.rgba16fRenderable,
+                caps.r32fRenderable, caps.rg32fRenderable, caps.rgba32fRenderable,
+                caps.r8uiRenderable, caps.r32uiRenderable, caps.fourTargetFramebuffer);
+            if (!caps.supportsAsrGles32()) {
+                log::warn("[ARM ASR/GLES] GLES 3.2 compute/image/FBO requirements are not all satisfied; GLES ASR remains disabled");
+            }
+            else {
+                log::info("[ARM ASR/GLES] base GLES 3.2 capabilities pass; shader catalog and pipeline integration are still required");
+            }
+        }
+
         // One-time, read-only capability probe for the experimental instancing path.
         // No renderer is enabled here; unsupported drivers remain on the stock Cocos path.
         static bool cpuLowOverheadProbeLogged = false;
