@@ -1558,9 +1558,26 @@ EGLBoolean angleSwapBuffersWithDamage(const char* entry, EGLDisplay d, EGLSurfac
         log::error("FALKANA_ANGLE_PRESENT status=BLOCKED reason=ANGLE_DAMAGE_SWAP_ENTRYPOINT_MISSING entry={}", entry);
         return EGL_FALSE;
     }
+    EGLuint64KHR submittedFrameId = 0;
+    const bool timestampSurface = gAngleFrameTimestampsEnabled.load() &&
+        reinterpret_cast<std::uintptr_t>(d) == gAngleTimestampDisplay.load() &&
+        reinterpret_cast<std::uintptr_t>(s) == gAngleTimestampSurface.load();
+    if (timestampSurface && gAngleGetNextFrameIdAndroid)
+        (void)gAngleGetNextFrameIdAndroid(d, s, &submittedFrameId);
     const auto before = nowNs();
     const EGLBoolean r = fn(d, s, rects, rectCount);
     const unsigned n = gAngleEglDamageSwapCalls.fetch_add(1) + 1;
+    if (r == EGL_TRUE && timestampSurface) {
+        queryPreviousAngleFrameTimestamp(d, s);
+        if (submittedFrameId) {
+            bool stored = false;
+            for (auto& pendingId : gAnglePendingFrameIds) {
+                if (!pendingId) { pendingId = submittedFrameId; stored = true; break; }
+            }
+            if (!stored && n <= 8)
+                log::warn("FALKANA_ANGLE_COMPOSITOR_FRAME status=QUEUE_FULL frame_id={}", static_cast<std::uint64_t>(submittedFrameId));
+        }
+    }
     if (n <= 10 || n % 120 == 0 || r != EGL_TRUE) {
         const EGLint err = r == EGL_TRUE || !gAngle_eglGetError ? EGL_SUCCESS : gAngle_eglGetError();
         log::info("FALKANA_ANGLE_EGL_PRESENT path={} sequence={} success={} egl_error=0x{:x} display={} surface={} damage_rects={} elapsed_us={} backend=ANGLE_VULKAN tid={} thread={}",
