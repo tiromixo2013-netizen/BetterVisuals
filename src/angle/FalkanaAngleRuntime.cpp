@@ -2629,6 +2629,13 @@ class $modify(FalkanaProbeDirector, CCDirector) {
         }
         const bool angleContextCurrent = isAngleContextCurrentThread();
         const bool angleDispatchReady = gAngleGlesDispatchReady.load();
+        static std::atomic<bool> angleBackendReported{false};
+        if (gAngleStrictMode.load() && angleContextCurrent && angleDispatchReady &&
+            !angleBackendReported.exchange(true)) {
+            log::info("FALKANA_ANGLE_BACKEND_PROBE status=CONTEXT_VERIFIED backend=ANGLE_VULKAN renderer_query=BEGIN tid={} thread={}",
+                static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+            inspectCurrentContext();
+        }
         if (gAngleStrictMode.load() && (!angleContextCurrent || !angleDispatchReady)) {
             static std::atomic<unsigned> blockedFrames{0};
             const unsigned frame = blockedFrames.fetch_add(1) + 1;
