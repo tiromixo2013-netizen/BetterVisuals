@@ -28,6 +28,18 @@ assert "status=CONTEXT_ACTIVE backend=ANGLE_VULKAN" in source
 assert "patchCocosGlesRelocations()" in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
 
+# Rendering/presentation must follow the EGL context actually current on the calling thread,
+# not only the thread ID captured during initial GLSurfaceView setup.
+assert "bool isAngleContextCurrentThread()" in source
+assert "bool isAngleExecutionThread()" in source
+assert "angleExecutionThread = isAngleExecutionThread()" in source
+assert "context_verified=yes" in source
+assert "FALKANA_ANGLE_WINDOW_SURFACE" in source
+assert "egl_owner=ANGLE_VULKAN" in source
+assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in source
+assert "const bool angleDispatchReady = gAngleGlesDispatchReady.load();" in source
+assert "THREAD_ID_IS_DIAGNOSTIC_ONLY" in source
+
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
 gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
     "void auditCocosGlesGot()", 1
