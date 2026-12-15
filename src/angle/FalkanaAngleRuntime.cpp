@@ -421,23 +421,13 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
         if (eglGetConfigAttrib(display, config, EGL_STENCIL_SIZE, &value)) stencil = value;
     }
 #if defined(GEODE_IS_ANDROID64)
-    int defaultWidth = -1, defaultHeight = -1, minUndequeued = -1;
-    int bufferAge = -1, transformHint = -1;
-    int qDefaultWidth = -1, qDefaultHeight = -1, qMinUndequeued = -1;
-    int qBufferAge = -1, qTransformHint = -1;
     if (window) {
+        // Use only public Android NDK ANativeWindow accessors. Queue internals
+        // are not exposed by this NDK surface and must not be called directly.
         auto* nativeWindow = reinterpret_cast<ANativeWindow*>(window);
         nw = ANativeWindow_getWidth(nativeWindow);
         nh = ANativeWindow_getHeight(nativeWindow);
         nf = ANativeWindow_getFormat(nativeWindow);
-        // Read-only VNDK queries supported by ANativeWindow_query:
-        // min-undequeued=3, default width=6, default height=7,
-        // transform hint=8, buffer age=13.
-        qMinUndequeued = ANativeWindow_query(nativeWindow, 3, &minUndequeued);
-        qDefaultWidth = ANativeWindow_query(nativeWindow, 6, &defaultWidth);
-        qDefaultHeight = ANativeWindow_query(nativeWindow, 7, &defaultHeight);
-        qTransformHint = ANativeWindow_query(nativeWindow, 8, &transformHint);
-        qBufferAge = ANativeWindow_query(nativeWindow, 13, &bufferAge);
     }
 #endif
     const auto currentContext = eglGetCurrentContext();
@@ -471,10 +461,8 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
             renderBuffer, renderBufferOk == EGL_TRUE ? "ok" : "fail",
             swapBehavior, swapBehaviorOk == EGL_TRUE ? "ok" : "fail");
         if (window) {
-            log::info("FALKANA_NATIVE_WINDOW_QUEUE event={} direct={}x{} format={} default_size={}x{} min_undequeued={} buffer_age={} transform_hint={} query_status={}/{}/{}/{}/{}",
-                count, nw, nh, nf, defaultWidth, defaultHeight, minUndequeued,
-                bufferAge, transformHint, qMinUndequeued, qDefaultWidth,
-                qDefaultHeight, qTransformHint, qBufferAge);
+            log::info("FALKANA_NATIVE_WINDOW_DIRECT event={} width={} height={} format={} source=PUBLIC_NDK_ACCESSORS",
+                count, nw, nh, nf);
         }
     }
     return surface;
