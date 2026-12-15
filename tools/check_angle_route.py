@@ -31,6 +31,9 @@ assert "trackedGameSurface" in source
 # not rejected forever because the previous render-thread TID was stale.
 assert "gGlThreadTid.exchange(tid)" in get_display
 assert "FALKANA_ANGLE_THREAD_REBIND source=COCOS_EGL_CALL" in get_display
+assert "rebindAngleGameThreadForKnownDisplay(cocosCaller, d, \"CREATE_WINDOW_SURFACE\")" in source
+assert "rebindAngleGameThreadForKnownDisplay(cocosCaller, d, \"MAKE_CURRENT\")" in source
+assert "gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(angleDisplay))" in get_display
 # Strict ANGLE must fail closed on the captured game thread even if Android
 # gives that render thread a non-standard name (not containing "GLThread").
 assert "angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())" in source
