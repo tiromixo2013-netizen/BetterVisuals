@@ -24,6 +24,7 @@ required_gles = (
     "GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS",
     "GL_MAX_UNIFORM_BLOCK_SIZE",
     "glCheckFramebufferStatus",
+    "glDrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data())",
     "result.majorVersion < 3",
 )
 required_vulkan = (
