@@ -39,6 +39,12 @@ assert "bool isAngleExecutionThread()" in source
 assert "angleExecutionThread = isAngleExecutionThread()" in source
 assert "context_verified=yes" in source
 assert "FALKANA_ANGLE_WINDOW_SURFACE" in source
+assert "ANativeWindow_getWidth(nativeWindow)" in source
+assert "ANativeWindow_getHeight(nativeWindow)" in source
+assert "ANativeWindow_getFormat(nativeWindow)" in source
+assert "EGL_WIDTH, &surfaceWidth" in source
+assert "EGL_HEIGHT, &surfaceHeight" in source
+assert "FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=WINDOW_SURFACE" in source
 assert "backend=ANGLE_VULKAN" in source
 assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in source
 assert "const bool angleDispatchReady = gAngleGlesDispatchReady.load();" in source
