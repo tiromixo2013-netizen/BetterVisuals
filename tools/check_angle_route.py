@@ -80,6 +80,16 @@ assert "bool isAngleExecutionThread()" in source
 assert "angleExecutionThread = isAngleExecutionThread()" in source
 assert "context_verified=yes" in source
 assert "FALKANA_ANGLE_WINDOW_SURFACE" in source
+# After EGL make-current, independently verify the actual current display,
+# draw/read surfaces, context, and drawable dimensions against the native window.
+assert "FALKANA_ANGLE_POST_MAKE_CURRENT" in source
+assert "gAngle_eglGetCurrentDisplay()" in source
+assert "gAngle_eglGetCurrentSurface(EGL_DRAW)" in source
+assert "gAngle_eglGetCurrentSurface(EGL_READ)" in source
+assert "handles_match={}" in source
+assert "size_match={}" in source
+assert "gAngleLastNativeVisual" in source
+assert "gAngleLastWindowFormat" in source
 assert "ANativeWindow_getWidth(nativeWindow)" in source
 assert "ANativeWindow_getHeight(nativeWindow)" in source
 assert "ANativeWindow_getFormat(nativeWindow)" in source
