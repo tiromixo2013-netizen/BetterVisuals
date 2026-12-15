@@ -588,6 +588,11 @@ bool installAngleEglHooks();
 FALKANA_DECLARE_EGL(eglGetDisplay); FALKANA_DECLARE_EGL(eglInitialize); FALKANA_DECLARE_EGL(eglTerminate); FALKANA_DECLARE_EGL(eglGetConfigs); FALKANA_DECLARE_EGL(eglChooseConfig); FALKANA_DECLARE_EGL(eglGetConfigAttrib); FALKANA_DECLARE_EGL(eglCreateWindowSurface); FALKANA_DECLARE_EGL(eglCreatePbufferSurface); FALKANA_DECLARE_EGL(eglDestroySurface); FALKANA_DECLARE_EGL(eglQuerySurface); FALKANA_DECLARE_EGL(eglCreateContext); FALKANA_DECLARE_EGL(eglDestroyContext); FALKANA_DECLARE_EGL(eglMakeCurrent); FALKANA_DECLARE_EGL(eglGetCurrentContext); FALKANA_DECLARE_EGL(eglGetCurrentSurface); FALKANA_DECLARE_EGL(eglGetCurrentDisplay); FALKANA_DECLARE_EGL(eglQueryContext); FALKANA_DECLARE_EGL(eglWaitGL); FALKANA_DECLARE_EGL(eglWaitNative); FALKANA_DECLARE_EGL(eglSwapBuffers); FALKANA_DECLARE_EGL(eglCopyBuffers); FALKANA_DECLARE_EGL(eglGetError); FALKANA_DECLARE_EGL(eglQueryString); FALKANA_DECLARE_EGL(eglBindAPI); FALKANA_DECLARE_EGL(eglQueryAPI); FALKANA_DECLARE_EGL(eglReleaseThread); FALKANA_DECLARE_EGL(eglSurfaceAttrib); FALKANA_DECLARE_EGL(eglBindTexImage); FALKANA_DECLARE_EGL(eglReleaseTexImage); FALKANA_DECLARE_EGL(eglSwapInterval); FALKANA_DECLARE_EGL(eglGetProcAddress);
 #undef FALKANA_DECLARE_EGL
 
+bool isCocosGlThread() {
+    const auto tid = static_cast<long long>(syscall(SYS_gettid));
+    return tid != 0 && tid == gGlThreadTid.load();
+}
+
 bool isAngleGameThread() {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
     return gAngleGameThreadRouting.load() && tid != 0 && tid == gGlThreadTid.load();
@@ -1045,7 +1050,7 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         isAngleTrackedGameContext(d, c) ||
         isAngleTrackedGameSurface(d, draw) || isAngleTrackedGameSurface(d, read);
     if (!angleOwned) {
-        if (gStrictNoSystemFallbackArmed.load() && isAngleGameThread()) {
+        if (gStrictNoSystemFallbackArmed.load() && isCocosGlThread()) {
             log::error("FALKANA_ANGLE_STRICT_TEST status=BLOCKED egl_call=eglMakeCurrent reason=ANGLE_CONTEXT_NOT_ROUTED system_gles_fallback=DISABLED");
             return EGL_FALSE;
         }
@@ -1730,13 +1735,14 @@ void endAndroidPresentationProbe(EGLuint64KHR frameId, EGLBoolean swapResult) {
 
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     const bool gameThreadRoute = isAngleGameThread();
+    const bool cocosGlThread = isCocosGlThread();
     const bool trackedSurfaceRoute = isAngleTrackedGameSurface(d, s);
     const bool presentationReady = gAngleGlesDispatchReady.load() &&
         d != EGL_NO_DISPLAY && s != EGL_NO_SURFACE &&
         reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() &&
         reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load();
     if ((!gameThreadRoute && !trackedSurfaceRoute) || !presentationReady) {
-        if ((gameThreadRoute || trackedSurfaceRoute) && gStrictNoSystemFallbackArmed.load()) {
+        if ((cocosGlThread || trackedSurfaceRoute) && gStrictNoSystemFallbackArmed.load()) {
             log::error("FALKANA_ANGLE_STRICT_TEST status=BLOCKED egl_call=eglSwapBuffers reason=ANGLE_PRESENTATION_NOT_READY system_gles_fallback=DISABLED display_match={} surface_match={} dispatch_ready={}",
                 reinterpret_cast<std::uintptr_t>(d) == gCocosCurrentDisplay.load() ? "yes" : "no",
                 reinterpret_cast<std::uintptr_t>(s) == gCocosCurrentSurface.load() ? "yes" : "no",
