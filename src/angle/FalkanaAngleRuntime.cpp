@@ -52,6 +52,12 @@ using GlUseProgramFn = void (*)(unsigned int);
 using GlBindTextureFn = void (*)(unsigned int, unsigned int);
 using GlCompileShaderFn = void (*)(unsigned int);
 using GlLinkProgramFn = void (*)(unsigned int);
+using GlTexImage2DFn = void (*)(unsigned int, int, int, int, int, int, unsigned int, unsigned int, const void*);
+using GlCompressedTexImage2DFn = void (*)(unsigned int, int, unsigned int, int, int, int, int, const void*);
+using GlGetShaderivFn = void (*)(unsigned int, unsigned int, int*);
+using GlGetProgramivFn = void (*)(unsigned int, unsigned int, int*);
+using GlGetShaderInfoLogFn = void (*)(unsigned int, int, int*, char*);
+using GlGetProgramInfoLogFn = void (*)(unsigned int, int, int*, char*);
 GlDrawElementsFn gAngleOriginalDrawElements = nullptr;
 GlDrawArraysFn gAngleOriginalDrawArrays = nullptr;
 GlClearFn gAngleOriginalClear = nullptr;
@@ -59,21 +65,34 @@ GlUseProgramFn gAngleOriginalUseProgram = nullptr;
 GlBindTextureFn gAngleOriginalBindTexture = nullptr;
 GlCompileShaderFn gAngleOriginalCompileShader = nullptr;
 GlLinkProgramFn gAngleOriginalLinkProgram = nullptr;
+GlTexImage2DFn gAngleOriginalTexImage2D = nullptr;
+GlCompressedTexImage2DFn gAngleOriginalCompressedTexImage2D = nullptr;
+GlGetShaderivFn gAngleGetShaderiv = nullptr;
+GlGetProgramivFn gAngleGetProgramiv = nullptr;
+GlGetShaderInfoLogFn gAngleGetShaderInfoLog = nullptr;
+GlGetProgramInfoLogFn gAngleGetProgramInfoLog = nullptr;
 std::atomic<std::uint64_t> gDiagDrawElements{0}, gDiagDrawArrays{0}, gDiagClear{0};
+std::atomic<unsigned> gDiagDetailedDraws{0}, gDiagTextureUploads{0};
+std::atomic<unsigned> gDiagShaderChecks{0}, gDiagProgramChecks{0};
+std::atomic<unsigned> gDiagCurrentProgram{0};
 std::atomic<std::uint64_t> gDiagUseProgram{0}, gDiagBindTexture{0};
 std::atomic<std::uint64_t> gDiagCompileShader{0}, gDiagLinkProgram{0};
 
 void falkanaGlDrawElements(unsigned int mode, int count, unsigned int type, const void* indices) {
-    if (gAngleOriginalDrawElements) {
-        gDiagDrawElements.fetch_add(1, std::memory_order_relaxed);
-        gAngleOriginalDrawElements(mode, count, type, indices);
-    }
+    if (!gAngleOriginalDrawElements) return;
+    gDiagDrawElements.fetch_add(1, std::memory_order_relaxed);
+    const unsigned event = gDiagDetailedDraws.fetch_add(1) + 1;
+    if (event <= 20) log::info("FALKANA_DRAW_DETAIL kind=Elements event={} mode=0x{:x} count={} index_type=0x{:x} indices={} program={}",
+        event, mode, count, type, indices, gDiagCurrentProgram.load());
+    gAngleOriginalDrawElements(mode, count, type, indices);
 }
 void falkanaGlDrawArrays(unsigned int mode, int first, int count) {
-    if (gAngleOriginalDrawArrays) {
-        gDiagDrawArrays.fetch_add(1, std::memory_order_relaxed);
-        gAngleOriginalDrawArrays(mode, first, count);
-    }
+    if (!gAngleOriginalDrawArrays) return;
+    gDiagDrawArrays.fetch_add(1, std::memory_order_relaxed);
+    const unsigned event = gDiagDetailedDraws.fetch_add(1) + 1;
+    if (event <= 20) log::info("FALKANA_DRAW_DETAIL kind=Arrays event={} mode=0x{:x} first={} count={} program={}",
+        event, mode, first, count, gDiagCurrentProgram.load());
+    gAngleOriginalDrawArrays(mode, first, count);
 }
 void falkanaGlClear(unsigned int mask) {
     if (gAngleOriginalClear) {
@@ -84,6 +103,7 @@ void falkanaGlClear(unsigned int mask) {
 void falkanaGlUseProgram(unsigned int program) {
     if (gAngleOriginalUseProgram) {
         gDiagUseProgram.fetch_add(1, std::memory_order_relaxed);
+        gDiagCurrentProgram.store(program, std::memory_order_relaxed);
         gAngleOriginalUseProgram(program);
     }
 }
@@ -94,16 +114,59 @@ void falkanaGlBindTexture(unsigned int target, unsigned int texture) {
     }
 }
 void falkanaGlCompileShader(unsigned int shader) {
-    if (gAngleOriginalCompileShader) {
-        gDiagCompileShader.fetch_add(1, std::memory_order_relaxed);
-        gAngleOriginalCompileShader(shader);
+    if (!gAngleOriginalCompileShader) return;
+    gDiagCompileShader.fetch_add(1, std::memory_order_relaxed);
+    gAngleOriginalCompileShader(shader);
+    if (gAngleGetShaderiv && gDiagShaderChecks.fetch_add(1) < 24) {
+        int compiled = 0, logLength = 0;
+        gAngleGetShaderiv(shader, 0x8B81, &compiled); // GL_COMPILE_STATUS
+        gAngleGetShaderiv(shader, 0x8B84, &logLength); // GL_INFO_LOG_LENGTH
+        if (!compiled) {
+            char info[768]{};
+            int written = 0;
+            if (gAngleGetShaderInfoLog) gAngleGetShaderInfoLog(shader, 767, &written, info);
+            log::error("FALKANA_SHADER_COMPILE status=FAIL shader={} info_log_length={} log={}",
+                shader, logLength, info[0] ? info : "unavailable");
+        } else {
+            log::info("FALKANA_SHADER_COMPILE status=PASS shader={} info_log_length={}", shader, logLength);
+        }
     }
 }
 void falkanaGlLinkProgram(unsigned int program) {
-    if (gAngleOriginalLinkProgram) {
-        gDiagLinkProgram.fetch_add(1, std::memory_order_relaxed);
-        gAngleOriginalLinkProgram(program);
+    if (!gAngleOriginalLinkProgram) return;
+    gDiagLinkProgram.fetch_add(1, std::memory_order_relaxed);
+    gAngleOriginalLinkProgram(program);
+    if (gAngleGetProgramiv && gDiagProgramChecks.fetch_add(1) < 24) {
+        int linked = 0, logLength = 0;
+        gAngleGetProgramiv(program, 0x8B82, &linked); // GL_LINK_STATUS
+        gAngleGetProgramiv(program, 0x8B84, &logLength); // GL_INFO_LOG_LENGTH
+        if (!linked) {
+            char info[768]{};
+            int written = 0;
+            if (gAngleGetProgramInfoLog) gAngleGetProgramInfoLog(program, 767, &written, info);
+            log::error("FALKANA_PROGRAM_LINK status=FAIL program={} info_log_length={} log={}",
+                program, logLength, info[0] ? info : "unavailable");
+        } else {
+            log::info("FALKANA_PROGRAM_LINK status=PASS program={} info_log_length={}", program, logLength);
+        }
     }
+}
+void falkanaGlTexImage2D(unsigned int target, int level, int internalFormat,
+                         int width, int height, int border, unsigned int format,
+                         unsigned int type, const void* pixels) {
+    if (!gAngleOriginalTexImage2D) return;
+    const unsigned event = gDiagTextureUploads.fetch_add(1) + 1;
+    if (event <= 24) log::info("FALKANA_TEXTURE_UPLOAD kind=TexImage2D event={} target=0x{:x} level={} internal=0x{:x} size={}x{} border={} format=0x{:x} type=0x{:x} data_present={}",
+        event, target, level, internalFormat, width, height, border, format, type, pixels ? "yes" : "no");
+    gAngleOriginalTexImage2D(target, level, internalFormat, width, height, border, format, type, pixels);
+}
+void falkanaGlCompressedTexImage2D(unsigned int target, int level, unsigned int internalFormat,
+                                   int width, int height, int border, int imageSize, const void* data) {
+    if (!gAngleOriginalCompressedTexImage2D) return;
+    const unsigned event = gDiagTextureUploads.fetch_add(1) + 1;
+    if (event <= 24) log::info("FALKANA_TEXTURE_UPLOAD kind=CompressedTexImage2D event={} target=0x{:x} level={} internal=0x{:x} size={}x{} border={} bytes={} data_present={}",
+        event, target, level, internalFormat, width, height, border, imageSize, data ? "yes" : "no");
+    gAngleOriginalCompressedTexImage2D(target, level, internalFormat, width, height, border, imageSize, data);
 }
 
 constexpr EInt FALKANA_EGL_VENDOR = 0x3053;
@@ -1741,6 +1804,14 @@ void* diagnosticGlesTarget(const char* name, void* angleTarget) {
         gAngleOriginalLinkProgram = reinterpret_cast<GlLinkProgramFn>(angleTarget);
         return reinterpret_cast<void*>(&falkanaGlLinkProgram);
     }
+    if (std::strcmp(name, "glTexImage2D") == 0) {
+        gAngleOriginalTexImage2D = reinterpret_cast<GlTexImage2DFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlTexImage2D);
+    }
+    if (std::strcmp(name, "glCompressedTexImage2D") == 0) {
+        gAngleOriginalCompressedTexImage2D = reinterpret_cast<GlCompressedTexImage2DFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlCompressedTexImage2D);
+    }
     return angleTarget;
 }
 
@@ -1768,6 +1839,10 @@ bool collectGlesPatch(const ModuleInfo& m, const DynamicInfo& d, const ElfW(Rela
     void* target = dlsym(gAngleGlesHandle, name);
     if (!target && gAngle_eglGetProcAddress)
         target = reinterpret_cast<void*>(gAngle_eglGetProcAddress(name));
+    if (std::strcmp(name, "glGetShaderiv") == 0) gAngleGetShaderiv = reinterpret_cast<GlGetShaderivFn>(target);
+    if (std::strcmp(name, "glGetProgramiv") == 0) gAngleGetProgramiv = reinterpret_cast<GlGetProgramivFn>(target);
+    if (std::strcmp(name, "glGetShaderInfoLog") == 0) gAngleGetShaderInfoLog = reinterpret_cast<GlGetShaderInfoLogFn>(target);
+    if (std::strcmp(name, "glGetProgramInfoLog") == 0) gAngleGetProgramInfoLog = reinterpret_cast<GlGetProgramInfoLogFn>(target);
     Dl_info ownerInfo{};
     const char* owner = symbolOwner(target, ownerInfo);
     if (!target || !owner || !std::strstr(owner, "angle")) {
