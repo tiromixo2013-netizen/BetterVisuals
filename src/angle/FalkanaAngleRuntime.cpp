@@ -43,6 +43,69 @@ using GetProcAddress = void* (*)(const char*);
 using QueryString = const char* (*)(EDisplay, EInt);
 using GetString = const unsigned char* (*)(EEnum);
 
+// Lightweight Cocos draw-pipeline instrumentation. Original ANGLE entry
+// points are called unchanged; counters observe calls routed through Cocos.
+using GlDrawElementsFn = void (*)(unsigned int, int, unsigned int, const void*);
+using GlDrawArraysFn = void (*)(unsigned int, int, int);
+using GlClearFn = void (*)(unsigned int);
+using GlUseProgramFn = void (*)(unsigned int);
+using GlBindTextureFn = void (*)(unsigned int, unsigned int);
+using GlCompileShaderFn = void (*)(unsigned int);
+using GlLinkProgramFn = void (*)(unsigned int);
+GlDrawElementsFn gAngleOriginalDrawElements = nullptr;
+GlDrawArraysFn gAngleOriginalDrawArrays = nullptr;
+GlClearFn gAngleOriginalClear = nullptr;
+GlUseProgramFn gAngleOriginalUseProgram = nullptr;
+GlBindTextureFn gAngleOriginalBindTexture = nullptr;
+GlCompileShaderFn gAngleOriginalCompileShader = nullptr;
+GlLinkProgramFn gAngleOriginalLinkProgram = nullptr;
+std::atomic<std::uint64_t> gDiagDrawElements{0}, gDiagDrawArrays{0}, gDiagClear{0};
+std::atomic<std::uint64_t> gDiagUseProgram{0}, gDiagBindTexture{0};
+std::atomic<std::uint64_t> gDiagCompileShader{0}, gDiagLinkProgram{0};
+
+void falkanaGlDrawElements(unsigned int mode, int count, unsigned int type, const void* indices) {
+    if (gAngleOriginalDrawElements) {
+        gDiagDrawElements.fetch_add(1, std::memory_order_relaxed);
+        gAngleOriginalDrawElements(mode, count, type, indices);
+    }
+}
+void falkanaGlDrawArrays(unsigned int mode, int first, int count) {
+    if (gAngleOriginalDrawArrays) {
+        gDiagDrawArrays.fetch_add(1, std::memory_order_relaxed);
+        gAngleOriginalDrawArrays(mode, first, count);
+    }
+}
+void falkanaGlClear(unsigned int mask) {
+    if (gAngleOriginalClear) {
+        gDiagClear.fetch_add(1, std::memory_order_relaxed);
+        gAngleOriginalClear(mask);
+    }
+}
+void falkanaGlUseProgram(unsigned int program) {
+    if (gAngleOriginalUseProgram) {
+        gDiagUseProgram.fetch_add(1, std::memory_order_relaxed);
+        gAngleOriginalUseProgram(program);
+    }
+}
+void falkanaGlBindTexture(unsigned int target, unsigned int texture) {
+    if (gAngleOriginalBindTexture) {
+        gDiagBindTexture.fetch_add(1, std::memory_order_relaxed);
+        gAngleOriginalBindTexture(target, texture);
+    }
+}
+void falkanaGlCompileShader(unsigned int shader) {
+    if (gAngleOriginalCompileShader) {
+        gDiagCompileShader.fetch_add(1, std::memory_order_relaxed);
+        gAngleOriginalCompileShader(shader);
+    }
+}
+void falkanaGlLinkProgram(unsigned int program) {
+    if (gAngleOriginalLinkProgram) {
+        gDiagLinkProgram.fetch_add(1, std::memory_order_relaxed);
+        gAngleOriginalLinkProgram(program);
+    }
+}
+
 constexpr EInt FALKANA_EGL_VENDOR = 0x3053;
 constexpr EInt FALKANA_EGL_VERSION = 0x3054;
 constexpr EEnum FALKANA_EGL_DRAW = 0x3059;
@@ -1649,6 +1712,38 @@ bool rollbackGlesRelocationPatches(const char* reason) {
 }
 
 
+void* diagnosticGlesTarget(const char* name, void* angleTarget) {
+    if (std::strcmp(name, "glDrawElements") == 0) {
+        gAngleOriginalDrawElements = reinterpret_cast<GlDrawElementsFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlDrawElements);
+    }
+    if (std::strcmp(name, "glDrawArrays") == 0) {
+        gAngleOriginalDrawArrays = reinterpret_cast<GlDrawArraysFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlDrawArrays);
+    }
+    if (std::strcmp(name, "glClear") == 0) {
+        gAngleOriginalClear = reinterpret_cast<GlClearFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlClear);
+    }
+    if (std::strcmp(name, "glUseProgram") == 0) {
+        gAngleOriginalUseProgram = reinterpret_cast<GlUseProgramFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlUseProgram);
+    }
+    if (std::strcmp(name, "glBindTexture") == 0) {
+        gAngleOriginalBindTexture = reinterpret_cast<GlBindTextureFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlBindTexture);
+    }
+    if (std::strcmp(name, "glCompileShader") == 0) {
+        gAngleOriginalCompileShader = reinterpret_cast<GlCompileShaderFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlCompileShader);
+    }
+    if (std::strcmp(name, "glLinkProgram") == 0) {
+        gAngleOriginalLinkProgram = reinterpret_cast<GlLinkProgramFn>(angleTarget);
+        return reinterpret_cast<void*>(&falkanaGlLinkProgram);
+    }
+    return angleTarget;
+}
+
 struct PendingGlesPatch {
     std::uintptr_t slot;
     std::uintptr_t oldTarget;
@@ -1681,7 +1776,8 @@ bool collectGlesPatch(const ModuleInfo& m, const DynamicInfo& d, const ElfW(Rela
     }
     std::uintptr_t oldTarget = 0;
     std::memcpy(&oldTarget, reinterpret_cast<const void*>(slot), sizeof(oldTarget));
-    pending.push_back({slot, oldTarget, reinterpret_cast<std::uintptr_t>(target), name});
+    void* routedTarget = diagnosticGlesTarget(name, target);
+    pending.push_back({slot, oldTarget, reinterpret_cast<std::uintptr_t>(routedTarget), name});
     return true;
 }
 
@@ -2087,7 +2183,7 @@ void logAngleFrameContentProbe(unsigned frame) {
         }
     }
     const unsigned int glErrorAfterRead = getError();
-    log::info("FALKANA_FRAME_CONTENT_PROBE frame={} display={} surface={} surface_size={}x{} surface_query={}/{} viewport={},{},{},{} framebuffer={} gl_error_before=0x{:x} gl_error_after=0x{:x} samples=[{},{},{},{},{}]",
+    log::info("FALKANA_FRAME_CONTENT_PROBE frame={} display={} surface={} surface_size={}x{} surface_query={}/{} viewport={},{},{},{} framebuffer={} gl_error_before=0x{:x} gl_error_after=0x{:x} samples_rgb_sum=[{},{},{},{},{}] samples_rgba=[{}/{}/{}/{},{}/{}/{}/{},{}/{}/{}/{},{}/{}/{}/{},{}/{}/{}/{}]",
         frame, static_cast<void*>(display), static_cast<void*>(surface),
         width, height, widthOk == EGL_TRUE ? "ok" : "fail", heightOk == EGL_TRUE ? "ok" : "fail",
         viewport[0], viewport[1], viewport[2], viewport[3], framebuffer,
@@ -2096,7 +2192,12 @@ void logAngleFrameContentProbe(unsigned frame) {
         pixels[1][0] + pixels[1][1] + pixels[1][2],
         pixels[2][0] + pixels[2][1] + pixels[2][2],
         pixels[3][0] + pixels[3][1] + pixels[3][2],
-        pixels[4][0] + pixels[4][1] + pixels[4][2]);
+        pixels[4][0] + pixels[4][1] + pixels[4][2],
+        pixels[0][0], pixels[0][1], pixels[0][2], pixels[0][3],
+        pixels[1][0], pixels[1][1], pixels[1][2], pixels[1][3],
+        pixels[2][0], pixels[2][1], pixels[2][2], pixels[2][3],
+        pixels[3][0], pixels[3][1], pixels[3][2], pixels[3][3],
+        pixels[4][0], pixels[4][1], pixels[4][2], pixels[4][3]);
 }
 
 class $modify(FalkanaProbeDirector, CCDirector) {
@@ -2245,11 +2346,27 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             }
         }
         const auto drawBeginNs = nowNs();
+        const auto drawsBefore = gDiagDrawElements.load(std::memory_order_relaxed);
+        const auto arraysBefore = gDiagDrawArrays.load(std::memory_order_relaxed);
+        const auto clearsBefore = gDiagClear.load(std::memory_order_relaxed);
+        const auto programsBefore = gDiagUseProgram.load(std::memory_order_relaxed);
+        const auto texturesBefore = gDiagBindTexture.load(std::memory_order_relaxed);
+        const auto compilesBefore = gDiagCompileShader.load(std::memory_order_relaxed);
+        const auto linksBefore = gDiagLinkProgram.load(std::memory_order_relaxed);
         CCDirector::drawScene();
         if (gAngleStrictMode.load() && angleContextCurrent && angleDispatchReady) {
             static std::atomic<unsigned> cocosFrameCount{0};
             const unsigned cocosFrame = cocosFrameCount.fetch_add(1) + 1;
             if (cocosFrame <= 10 || cocosFrame % 120 == 0) {
+                log::info("FALKANA_GL_DRAW_DIAGNOSTIC frame={} draw_elements={} draw_arrays={} clear={} use_program={} bind_texture={} compile_shader={} link_program={}",
+                    cocosFrame,
+                    gDiagDrawElements.load(std::memory_order_relaxed) - drawsBefore,
+                    gDiagDrawArrays.load(std::memory_order_relaxed) - arraysBefore,
+                    gDiagClear.load(std::memory_order_relaxed) - clearsBefore,
+                    gDiagUseProgram.load(std::memory_order_relaxed) - programsBefore,
+                    gDiagBindTexture.load(std::memory_order_relaxed) - texturesBefore,
+                    gDiagCompileShader.load(std::memory_order_relaxed) - compilesBefore,
+                    gDiagLinkProgram.load(std::memory_order_relaxed) - linksBefore);
                 const auto currentContext = gAngle_eglGetCurrentContext
                     ? gAngle_eglGetCurrentContext() : EGL_NO_CONTEXT;
                 const auto currentSurface = gAngle_eglGetCurrentSurface
