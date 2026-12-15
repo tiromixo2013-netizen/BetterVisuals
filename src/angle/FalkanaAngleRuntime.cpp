@@ -2231,15 +2231,33 @@ void auditCocosEglGot() {
 
 
 void inspectCurrentContext() {
-    auto getDisplay = reinterpret_cast<GetCurrentDisplay>(dlsym(RTLD_DEFAULT, "eglGetCurrentDisplay"));
-    auto getContext = reinterpret_cast<GetCurrentContext>(dlsym(RTLD_DEFAULT, "eglGetCurrentContext"));
-    auto getSurface = reinterpret_cast<GetCurrentSurface>(dlsym(RTLD_DEFAULT, "eglGetCurrentSurface"));
-    auto queryApi = reinterpret_cast<QueryApi>(dlsym(RTLD_DEFAULT, "eglQueryAPI"));
-    auto queryString = reinterpret_cast<QueryString>(dlsym(RTLD_DEFAULT, "eglQueryString"));
-    auto getString = gAngleHandoffEnabled.load() ? reinterpret_cast<GetString>(gAngleGlGetString) : reinterpret_cast<GetString>(dlsym(RTLD_DEFAULT, "glGetString"));
-    auto getProc = reinterpret_cast<GetProcAddress>(dlsym(RTLD_DEFAULT, "eglGetProcAddress"));
+    // Never query an ANGLE dispatch table against a system-EGL context.
+    // The mod loads after the original Cocos context may already exist.
+    const bool angleContextCurrent = isAngleContextCurrentThread();
+    auto getDisplay = angleContextCurrent
+        ? reinterpret_cast<GetCurrentDisplay>(gAngle_eglGetCurrentDisplay)
+        : reinterpret_cast<GetCurrentDisplay>(dlsym(RTLD_DEFAULT, "eglGetCurrentDisplay"));
+    auto getContext = angleContextCurrent
+        ? reinterpret_cast<GetCurrentContext>(gAngle_eglGetCurrentContext)
+        : reinterpret_cast<GetCurrentContext>(dlsym(RTLD_DEFAULT, "eglGetCurrentContext"));
+    auto getSurface = angleContextCurrent
+        ? reinterpret_cast<GetCurrentSurface>(gAngle_eglGetCurrentSurface)
+        : reinterpret_cast<GetCurrentSurface>(dlsym(RTLD_DEFAULT, "eglGetCurrentSurface"));
+    auto queryApi = angleContextCurrent
+        ? reinterpret_cast<QueryApi>(gAngle_eglQueryAPI)
+        : reinterpret_cast<QueryApi>(dlsym(RTLD_DEFAULT, "eglQueryAPI"));
+    auto queryString = angleContextCurrent
+        ? reinterpret_cast<QueryString>(gAngle_eglQueryString)
+        : reinterpret_cast<QueryString>(dlsym(RTLD_DEFAULT, "eglQueryString"));
+    auto getString = angleContextCurrent
+        ? reinterpret_cast<GetString>(gAngleGlGetString)
+        : reinterpret_cast<GetString>(dlsym(RTLD_DEFAULT, "glGetString"));
+    auto getProc = angleContextCurrent
+        ? reinterpret_cast<GetProcAddress>(gAngle_eglGetProcAddress)
+        : reinterpret_cast<GetProcAddress>(dlsym(RTLD_DEFAULT, "eglGetProcAddress"));
     if (!getDisplay || !getContext || !getSurface || !queryString || !getString) {
-        log::warn("FALKANA_PROBE passive EGL/GL query exports unavailable");
+        log::warn("FALKANA_PROBE passive EGL/GL query exports unavailable backend={}",
+            angleContextCurrent ? "ANGLE_VULKAN" : "SYSTEM_PRE_HANDOFF_DIAGNOSTIC");
         return;
     }
 
@@ -2250,11 +2268,13 @@ void inspectCurrentContext() {
     const auto threadId = static_cast<long long>(syscall(SYS_gettid));
     const auto threadName = currentThreadName();
     const bool glThreadNameCandidate = isGlSurfaceViewThreadName(threadName);
-    log::info("FALKANA_GLTHREAD tid={} name={} glsurfaceview_name_candidate={} display={} context={} draw_surface={} client_api=0x{:x}",
+    log::info("FALKANA_GLTHREAD tid={} name={} glsurfaceview_name_candidate={} display={} context={} draw_surface={} client_api=0x{:x} backend={}",
               threadId, threadName, glThreadNameCandidate ? "yes" : "no",
-              display, context, drawSurface, clientApi);
+              display, context, drawSurface, clientApi,
+              angleContextCurrent ? "ANGLE_VULKAN" : "SYSTEM_PRE_HANDOFF_DIAGNOSTIC");
     if (!display || !context) {
-        log::warn("FALKANA_PROBE no current EGL context on Cocos render thread");
+        log::warn("FALKANA_PROBE no current EGL context on Cocos render thread backend={}",
+            angleContextCurrent ? "ANGLE_VULKAN" : "SYSTEM_PRE_HANDOFF_DIAGNOSTIC");
         return;
     }
 
@@ -2263,24 +2283,27 @@ void inspectCurrentContext() {
     const auto glVendor = reinterpret_cast<const char*>(getString(FALKANA_GL_VENDOR));
     const auto glRenderer = reinterpret_cast<const char*>(getString(FALKANA_GL_RENDERER));
     const auto glVersion = reinterpret_cast<const char*>(getString(FALKANA_GL_VERSION));
-    log::info("FALKANA_PROBE EGL_vendor={} EGL_version={}", eglVendor ? eglVendor : "unknown",
-              eglVersion ? eglVersion : "unknown");
-    log::info("FALKANA_PROBE GL_vendor={} renderer={} version={}", glVendor ? glVendor : "unknown",
-              glRenderer ? glRenderer : "unknown", glVersion ? glVersion : "unknown");
+    log::info("FALKANA_PROBE EGL_vendor={} EGL_version={} backend={}", eglVendor ? eglVendor : "unknown",
+              eglVersion ? eglVersion : "unknown",
+              angleContextCurrent ? "ANGLE_VULKAN" : "SYSTEM_PRE_HANDOFF_DIAGNOSTIC");
+    log::info("FALKANA_PROBE GL_vendor={} renderer={} version={} backend={}", glVendor ? glVendor : "unknown",
+              glRenderer ? glRenderer : "unknown", glVersion ? glVersion : "unknown",
+              angleContextCurrent ? "ANGLE_VULKAN" : "SYSTEM_PRE_HANDOFF_DIAGNOSTIC");
 
-    // Compare passive loader lookup with EGL proc lookup; neither pointer is called or patched.
+    // Compare backend-matched passive loader lookup with EGL proc lookup;
+    // neither pointer is called or patched.
     const char* probeNames[] = {"glDrawElements", "glDrawArrays", "glBindTexture", "glUseProgram"};
     for (const char* name : probeNames) {
-        void* direct = gAngleHandoffEnabled.load() ? dlsym(gAngleGlesHandle, name) : dlsym(RTLD_DEFAULT, name);
+        void* direct = angleContextCurrent ? dlsym(gAngleGlesHandle, name) : dlsym(RTLD_DEFAULT, name);
         void* viaEgl = getProc ? getProc(name) : nullptr;
-        Dl_info directInfo{}, eglInfo{};
+        Dl_info directInfo{}, procInfo{};
         const char* directOwner = symbolOwner(direct, directInfo);
-        const char* eglOwner = symbolOwner(viaEgl, eglInfo);        log::info("FALKANA_PROC symbol={} dlsym_owner={} egl_proc_owner={} same_address={}",
-                  name, directOwner, eglOwner,
-                  direct && viaEgl && direct == viaEgl ? "yes" : "no");
+        const char* procOwner = symbolOwner(viaEgl, procInfo);
+        log::info("FALKANA_PROBE GL_PROC name={} direct={} direct_owner={} egl_proc={} egl_owner={} same_pointer={} backend={}",
+                  name, direct, directOwner, viaEgl, procOwner, direct == viaEgl ? "yes" : "no",
+                  angleContextCurrent ? "ANGLE_VULKAN" : "SYSTEM_PRE_HANDOFF_DIAGNOSTIC");
     }
 }
-
 void auditLoadedAngleLibraries() {
 #if defined(RTLD_NOLOAD)
     struct LibraryProbe {
