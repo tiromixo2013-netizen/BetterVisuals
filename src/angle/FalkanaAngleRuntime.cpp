@@ -820,6 +820,12 @@ FWD(EGLBoolean,eglBindTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_
 FWD(EGLBoolean,eglReleaseTexImage,(EGLDisplay d,EGLSurface s,EGLint b),(d,s,b),EGL_FALSE)
 FWD(EGLBoolean,eglSwapInterval,(EGLDisplay d,EGLint i),(d,i),EGL_FALSE)
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY falkana_eglGetProcAddress(const char* n) {
+    const bool angleCandidate = gAngleStrictMode.load() && (isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
+    if (angleCandidate) {
+        if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_eglGetProcAddress) return gAngle_eglGetProcAddress(n);
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglGetProcAddress reason=ANGLE_DISPATCH_NOT_READY");
+        return nullptr;
+    }
     if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_eglGetProcAddress) return gAngle_eglGetProcAddress(n);
     return gSystem_eglGetProcAddress ? gSystem_eglGetProcAddress(n) : nullptr;
 }
@@ -828,8 +834,16 @@ bool patchCocosEglRelocations();
 bool rollbackCocosEglRelocations(const char* reason);
 
 EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c) {
+    const bool angleCandidate = gAngleStrictMode.load() && (isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
+    if (angleCandidate && !isAngleGameThread()) {
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglMakeCurrent reason=ANGLE_CONTEXT_NOT_ROUTED tid={}", static_cast<long long>(syscall(SYS_gettid)));
+        return EGL_FALSE;
+    }
     if (!isAngleGameThread()) return gSystem_eglMakeCurrent ? gSystem_eglMakeCurrent(d, draw, read, c) : EGL_FALSE;
-    if (!gAngle_eglMakeCurrent) return EGL_FALSE;
+    if (!gAngle_eglMakeCurrent) {
+        log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglMakeCurrent reason=ANGLE_ENTRYPOINT_MISSING");
+        return EGL_FALSE;
+    }
     EGLBoolean r = gAngle_eglMakeCurrent(d, draw, read, c);
     unsigned n = gAngleEglMakeCurrentCalls.fetch_add(1) + 1;
     if (n <= 4) log::info("FALKANA_ANGLE_EGL_CALL eglMakeCurrent call={} success={} display={} draw={} context={}", n, r == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), static_cast<void*>(draw), static_cast<void*>(c));
@@ -837,6 +851,9 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
         gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(d));
+        log::info("FALKANA_ANGLE_STRICT status=CONTEXT_ACTIVE backend=ANGLE_VULKAN display={} surface={} context={} tid={}",
+            static_cast<void*>(d), static_cast<void*>(draw), static_cast<void*>(c),
+            static_cast<long long>(syscall(SYS_gettid)));
         if (!gAngleGlesDispatchReady.load()) {
             if (!patchCocosGlesRelocations()) {
                 log::error("FALKANA_ANGLE_HANDOFF status=STOPPED reason=UNEXPECTED_POST_PREFLIGHT_GLES_PATCH_FAILURE");
@@ -1913,7 +1930,8 @@ void installTouchSafetyGuard() {
 
 class $modify(FalkanaProbeDirector, CCDirector) {
     void drawScene() {
-        static std::atomic<bool> reported{false};        if (!reported.exchange(true)) {
+        static std::atomic<bool> reported{false};
+        if (!reported.exchange(true)) {
             // Geode mods load after Android/Cocos has usually created its first EGL
             // context. Missing ANGLE swaps on the first draw is not a failure:
             // keep hooks alive so a later Activity/Surface recreation can be routed.
@@ -2034,6 +2052,15 @@ class $modify(FalkanaProbeDirector, CCDirector) {
                       gAngleGlesDispatchReady.load() ? "yes" : "no");
             auditLoadedAngleLibraries();
         }
+        if (gAngleStrictMode.load() && !isAngleGameThread()) {
+            static std::atomic<unsigned> blockedFrames{0};
+            const unsigned frame = blockedFrames.fetch_add(1) + 1;
+            if (frame <= 8 || frame % 300 == 0) {
+                log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED stage=COCOS_DRAW reason=GAME_CONTEXT_NOT_ANGLE frame={} tid={} thread={}",
+                    frame, static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+            }
+            return; // Do not let Geometry Dash render through system GLES in strict ANGLE mode.
+        }
         CCDirector::drawScene();
     }
 };
@@ -2061,5 +2088,5 @@ $on_mod(Loaded) {
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
 #endif
-    log::info("FALKANA_PROBE strict ANGLE routing: no system GLES fallback on Cocos GLThread; framework EGL remains isolated");
+    log::info("FALKANA_PROBE strict ANGLE routing: system GLES rendering is blocked until ANGLE context is current; framework EGL remains isolated");
 }
