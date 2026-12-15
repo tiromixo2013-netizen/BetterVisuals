@@ -86,6 +86,7 @@ assert "FALKANA_ANGLE_POST_MAKE_CURRENT" in source
 # The final Android compositor/scanout stage is verified only when the
 # platform exposes EGL_ANDROID_get_frame_timestamps through ANGLE.
 assert "EGL_ANDROID_get_frame_timestamps" in source
+assert "EGL_ANGLE_timestamp_surface_attribute" in source
 assert '"eglGetNextFrameIdANDROID"' in source
 assert '"eglGetFrameTimestampsANDROID"' in source
 assert '"eglQueryTimestampSupportedANDROID"' in source
