@@ -389,8 +389,8 @@
     "angle-vulkan-enabled": {
       "type": "bool",
       "name": "ANGLE Vulkan Backend (Experimental)",
-      "description": "Experimental Cocos-only EGL/GLES routing through the bundled ANGLE Vulkan runtime. OFF by default for a safe system GLES path; enable only to test ANGLE routing on a verified Cocos GLThread.",
-      "default": false,
+      "description": "STRICT experimental ANGLE Vulkan routing on the Cocos GL thread. No silent fallback to system GLES: if ANGLE cannot initialize, the game EGL call fails and the log reports the exact stage. Framework EGL calls remain isolated.",
+      "default": true,
       "platforms": [
         "android"
       ]
