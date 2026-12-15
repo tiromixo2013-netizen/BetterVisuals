@@ -704,9 +704,20 @@ bool rollbackGlesRelocationPatches(const char* reason);
 #define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_##name) return gAngle_##name args; return gSystem_##name ? gSystem_##name args : fallback; }
 EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
-    // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
-    // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
-    // identifies the game's EGL lifecycle.
+    const auto threadName = currentThreadName();
+    // Never lock the ANGLE routing identity to the first arbitrary EGL caller.
+    // Android may make EGL calls from UI/framework threads before Cocos' GLThread.
+    // Routing GLES on that early thread can pair ANGLE function pointers with a
+    // system-EGL context, which produces a black frame or invalid GL resources.
+    if (gAngleHandoffEnabled.load() && !isGlSurfaceViewThreadName(threadName)) {
+        static std::atomic<unsigned> skippedNonGlThread{0};
+        const unsigned event = skippedNonGlThread.fetch_add(1) + 1;
+        if (event <= 8) {
+            log::warn("FALKANA_ANGLE_ROUTE status=SYSTEM_FALLBACK reason=NOT_COCOS_GLTHREAD tid={} thread={} policy=WAIT_FOR_VERIFIED_GLTHREAD",
+                tid, threadName);
+        }
+        return gSystem_eglGetDisplay ? gSystem_eglGetDisplay(d) : EGL_NO_DISPLAY;
+    }
     if (gAngleHandoffEnabled.load()) {
         long long expected = 0;
         (void)gGlThreadTid.compare_exchange_strong(expected, tid);
