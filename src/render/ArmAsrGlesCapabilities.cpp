@@ -3,6 +3,7 @@
 #include "Gl.hpp"
 #include "GlStateGuard.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -74,6 +75,9 @@
 #endif
 #ifndef GL_MAX_SHADER_STORAGE_BLOCK_SIZE
 #define GL_MAX_SHADER_STORAGE_BLOCK_SIZE 0x90DE
+#endif
+#ifndef GL_MAX_UNIFORM_BLOCK_SIZE
+#define GL_MAX_UNIFORM_BLOCK_SIZE 0x8A30
 #endif
 #ifndef GL_NUM_EXTENSIONS
 #define GL_NUM_EXTENSIONS 0x821D
@@ -175,7 +179,7 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
     glActiveTexture(GL_TEXTURE0);
     gl::clearErrors();
 
-    constexpr std::size_t formatCount = 11;
+    constexpr std::size_t formatCount = 14;
     GLuint framebuffer = 0;
     std::array<GLuint, formatCount> textures{};
     glGenFramebuffers(1, &framebuffer);
@@ -208,9 +212,12 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
         gl::clearErrors();
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         for (std::size_t i = 0; i < attachments.size(); ++i) {
-            glBindTexture(GL_TEXTURE_2D, textures[5]);
+            const GLuint texture = i < 3 ? textures[11 + i] : textures[5];
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0,
+                GL_RGBA, GL_HALF_FLOAT, nullptr);
             glFramebufferTexture2D(GL_FRAMEBUFFER, attachments[i],
-                GL_TEXTURE_2D, textures[5], 0);
+                GL_TEXTURE_2D, texture, 0);
         }
         result.fourTargetFramebuffer =
             glGetError() == GL_NO_ERROR &&
