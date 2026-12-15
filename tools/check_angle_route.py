@@ -39,6 +39,9 @@ assert "egl_owner=ANGLE_VULKAN" in source
 assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in source
 assert "const bool angleDispatchReady = gAngleGlesDispatchReady.load();" in source
 assert "THREAD_ID_IS_DIAGNOSTIC_ONLY" in source
+assert "FALKANA_FRAME_CONTENT_PROBE" in source
+assert "logAngleFrameContentProbe(probeFrame)" in source
+assert "GL_FRAMEBUFFER_BINDING" in source or "0x8CA6" in source
 
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
 gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
