@@ -215,6 +215,7 @@ ArmAsrGlesCapabilities probeArmAsrGlesCapabilities() {
         };
         gl::clearErrors();
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glDrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
         for (std::size_t i = 0; i < attachments.size(); ++i) {
             const GLuint texture = i < 3 ? textures[11 + i] : textures[5];
             glBindTexture(GL_TEXTURE_2D, texture);
