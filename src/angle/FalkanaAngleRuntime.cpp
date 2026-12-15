@@ -1165,9 +1165,26 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call=eglMakeCurrent reason=ANGLE_ENTRYPOINT_MISSING");
         return EGL_FALSE;
     }
+    const EGLContext previousTrackedContext =
+        reinterpret_cast<EGLContext>(gCocosCurrentContext.load());
+    const EGLSurface previousTrackedSurface =
+        reinterpret_cast<EGLSurface>(gCocosCurrentSurface.load());
     EGLBoolean r = gAngle_eglMakeCurrent(d, draw, read, c);
     unsigned n = gAngleEglMakeCurrentCalls.fetch_add(1) + 1;
     const EGLContext current = gAngle_eglGetCurrentContext ? gAngle_eglGetCurrentContext() : EGL_NO_CONTEXT;
+    if (r == EGL_TRUE && c == EGL_NO_CONTEXT) {
+        gCocosCurrentContext.store(0);
+        gCocosCurrentSurface.store(0);
+        log::info("FALKANA_ANGLE_LIFECYCLE event=MAKE_CURRENT_UNBIND success=yes display={} previous_context={} previous_surface={} current_context={} tid={} thread={}",
+            static_cast<void*>(d), static_cast<void*>(previousTrackedContext),
+            static_cast<void*>(previousTrackedSurface), static_cast<void*>(current),
+            static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+    } else if (r != EGL_TRUE && (c == EGL_NO_CONTEXT || draw == EGL_NO_SURFACE)) {
+        const EGLint err = gAngle_eglGetError ? gAngle_eglGetError() : EGL_NOT_INITIALIZED;
+        log::error("FALKANA_ANGLE_LIFECYCLE event=MAKE_CURRENT_UNBIND success=no egl_error=0x{:x} display={} requested_context={} requested_draw_surface={} tid={} thread={}",
+            err, static_cast<void*>(d), static_cast<void*>(c), static_cast<void*>(draw),
+            static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+    }
     if (r == EGL_TRUE && c != EGL_NO_CONTEXT && current == c) {
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
