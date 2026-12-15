@@ -17,8 +17,10 @@ assert "GLTHREAD_ANGLE_OTHER_THREADS_SYSTEM_EGL" in install
 assert "gAngleHandoffEnabled.store(true)" in install
 assert "patchCocosEglRelocations()" not in install
 assert "isGlSurfaceViewThreadName(threadName)" in get_display
-assert "NOT_COCOS_GLTHREAD" in get_display
-assert "SYSTEM_FALLBACK" in get_display
+assert "FRAMEWORK_SYSTEM_EGL" in get_display
+assert "FALKANA_ANGLE_STRICT status=FAIL_CLOSED" in get_display
+assert "return EGL_NO_DISPLAY;" in get_display
+assert "FALLBACK_TO_SYSTEM" not in get_display
 assert "patchCocosGlesRelocations()" in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
 
