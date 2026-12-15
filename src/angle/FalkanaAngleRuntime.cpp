@@ -843,7 +843,7 @@ bool rollbackGlesRelocationPatches(const char* reason);
 
 #define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { \
     const bool angleExecutionThread = isAngleExecutionThread(); \
-    const bool angleCandidate = gAngleStrictMode.load() && (angleExecutionThread || isGlSurfaceViewThreadName(currentThreadName())); \
+    const bool angleCandidate = gAngleStrictMode.load() && (angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName())); \
     if (angleExecutionThread && gAngleHandoffEnabled.load() && gAngle_##name) return gAngle_##name args; \
     if (angleCandidate) { \
         log::error("FALKANA_ANGLE_STRICT status=FAIL_CLOSED egl_call={} reason=ANGLE_CONTEXT_NOT_CURRENT tid={}", #name, static_cast<long long>(syscall(SYS_gettid))); \
@@ -861,7 +861,7 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     // Android may make EGL calls from UI/framework threads before Cocos' GLThread.
     // Routing GLES on that early thread can pair ANGLE function pointers with a
     // system-EGL context, which produces a black frame or invalid GL resources.
-    if (gAngleStrictMode.load() && !isGlSurfaceViewThreadName(threadName)) {
+    if (gAngleStrictMode.load() && !isGlSurfaceViewThreadName(threadName) && !isAngleGameThread()) {
         static std::atomic<unsigned> skippedNonGlThread{0};
         const unsigned event = skippedNonGlThread.fetch_add(1) + 1;
         if (event <= 8) {
@@ -987,7 +987,7 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffersWithDamageEXT(EGLDisplay, EGLSurfac
 __eglMustCastToProperFunctionPointerType EGLAPIENTRY falkana_eglGetProcAddress(const char* n) {
     const bool angleExecutionThread = isAngleExecutionThread();
     const bool angleCandidate = gAngleStrictMode.load() &&
-        (angleExecutionThread || isGlSurfaceViewThreadName(currentThreadName()));
+        (angleExecutionThread || isAngleGameThread() || isGlSurfaceViewThreadName(currentThreadName()));
     if (angleExecutionThread && gAngleHandoffEnabled.load() && gAngle_eglGetProcAddress) {
         // EGL implementations commonly hand clients cached function pointers from
         // eglGetProcAddress. Return our presentation trampolines for every swap
