@@ -83,6 +83,16 @@ assert "FALKANA_ANGLE_WINDOW_SURFACE" in source
 # After EGL make-current, independently verify the actual current display,
 # draw/read surfaces, context, and drawable dimensions against the native window.
 assert "FALKANA_ANGLE_POST_MAKE_CURRENT" in source
+# The final Android compositor/scanout stage is verified only when the
+# platform exposes EGL_ANDROID_get_frame_timestamps through ANGLE.
+assert "EGL_ANDROID_get_frame_timestamps" in source
+assert '"eglGetNextFrameIdANDROID"' in source
+assert '"eglGetFrameTimestampsANDROID"' in source
+assert '"eglQueryTimestampSupportedANDROID"' in source
+assert "EGL_DISPLAY_PRESENT_TIME_ANDROID" in source or "kDisplayPresentTimeAndroid" in source
+assert "DISPLAY_PRESENT_CONFIRMED" in source
+assert "gAnglePendingFrameIds" in source
+assert "gAngleGetFrameTimestampSupportedAndroid" not in source
 assert "gAngle_eglGetCurrentDisplay()" in source
 assert "gAngle_eglGetCurrentSurface(EGL_DRAW)" in source
 assert "gAngle_eglGetCurrentSurface(EGL_READ)" in source
