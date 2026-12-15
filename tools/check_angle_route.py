@@ -39,7 +39,8 @@ assert "FALKANA_ANGLE_LIFECYCLE event=MAKE_CURRENT_UNBIND" in source
 assert "FALKANA_ANGLE_LIFECYCLE event=TERMINATE_DISPLAY" in source
 assert "const bool angleContextCurrent = isAngleContextCurrentThread();" in source
 assert "SYSTEM_PRE_HANDOFF_DIAGNOSTIC" in source
-assert "angleContextCurrent ? reinterpret_cast<GetString>(gAngleGlGetString)" in source
+assert "auto getString = angleContextCurrent" in source
+assert "reinterpret_cast<GetString>(gAngleGlGetString)" in source
 assert "angleContextCurrent ? dlsym(gAngleGlesHandle, name)" in source
 assert "FALKANA_ANGLE_BACKEND_PROBE status=CONTEXT_VERIFIED backend=ANGLE_VULKAN" in source
 assert "FALKANA_ANGLE_EGL_INITIALIZE success=" in source
