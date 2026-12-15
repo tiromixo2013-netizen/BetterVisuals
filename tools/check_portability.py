@@ -23,6 +23,9 @@ ANDROID_VULKAN_FILES = {
 }
 
 OPTIONAL_GLES3_FILES = {
+    # Capability-only probes use sized GLES 3.x formats to test real FBO support.
+    "src/render/ArmAsrGlesCapabilities.cpp",
+    "src/render/ArmAsrGlesCapabilities.hpp",
     "src/render/ArmAsrGlesFragmentExecutor.cpp",
     "src/render/ArmAsrGlesTransferExecutor.cpp",
     "src/render/ArmAsrGlesImageBinder.hpp",
