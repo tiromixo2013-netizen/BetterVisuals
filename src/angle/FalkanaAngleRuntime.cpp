@@ -403,10 +403,14 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
     const bool glThreadCandidate = isGlSurfaceViewThreadName(threadName);
     int nw = 0, nh = 0, nf = 0, sw = 0, sh = 0;
     int red = 0, green = 0, blue = 0, alpha = 0, depth = 0, stencil = 0;
+    int renderBuffer = -1, swapBehavior = -1;
     EGLint value = 0;
+    EGLint renderBufferOk = EGL_FALSE, swapBehaviorOk = EGL_FALSE;
     if (surface != EGL_NO_SURFACE) {
         (void)eglQuerySurface(display, surface, EGL_WIDTH, &sw);
         (void)eglQuerySurface(display, surface, EGL_HEIGHT, &sh);
+        renderBufferOk = eglQuerySurface(display, surface, EGL_RENDER_BUFFER, &renderBuffer);
+        swapBehaviorOk = eglQuerySurface(display, surface, EGL_SWAP_BEHAVIOR, &swapBehavior);
     }
     if (config) {
         if (eglGetConfigAttrib(display, config, EGL_RED_SIZE, &value)) red = value;
@@ -417,11 +421,31 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
         if (eglGetConfigAttrib(display, config, EGL_STENCIL_SIZE, &value)) stencil = value;
     }
 #if defined(GEODE_IS_ANDROID64)
+    int nwQuery = -1, nhQuery = -1, formatQuery = -1;
+    int minUndequeued = -1, queuesToComposer = -1, consumerBehind = -1;
+    int consumerUsage = -1, defaultDataspace = -1, bufferAge = -1, transformHint = -1;
+    int qWidth = -1, qHeight = -1, qFormat = -1, qMinUndequeued = -1;
+    int qQueuesToComposer = -1, qConsumerBehind = -1, qConsumerUsage = -1;
+    int qDefaultDataspace = -1, qBufferAge = -1, qTransformHint = -1;
     if (window) {
         auto* nativeWindow = reinterpret_cast<ANativeWindow*>(window);
         nw = ANativeWindow_getWidth(nativeWindow);
         nh = ANativeWindow_getHeight(nativeWindow);
         nf = ANativeWindow_getFormat(nativeWindow);
+        // ANativeWindow_query is read-only. Query IDs follow the public NDK
+        // native-window contract: width=0, height=1, format=2,
+        // min-undequeued=3, queues-to-composer=4, consumer-behind=5,
+        // consumer-usage=6, default-dataspace=7, buffer-age=8, transform-hint=11.
+        qWidth = ANativeWindow_query(nativeWindow, 0, &nwQuery);
+        qHeight = ANativeWindow_query(nativeWindow, 1, &nhQuery);
+        qFormat = ANativeWindow_query(nativeWindow, 2, &formatQuery);
+        qMinUndequeued = ANativeWindow_query(nativeWindow, 3, &minUndequeued);
+        qQueuesToComposer = ANativeWindow_query(nativeWindow, 4, &queuesToComposer);
+        qConsumerBehind = ANativeWindow_query(nativeWindow, 5, &consumerBehind);
+        qConsumerUsage = ANativeWindow_query(nativeWindow, 6, &consumerUsage);
+        qDefaultDataspace = ANativeWindow_query(nativeWindow, 7, &defaultDataspace);
+        qBufferAge = ANativeWindow_query(nativeWindow, 8, &bufferAge);
+        qTransformHint = ANativeWindow_query(nativeWindow, 11, &transformHint);
     }
 #endif
     const auto currentContext = eglGetCurrentContext();
@@ -449,9 +473,20 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
             glThreadCandidate ? "yes" : "no", static_cast<void*>(display),
             static_cast<void*>(config), static_cast<void*>(window), nw, nh, nf,
             static_cast<void*>(surface), sw, sh, static_cast<void*>(currentContext));
-        log::info("FALKANA_EGL_WINDOW_CONFIG event={} rgba={}/{}/{}/{} depth={} stencil={} egl_vendor={} egl_version={}",
+        log::info("FALKANA_EGL_WINDOW_CONFIG event={} rgba={}/{}/{}/{} depth={} stencil={} egl_vendor={} egl_version={} render_buffer={} render_buffer_query={} swap_behavior={} swap_behavior_query={}",
             count, red, green, blue, alpha, depth, stencil,
-            eglVendor ? eglVendor : "unknown", eglVersion ? eglVersion : "unknown");
+            eglVendor ? eglVendor : "unknown", eglVersion ? eglVersion : "unknown",
+            renderBuffer, renderBufferOk == EGL_TRUE ? "ok" : "fail",
+            swapBehavior, swapBehaviorOk == EGL_TRUE ? "ok" : "fail");
+        if (window) {
+            log::info("FALKANA_NATIVE_WINDOW_QUEUE event={} direct={}x{} format={} query_status={}/{}/{} query_values={}x{} format={} min_undequeued={} queues_to_composer={} consumer_running_behind={} consumer_usage=0x{:x} default_dataspace={} buffer_age={} transform_hint={} query_results={}/{}/{}/{}/{}/{}/{}/{}/{}/{}",
+                count, nw, nh, nf, qWidth, qHeight, qFormat, nwQuery, nhQuery, formatQuery,
+                minUndequeued, queuesToComposer, consumerBehind,
+                static_cast<unsigned>(consumerUsage), defaultDataspace, bufferAge, transformHint,
+                qMinUndequeued, qQueuesToComposer, qConsumerBehind, qConsumerUsage,
+                qDefaultDataspace, qBufferAge, qTransformHint,
+                qWidth, qHeight, qFormat);
+        }
     }
     return surface;
 }
