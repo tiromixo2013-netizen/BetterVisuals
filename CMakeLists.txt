@@ -39,6 +39,19 @@ add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
 if (ANDROID)
     # Native GLES path: no ANGLE runtime, Vulkan device, or Vulkan loader dependency.
+    # Patch the pinned FSR2 auto-exposure UAV before configuring Arm ASR: GLES
+    # requires RGBA32F for this image's read/modify/write shader access.
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/arm_asr_gles/apply_gles_format_workarounds.py
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        RESULT_VARIABLE ARM_ASR_GLES_PATCH_RESULT
+    )
+    if (NOT ARM_ASR_GLES_PATCH_RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to apply Arm ASR GLES format workarounds")
+    endif()
+
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
         "Build Arm ASR API without its standalone Vulkan backend" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
