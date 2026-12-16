@@ -45,7 +45,7 @@ jobs:
 
       - name: Test Arm ASR GLES shader catalog
         run: |
-          c++ -std=c++23 -I. -Ithird_party/ArmASR/include \
+          c++ -std=c++23 -I. -Isrc/render -Ithird_party/ArmASR/include \
             src/render/ArmAsrGlesShaderCatalog.cpp \
             tools/arm_asr_gles/shader_catalog_test.cpp \
             -o /tmp/arm-asr-gles-shader-catalog-test
