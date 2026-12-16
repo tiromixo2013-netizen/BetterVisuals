@@ -731,10 +731,11 @@ bool rollbackGlesRelocationPatches(const char* reason);
 #define FWD(ret, name, params, args, fallback) ret EGLAPIENTRY falkana_##name params { if (gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_##name) return gAngle_##name args; return gSystem_##name ? gSystem_##name args : fallback; }
 EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     const auto tid = static_cast<long long>(syscall(SYS_gettid));
-    // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
-    // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
-    // identifies the game's EGL lifecycle.
-    if (gAngleHandoffEnabled.load()) {
+    const auto threadName = currentThreadName();
+    // EGL hooks are process-wide. Never let an Android framework/UI caller
+    // become the ANGLE owner just because it happened to call eglGetDisplay
+    // first; only the actual GLSurfaceView GLThread may claim the game route.
+    if (gAngleHandoffEnabled.load() && isGlSurfaceViewThreadName(threadName)) {
         long long expected = 0;
         (void)gGlThreadTid.compare_exchange_strong(expected, tid);
         long long firstExpected = 0;
@@ -1040,13 +1041,12 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
         gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(d));
+        // GLES relocations are committed transactionally in falkana_eglGetDisplay
+        // before ANGLE returns a display to Cocos. Never attempt a late patch here:
+        // the ANGLE context is already current and a failure cannot be rolled back
+        // by returning EGL_FALSE from this point.
         if (!gAngleGlesDispatchReady.load()) {
-            if (!patchCocosGlesRelocations()) {
-                log::error("FALKANA_ANGLE_HANDOFF status=STOPPED reason=UNEXPECTED_POST_PREFLIGHT_GLES_PATCH_FAILURE");
-                return EGL_FALSE;
-            }
-            gAngleGlesDispatchReady.store(true);
-            log::info("FALKANA_ANGLE_HANDOFF status=GLES_DISPATCH_READY timing=AFTER_ANGLE_EGL_MAKE_CURRENT_BEFORE_COCOS_RENDERER_CALLBACK");
+            log::error("FALKANA_ANGLE_HANDOFF invariant=VIOLATION reason=GLES_DISPATCH_NOT_READY_AFTER_PRE_CONTEXT_PREFLIGHT");
         }
     }
     return r;
@@ -1764,7 +1764,9 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
-    runFullGraphicsStateCapture(d, s);
+    // Keep the first-present path free of deep GL readback/finish diagnostics.
+    // These diagnostics are query/read-only, but glFinish + default-FBO readback
+    // can stall presentation on mobile; run them only in a dedicated diagnostic build.
     inspectAnglePresentationState(d, s);
     // Correlate ANGLE swaps with Android's compositor-side frame timestamps.
     // This is query-only and does not alter the native window or swap behavior.
@@ -1773,7 +1775,7 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
 #endif
     // Diagnostic-only branch: sample the window framebuffer and flash red
     // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
-    runRedScreenPixelProbe(d, s);
+    // Red-screen pixel probe intentionally disabled in release routing: it mutates the game's default framebuffer.
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
 #if defined(GEODE_IS_ANDROID64)
     endAndroidPresentationProbe(androidFrameId, r);

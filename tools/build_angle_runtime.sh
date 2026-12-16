@@ -37,6 +37,41 @@ git checkout --detach "$ANGLE_SHA"
 echo "FALKANA_ANGLE_SOURCE_COMMIT=$ANGLE_SHA"
 
 python3 scripts/bootstrap.py
+
+# Deterministic Android SDK dependency resolution for reproducible ARM64 builds.
+# ANGLE DEPS currently refers to cmdline-tools via the non-unique tag
+# version:24.0.0. Resolve all matching CIPD instances and pin the newest
+# immutable instance ID before gclient sync. This avoids CIPD's ambiguous-tag
+# failure without skipping Android SDK dependencies.
+CIPD_PACKAGE="chromium/third_party/android_sdk/public/cmdline-tools/linux"
+CIPD_SEARCH_JSON="$(mktemp)"
+cipd search "$CIPD_PACKAGE" -tag "version:24.0.0" -json-output "$CIPD_SEARCH_JSON"
+CIPD_INSTANCE_ID="$(python3 - "$CIPD_SEARCH_JSON" <<'PY'
+import json, re, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+items = data.get("result") or []
+ids = [item.get("instance_id", "") for item in items]
+ids = [value for value in ids if re.fullmatch(r"[A-Za-z0-9_-]{40,64}", value)]
+if not ids:
+    raise SystemExit("No immutable CIPD instance found for cmdline-tools version:24.0.0")
+print(ids[0])
+PY
+)"
+rm -f "$CIPD_SEARCH_JSON"
+python3 - "$CIPD_INSTANCE_ID" <<'PY'
+from pathlib import Path
+import re, sys
+pin = sys.argv[1]
+path = Path("DEPS")
+text = path.read_text()
+pattern = r"('package': 'chromium/third_party/android_sdk/public/cmdline-tools/\$\{\{os\}\}',\s*'version': )'version:24\.0\.0'"
+updated, count = re.subn(pattern, lambda m: m.group(1) + repr(pin), text)
+if count != 1:
+    raise SystemExit(f"Expected exactly one cmdline-tools DEPS entry, found {count}")
+path.write_text(updated)
+print(f"FALKANA_CIPD_CMDLINE_TOOLS_PIN={pin}")
+PY
 python3 - <<'PY'
 from pathlib import Path
 p = Path(".gclient")
