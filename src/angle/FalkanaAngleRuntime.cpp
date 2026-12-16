@@ -1764,7 +1764,9 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
         return gSystem_eglSwapBuffers ? gSystem_eglSwapBuffers(d, s) : EGL_FALSE;
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
-    runFullGraphicsStateCapture(d, s);
+    // Keep the first-present path free of deep GL readback/finish diagnostics.
+    // These diagnostics are query/read-only, but glFinish + default-FBO readback
+    // can stall presentation on mobile; run them only in a dedicated diagnostic build.
     inspectAnglePresentationState(d, s);
     // Correlate ANGLE swaps with Android's compositor-side frame timestamps.
     // This is query-only and does not alter the native window or swap behavior.
