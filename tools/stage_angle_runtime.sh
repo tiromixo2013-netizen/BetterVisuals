@@ -11,6 +11,7 @@ LICENSE_BASE="https://android.googlesource.com/platform/external/angle/+/$ANGLE_
 DEST="${1:-resources/angle}"
 
 mkdir -p "$DEST"
+echo "FALKANA_ANGLE_RUNTIME_REV=$ANGLE_RUNTIME_REV"
 for library in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeature_support_angle.so; do
     echo "Fetching pinned ANGLE runtime: $library"
     curl --fail --location --retry 3 --silent --show-error \
@@ -18,11 +19,16 @@ for library in libEGL_angle.so libGLESv2_angle.so libGLESv1_CM_angle.so libfeatu
     test -s "$DEST/$library"
     readelf -h "$DEST/$library" | grep -q 'Class:.*ELF64'
     readelf -h "$DEST/$library" | grep -q 'Machine:.*AArch64'
+    sha256sum "$DEST/$library"
 done
+
+# The GLESv2 runtime must retain its Vulkan loader dependency; do not silently ship a GLES-only build.
+readelf -d "$DEST/libGLESv2_angle.so" | grep -q "libvulkan.so"
 
 # Include the upstream ANGLE license text with the bundled prebuilts.
 curl --fail --location --retry 3 --silent --show-error \
     "$LICENSE_BASE/LICENSE?format=TEXT" | base64 --decode > "$DEST/ANGLE-LICENSE"
 test -s "$DEST/ANGLE-LICENSE"
 
+echo "FALKANA_ANGLE_RUNTIME_VULKAN_LINK=PASS"
 echo "FALKANA_ANGLE_RUNTIME_RESOURCES=PASS"
