@@ -40,7 +40,7 @@ add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 if (ANDROID)
     # Native GLES path: no ANGLE runtime, Vulkan device, or Vulkan loader dependency.
     # Patch the pinned FSR2 auto-exposure UAV before configuring Arm ASR:
-    # match the shader's rg32f read/write qualifier with an RG32F resource.
+    # store its two scalar values in adjacent R32F texels for GLES image access.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     execute_process(
         COMMAND ${Python3_EXECUTABLE}
