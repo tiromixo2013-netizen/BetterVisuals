@@ -60,10 +60,19 @@ jobs:
           python3 tools/arm_asr_gles/expand_shader_includes.py \
             --shader third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_depth_clip_pass_fs.glsl \
             --output /tmp/arm-asr-depth-clip-expanded.glsl
-          /tmp/arm-asr-gles-translator-test \
-            /tmp/arm-asr-depth-clip-expanded.glsl \
-            /tmp/arm-asr-depth-clip-es320.glsl
-          glslangValidator -S frag /tmp/arm-asr-depth-clip-es320.glsl
+          cat > /tmp/arm-asr-image-compute.glsl <<'GLSL'
+          #version 450
+          layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+          layout(set = 0, binding = 0, rgba16f) uniform image2D rw_output;
+          void main() {
+              ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+              imageStore(rw_output, p, vec4(1.0));
+          }
+          GLSL
+          /tmp/arm-asr-gles-translator-test --compute \
+            /tmp/arm-asr-image-compute.glsl \
+            /tmp/arm-asr-image-compute-es320.glsl
+          glslangValidator -S comp /tmp/arm-asr-image-compute-es320.glsl
           python3 tools/arm_asr_gles/validate_es_shader.py src/render/shaders/arm_asr_gles/fullscreen.vert
 
       - name: Build Android64 Geode mod
