@@ -116,10 +116,12 @@ jobs:
           # Arm's FSR2 context explicitly substitutes R16F and R8 UAV
           # resources with R32F on GLES 3.2 (see ffxm_fsr2.cpp).
           # Keep shader image qualifiers consistent with those allocations.
-          if "layout(r16f)" not in source or "layout(r8)" not in source:
+          if ", r16f)" not in source or ", r8)" not in source:
               raise SystemExit("expected GLES fallback image formats not found")
-          source = source.replace("layout(r16f)", "layout(r32f)")
-          source = source.replace("layout(r8)", "layout(r32f)")
+          # The upstream declarations spell formats after the binding list,
+          # e.g. "layout (set=..., binding=..., r16f)".
+          source = source.replace(", r16f)", ", r32f)")
+          source = source.replace(", r8)", ", r32f)")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
