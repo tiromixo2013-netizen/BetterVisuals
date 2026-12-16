@@ -120,7 +120,7 @@ jobs:
             /tmp/arm-asr-luma-fp32-es320.glsl
           if ! glslangValidator -S comp /tmp/arm-asr-luma-fp32-es320.glsl; then
             echo "::group::SPD GLSL failure context"
-            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '1608,1642p'
+            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '10768,10792p'
             grep -nE 'bitfieldExtract|^[[:space:]]*#(if|elif|else|endif)' /tmp/arm-asr-luma-fp32-es320.glsl | tail -80
             echo "::endgroup::"
             exit 1
