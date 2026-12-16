@@ -31,6 +31,11 @@ public:
     // the result; the caller must bind each reported texture/sampler pair.
     static ArmAsrGlesShaderTranslation translateFragment(
         std::string_view vulkanGlsl);
+
+    // Conservative GLES 3.2 compute dialect adapter. Supports image load/store
+    // and workgroup layouts; separate texture/sampler resources remain rejected.
+    static ArmAsrGlesShaderTranslation translateCompute(
+        std::string_view vulkanGlsl);
 };
 
 } // namespace bv::render
