@@ -106,8 +106,11 @@ jobs:
           )
           if "FfxUInt32 ffxmBitfieldExtract(" not in source:
               raise SystemExit("upstream unsigned bitfieldExtract wrapper not found")
-          # Rename Arm helper to avoid the GLES built-in name collision.
-          source = source.replace("bitfieldInsert(", "ffxmBitfieldInsert(")
+          # Rename only Arm's three-argument wrapper declaration. Keep GLSL
+          # four-argument bitfieldInsert built-in calls unchanged.
+          source = source.replace(
+              "FfxUInt32 bitfieldInsert(", "FfxUInt32 ffxmBitfieldInsert(", 1
+          )
           if "FfxUInt32 ffxmBitfieldInsert(" not in source:
               raise SystemExit("upstream bitfieldInsert helper not found")
           path.write_text(source)
