@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Apply the pinned Arm FSR2 GLES exposure-image format workaround.
+"""Apply narrowly scoped GLES 3.2 workarounds to the pinned Arm FSR2 sources.
 
-GLES 3.2 requires the auto-exposure image format to match the shader's
-read/write image qualifier. The upstream shader uses rg32f for read/modify/
-write access, but the resource workaround allocated RGBA16F. Allocate the
-1x1 resource as RG32F instead; this matches the shader exactly and avoids
-unsupported RGBA16F read/write image access.
+GLES image load/store does not permit the upstream two-component exposure
+image to be declared as a general read/write rg32f image. Represent the two
+exposure floats as two adjacent R32F texels instead. The helper API remains
+FfxFloat32x2, so the FSR2 algorithm still reads and writes the same two values.
 """
 from __future__ import annotations
 
@@ -16,39 +15,74 @@ import sys
 def replace_exact(path: Path, old: str, new: str, expected: int = 1) -> None:
     source = path.read_text(encoding="utf-8")
     old_count = source.count(old)
+    new_count = source.count(new)
     if old_count == expected:
         path.write_text(source.replace(old, new), encoding="utf-8")
         return
-    if source.count(new) >= expected and old_count == 0:
+    if old_count == 0 and new_count >= expected:
         return
     raise RuntimeError(
-        f"{path}: expected {expected} occurrence(s) of target source; "
-        f"found old={old_count}, new={source.count(new)}"
+        f"{path}: expected {expected} occurrence(s); found old={old_count}, new={new_count}"
     )
 
 
 def main() -> int:
     root = Path(__file__).resolve().parents[2] / "third_party" / "ArmASR"
+    callbacks = root / "include/gpu/fsr2/ffxm_fsr2_callbacks_glsl.h"
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
-    if not fsr2_cpp.is_file():
+    if not callbacks.is_file() or not fsr2_cpp.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
+
+    replace_exact(
+        callbacks,
+        "#if FFXM_SHADER_PLATFORM_GLES_3_2\n"
+        "#define FFXM_UAV_RG_QUALIFIER rg32f\n"
+        "#else\n"
+        "#define FFXM_UAV_RG_QUALIFIER rgba32f\n"
+        "#endif",
+        "#if FFXM_SHADER_PLATFORM_GLES_3_2\n"
+        "#define FFXM_UAV_RG_QUALIFIER rg32f\n"
+        "#define FFXM_UAV_AUTO_EXPOSURE_QUALIFIER r32f\n"
+        "#else\n"
+        "#define FFXM_UAV_RG_QUALIFIER rgba32f\n"
+        "#define FFXM_UAV_AUTO_EXPOSURE_QUALIFIER rgba32f\n"
+        "#endif",
+    )
+    replace_exact(
+        callbacks,
+        "FSR2_BIND_UAV_AUTO_EXPOSURE, FFXM_UAV_RG_QUALIFIER",
+        "FSR2_BIND_UAV_AUTO_EXPOSURE, FFXM_UAV_AUTO_EXPOSURE_QUALIFIER",
+    )
+    replace_exact(
+        callbacks,
+        "return imageLoad(rw_auto_exposure, ivec2(0, 0)).xy;",
+        "return FfxFloat32x2(\n"
+        "        imageLoad(rw_auto_exposure, ivec2(0, 0)).x,\n"
+        "        imageLoad(rw_auto_exposure, ivec2(1, 0)).x);",
+    )
+    replace_exact(
+        callbacks,
+        "imageStore(rw_auto_exposure, ivec2(0, 0), vec4(value, 0.0f, 0.0f));",
+        "imageStore(rw_auto_exposure, ivec2(0, 0), vec4(value.x, 0.0f, 0.0f, 0.0f));\n"
+        "    imageStore(rw_auto_exposure, ivec2(1, 0), vec4(value.y, 0.0f, 0.0f, 0.0f));",
+    )
 
     replace_exact(
         fsr2_cpp,
         "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
         "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
-        "const FfxmSurfaceFormat formatRG32FWorkaround = isOpenGLES ? "
-        "FFXM_SURFACE_FORMAT_R32G32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
+        "const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
+        "FFXM_SURFACE_FORMAT_R32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
     )
     replace_exact(
         fsr2_cpp,
-        "formatRG16FWorkaround",
-        "formatRG32FWorkaround",
+        "formatRG16FWorkaround, 1, 1, 1",
+        "formatAutoExposureWorkaround, (isOpenGLES ? 2 : 1), 1, 1",
         expected=2,
     )
 
-    print("Applied Arm FSR2 GLES auto-exposure RGBA32F read/write workaround")
+    print("Applied Arm FSR2 GLES R32F two-texel auto-exposure workaround")
     return 0
 
 
