@@ -1,4 +1,4 @@
-#include "UnifiedVulkanResourceManager.hpp"
+#include "UnifiedVulkanResourceManager.hpp"\n\n#include <algorithm>
 
 namespace bv::render {
 
@@ -100,6 +100,30 @@ bool UnifiedVulkanResourceManager::updateResourceState(
     return true;
 }
 
+bool UnifiedVulkanResourceManager::updateBufferState(
+    ResourceId id, VkAccessFlags access, VkPipelineStageFlags stage,
+    std::uint32_t queueFamily, std::uint64_t frameId, std::string& error
+) {
+    std::lock_guard lock(m_mutex);
+    auto it = m_resources.find(id);
+    if (it == m_resources.end()) {
+        error = "Unknown resource ID.";
+        return false;
+    }
+    auto& desc = it->second.snapshot.desc;
+    if (desc.kind != Kind::Buffer && desc.kind != Kind::MotionVectors) {
+        error = "Buffer state updates require a buffer resource.";
+        return false;
+    }
+    desc.access = access;
+    desc.stage = stage;
+    desc.queueFamily = queueFamily;
+    desc.frameId = frameId;
+    ++it->second.snapshot.generation;
+    error.clear();
+    return true;
+}
+
 bool UnifiedVulkanResourceManager::acquireRead(
     ResourceId id, ResourceSnapshot& out, std::string& error
 ) {
@@ -142,6 +166,102 @@ bool UnifiedVulkanResourceManager::registerTechnology(
     m_technologies.emplace(requirements.id, requirements);
     error.clear();
     return true;
+}
+
+bool UnifiedVulkanResourceManager::addFramePass(
+    FramePass const& pass, std::string& error
+) {
+    std::lock_guard lock(m_mutex);
+    if (pass.id == 0 || pass.technology == 0) {
+        error = "Frame pass and technology IDs must be non-zero.";
+        return false;
+    }
+    if (!m_technologies.contains(pass.technology)) {
+        error = "Frame pass technology is not registered.";
+        return false;
+    }
+    if (std::any_of(m_passes.begin(), m_passes.end(),
+            [&](FramePass const& existing) { return existing.id == pass.id; })) {
+        error = "Frame pass ID is already registered.";
+        return false;
+    }
+    if (pass.resources.empty()) {
+        error = "Frame pass must declare at least one resource dependency.";
+        return false;
+    }
+    for (auto const& use : pass.resources) {
+        if (use.resource == 0 || !m_resources.contains(use.resource)) {
+            error = "Frame pass references an unknown resource.";
+            return false;
+        }
+    }
+    m_passes.push_back(pass);
+    error.clear();
+    return true;
+}
+
+bool UnifiedVulkanResourceManager::buildExecutionOrder(
+    std::vector<std::uint32_t>& orderedPassIds, std::string& error
+) const {
+    std::lock_guard lock(m_mutex);
+    orderedPassIds.clear();
+    const std::size_t count = m_passes.size();
+    std::vector<std::vector<std::size_t>> edges(count);
+    std::vector<std::size_t> indegree(count, 0);
+    std::unordered_map<ResourceId, std::size_t> lastWriter;
+    std::unordered_map<ResourceId, std::vector<std::size_t>> readers;
+
+    auto addEdge = [&](std::size_t from, std::size_t to) {
+        if (from == to) return;
+        auto& outgoing = edges[from];
+        if (std::find(outgoing.begin(), outgoing.end(), to) == outgoing.end()) {
+            outgoing.push_back(to);
+            ++indegree[to];
+        }
+    };
+
+    for (std::size_t i = 0; i < count; ++i) {
+        for (auto const& use : m_passes[i].resources) {
+            auto writer = lastWriter.find(use.resource);
+            if (writer != lastWriter.end()) addEdge(writer->second, i);
+
+            bool const writes = use.mode == AccessMode::Write || use.mode == AccessMode::ReadWrite;
+            bool const reads = use.mode == AccessMode::Read || use.mode == AccessMode::ReadWrite;
+            if (writes) {
+                auto priorReaders = readers.find(use.resource);
+                if (priorReaders != readers.end()) {
+                    for (auto reader : priorReaders->second) addEdge(reader, i);
+                    priorReaders->second.clear();
+                }
+                lastWriter[use.resource] = i;
+            } else if (reads) {
+                readers[use.resource].push_back(i);
+            }
+        }
+    }
+
+    std::vector<bool> emitted(count, false);
+    for (std::size_t emittedCount = 0; emittedCount < count; ++emittedCount) {
+        std::size_t next = count;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!emitted[i] && indegree[i] == 0) { next = i; break; }
+        }
+        if (next == count) {
+            orderedPassIds.clear();
+            error = "Frame graph contains a dependency cycle.";
+            return false;
+        }
+        emitted[next] = true;
+        orderedPassIds.push_back(m_passes[next].id);
+        for (auto target : edges[next]) --indegree[target];
+    }
+    error.clear();
+    return true;
+}
+
+void UnifiedVulkanResourceManager::clearFramePasses() {
+    std::lock_guard lock(m_mutex);
+    m_passes.clear();
 }
 
 bool UnifiedVulkanResourceManager::publishAuxiliaryFrame(
@@ -215,7 +335,7 @@ void UnifiedVulkanResourceManager::invalidateHistory() {
 void UnifiedVulkanResourceManager::clear() {
     std::lock_guard lock(m_mutex);
     m_resources.clear();
-    m_technologies.clear();
+    m_technologies.clear();\n    m_passes.clear();
     m_auxiliary = {};
     m_historyValid = false;
     // Keep borrowed device binding: this manager does not own the handles.
