@@ -155,3 +155,26 @@ The manager interface must allow these consumers to declare optional shared inpu
 - Spatial-only filters such as CAS or simple nearest/bilinear scaling: no forced dependency on motion or depth.
 
 Registration as a possible consumer does not mean the algorithm already supports these inputs. Each adapter must declare its real shader/backend bindings, and the manager must not invent unsupported inputs or claim an algorithm benefits from data it does not read.
+
+
+## Initial manager-core implementation status
+
+The branch now contains `src/render/UnifiedVulkanResourceManager.hpp/.cpp`. This is an initial metadata/registry core, not yet a completed ANGLE interop or frame-graph implementation.
+
+Implemented in this core:
+- one borrowed-device context (no device/instance/queue creation or destruction);
+- borrowed-resource registration with stable IDs and generations;
+- image state metadata updates and read leases;
+- technology requirement registration;
+- one shared per-frame auxiliary-data publication point for existing motion-history and proxy-depth-history providers;
+- quality gates that prevent consumers requiring per-pixel motion or geometric depth from silently accepting the current approximations;
+- explicit history invalidation and fail-closed errors.
+
+Not implemented or proven yet:
+- a supported way to obtain the exact `VkDevice` / queues and shared images from the audited ANGLE binaries;
+- actual Vulkan semaphore/barrier submission and queue ownership transfer;
+- Vulkan allocation/import/export and lifetime callbacks;
+- wiring the existing `MotionVectorHistory` and `DepthProxyHistory` producers into the manager at the frame hooks;
+- native Vulkan technology adapters, frame-graph scheduling, output handoff, Android build and device runtime verification.
+
+The manager core intentionally accepts borrowed resources only. It does not convert the existing GLES sidecar textures into Vulkan images, and the auxiliary provider pointers are CPU-side history references, not GPU resource handles. The existing motion and depth approximations remain marked as such.
