@@ -69,10 +69,14 @@ void glCaps(){
  glGetIntegerv(GL_MAX_VIEWPORT_DIMS,viewport);
  const char* e=(const char*)glGetString(GL_EXTENSIONS);if(!e)e="";
  auto has=[&](const char*n){return strstr(e,n)!=nullptr;};
- log::info("GLES_DIAG_CAPS max_texture={} max_cube={} max_renderbuffer={} max_viewport={}x{} vertex_attribs={} vertex_tex_units={} fragment_tex_units={} combined_tex_units={} vertex_uniform_vec4={} fragment_uniform_vec4={} compressed_formats={}",
- texture,cube,renderbuffer,viewport[0],viewport[1],attribs,vertexTex,fragmentTex,combined,vertexUniform,fragmentUniform,compressed);
- log::info("GLES_DIAG_EXT_SUPPORT astc_ldr={} etc2={} s3tc={} qcom_tiled_rendering={} qcom_framebuffer_fetch={} ext_memory_object={} ext_buffer_storage={} egl_image={} native_fence={} timer_query={}",
- has("GL_KHR_texture_compression_astc_ldr"),has("GL_OES_compressed_ETC2_RGB8_texture")||has("GL_ARB_ES3_compatibility"),has("GL_EXT_texture_compression_s3tc"),has("GL_QCOM_tiled_rendering"),has("GL_QCOM_shader_framebuffer_fetch"),has("GL_EXT_memory_object"),has("GL_EXT_buffer_storage"),has("GL_OES_EGL_image"),has("GL_ANDROID_native_fence_sync"),has("GL_EXT_disjoint_timer_query"));
+ GLint formats[256]={};GLint queried=std::min(compressed,256);
+ if(queried>0)glGetIntegerv(GL_COMPRESSED_TEXTURE_FORMATS,formats);
+ int etc2Formats=0;
+ for(GLint i=0;i<queried;++i)if(formats[i]>=0x9270&&formats[i]<=0x9279)++etc2Formats;
+ log::info("GLES_DIAG_CAPS max_texture={} max_cube={} max_renderbuffer={} max_viewport={}x{} vertex_attribs={} vertex_tex_units={} fragment_tex_units={} combined_tex_units={} vertex_uniform_vec4={} fragment_uniform_vec4={} compressed_formats={} compressed_formats_queried={}",
+ texture,cube,renderbuffer,viewport[0],viewport[1],attribs,vertexTex,fragmentTex,combined,vertexUniform,fragmentUniform,compressed,queried);
+ log::info("GLES_DIAG_EXT_SUPPORT astc_ldr={} etc2_core_format_count={}/10 etc2_core_complete={} s3tc={} qcom_tiled_rendering={} qcom_framebuffer_fetch={} ext_memory_object={} ext_buffer_storage={} egl_image={} native_fence={} timer_query={}",
+ has("GL_KHR_texture_compression_astc_ldr"),etc2Formats,compressed>=10&&etc2Formats==10,has("GL_EXT_texture_compression_s3tc"),has("GL_QCOM_tiled_rendering"),has("GL_QCOM_shader_framebuffer_fetch"),has("GL_EXT_memory_object"),has("GL_EXT_buffer_storage"),has("GL_OES_EGL_image"),has("GL_ANDROID_native_fence_sync"),has("GL_EXT_disjoint_timer_query"));
 }
 void frameSample(unsigned long long swap){
  double t=nowSeconds();
@@ -85,7 +89,7 @@ void frameSample(unsigned long long swap){
  }
 }
 EGLDisplay EGLAPIENTRY hGetDisplay(EGLNativeDisplayType n){auto r=oGetDisplay(n);auto k=++nGetDisplay;log::info("GLES_DIAG_EGL_GET_DISPLAY #{} ok={} tid={} thread={} display={}",k,r!=EGL_NO_DISPLAY,tid(),tname(),(void*)r);return r;}
-EGLBoolean EGLAPIENTRY hInitialize(EGLDisplay d,EGLint*a,EGLint*b){auto r=oInitialize(d,a,b);auto k=++nInitialize;auto v=eglQueryString(d,EGL_VENDOR);auto ver=eglQueryString(d,EGL_VERSION);auto ex=eglQueryString(d,EGL_EXTENSIONS);log::info("GLES_DIAG_EGL_INITIALIZE #{} ok={} version={}.{} vendor={} egl={} extensions={}",k,r==EGL_TRUE,a?*a:0,b?*b:0,v?v:"?",ver?ver:"?",ex?ex:"?");return r;}
+EGLBoolean EGLAPIENTRY hInitialize(EGLDisplay d,EGLint*a,EGLint*b){auto r=oInitialize(d,a,b);auto k=++nInitialize;const char*v=r?eglQueryString(d,EGL_VENDOR):nullptr;const char*ver=r?eglQueryString(d,EGL_VERSION):nullptr;const char*ex=r?eglQueryString(d,EGL_EXTENSIONS):nullptr;log::info("GLES_DIAG_EGL_INITIALIZE #{} ok={} initialize_major_out={} initialize_minor_out={} egl_query_version={} vendor={} extensions={}",k,r==EGL_TRUE,a?*a:-1,b?*b:-1,ver?ver:"?",v?v:"?",ex?ex:"?");return r;}
 EGLContext EGLAPIENTRY hCreateContext(EGLDisplay d,EGLConfig c,EGLContext s,const EGLint*a){auto r=oCreateContext(d,c,s,a);auto k=++nCreateContext;int ver=0,flags=0,profile=0;if(a)for(int i=0;i<64&&a[i]!=EGL_NONE;i+=2){if(a[i]==EGL_CONTEXT_CLIENT_VERSION)ver=a[i+1];}if(r!=EGL_NO_CONTEXT){long long expected=0;gameThreadTid.compare_exchange_strong(expected,tid());if(gameThreadTid.load()==tid()){gameDisplay.store(d);gameContext.store(r);}}log::info("GLES_DIAG_EGL_CREATE_CONTEXT #{} ok={} requested_es={} tid={} thread={} context={} game_thread={}",k,r!=EGL_NO_CONTEXT,ver,tid(),tname(),(void*)r,gameThreadTid.load()==tid());return r;}
 EGLSurface EGLAPIENTRY hCreateWindow(EGLDisplay d,EGLConfig c,EGLNativeWindowType w,const EGLint*a){auto r=oCreateWindow(d,c,w,a);auto k=++nCreateWindow;EGLint x=0,y=0;if(r!=EGL_NO_SURFACE){eglQuerySurface(d,r,EGL_WIDTH,&x);eglQuerySurface(d,r,EGL_HEIGHT,&y);if(gameThreadTid.load()==tid()){gameDisplay.store(d);gameSurface.store(r);logConfig(d,c);}}log::info("GLES_DIAG_EGL_WINDOW #{} ok={} size={}x{} surface={} game_candidate={}",k,r!=EGL_NO_SURFACE,x,y,(void*)r,gameThreadTid.load()==tid());return r;}
 EGLBoolean EGLAPIENTRY hMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c){auto r=oMakeCurrent(d,draw,read,c);auto k=++nMakeCurrent;bool gameThread=gameThreadTid.load()==tid();bool gameContextMatch=c!=EGL_NO_CONTEXT&&c==gameContext.load();if(r&&gameThread&&gameContextMatch)glInfo("GAME_MAKE_CURRENT");bool gameDrawMatch=draw!=EGL_NO_SURFACE&&d==gameDisplay.load()&&draw==gameSurface.load();log::info("GLES_DIAG_EGL_MAKE_CURRENT #{} ok={} tid={} thread={} context={} draw={} game_thread={} game_context={} game_draw={}",k,r==EGL_TRUE,tid(),tname(),(void*)c,(void*)draw,gameThread,gameContextMatch,gameDrawMatch);return r;}
