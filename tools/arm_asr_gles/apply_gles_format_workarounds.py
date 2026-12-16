@@ -78,6 +78,26 @@ def main() -> int:
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
         "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;",
     )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / (ffxMax(ffxMax(0.f, fRgb.r), ffxMax(fRgb.g, fRgb.b)) + 1.f).xxx;",
+        "return fRgb / FfxFloat32x3(ffxMax(ffxMax(0.f, fRgb.r), ffxMax(fRgb.g, fRgb.b)) + 1.f);",
+    )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / ffxMax(FSR2_TONEMAP_EPSILON, 1.f - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))).xxx;",
+        "return fRgb / FfxFloat32x3(ffxMax(FSR2_TONEMAP_EPSILON, 1.f - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))));",
+    )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / (ffxMax(ffxMax(FFXM_MIN16_F(0.f), fRgb.r), ffxMax(fRgb.g, fRgb.b)) + FFXM_MIN16_F(1.f)).xxx;",
+        "return fRgb / FFXM_MIN16_F3(ffxMax(ffxMax(FFXM_MIN16_F(0.f), fRgb.r), ffxMax(fRgb.g, fRgb.b)) + FFXM_MIN16_F(1.f));",
+    )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / ffxMax(FFXM_MIN16_F(FSR2_TONEMAP_EPSILON), FFXM_MIN16_F(1.f) - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))).xxx;",
+        "return fRgb / FFXM_MIN16_F3(ffxMax(FFXM_MIN16_F(FSR2_TONEMAP_EPSILON), FFXM_MIN16_F(1.f) - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))));",
+    )
 
     replace_exact(
         fsr2_cpp,
