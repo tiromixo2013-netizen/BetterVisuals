@@ -6,6 +6,7 @@ on:
       - diagnostic/original-gles-only
       - diagnostic/egl-only-crashfix
       - diagnostic/full-passive-suite
+      - diagnostic/fix-capability-report
 jobs:
   android64:
     name: Android64 diagnostic .geode
