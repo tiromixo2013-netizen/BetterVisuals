@@ -31,8 +31,9 @@ def main() -> int:
     callbacks = root / "include/gpu/fsr2/ffxm_fsr2_callbacks_glsl.h"
     fsr2_common = root / "include/gpu/fsr2/ffxm_fsr2_common.h"
     luma_header = root / "include/gpu/fsr2/ffxm_fsr2_compute_luminance_pyramid.h"
+    spd_header = root / "include/gpu/spd/ffxm_spd.h"
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not fsr2_cpp.is_file():
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -152,6 +153,11 @@ def main() -> int:
         "(1 - exp(-DeltaTime() * rate))",
         "(1.0f - exp(-DeltaTime() * rate))",
         expected=2,
+    )
+    replace_exact(
+        spd_header,
+        "if (localInvocationIndex == 0)",
+        "if (localInvocationIndex == 0u)",
     )
 
     replace_exact(
