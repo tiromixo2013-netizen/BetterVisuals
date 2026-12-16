@@ -1762,6 +1762,57 @@ namespace {
         return api;
     }
 
+    // Read-only ANGLE runtime probe. Called only from the matching game EGL context.
+    // It does not install GL hooks, allocate resources, or change render state.
+    bool hasEglExtension(char const* list, char const* extension) {
+        if (!list || !extension || !*extension) return false;
+        std::string_view all(list);
+        std::string_view needle(extension);
+        std::size_t pos = 0;
+        while ((pos = all.find(needle, pos)) != std::string_view::npos) {
+            bool const left = pos == 0 || all[pos - 1] == ' ';
+            auto const end = pos + needle.size();
+            bool const right = end == all.size() || all[end] == ' ';
+            if (left && right) return true;
+            pos = end;
+        }
+        return false;
+    }
+
+    void logAngleRuntimeCapabilities(EGLDisplay display) {
+        static bool logged = false;
+        if (logged || display == EGL_NO_DISPLAY) return;
+        auto const eglVendor = eglQueryString(display, EGL_VENDOR);
+        auto const eglVersion = eglQueryString(display, EGL_VERSION);
+        auto const eglExtensions = eglQueryString(display, EGL_EXTENSIONS);
+        auto const glVendor = reinterpret_cast<char const*>(glGetString(GL_VENDOR));
+        auto const glRenderer = reinterpret_cast<char const*>(glGetString(GL_RENDERER));
+        auto const glVersion = reinterpret_cast<char const*>(glGetString(GL_VERSION));
+        auto const glslVersion = reinterpret_cast<char const*>(glGetString(GL_SHADING_LANGUAGE_VERSION));
+
+        auto const hasProc = [](char const* name) {
+            return eglGetProcAddress(name) != nullptr;
+        };
+        auto const ahbAllocate = dlsym(RTLD_DEFAULT, "AHardwareBuffer_allocate") != nullptr;
+        auto const nativeFenceExt = hasEglExtension(eglExtensions, "EGL_ANDROID_native_fence_sync");
+        auto const imageBaseExt = hasEglExtension(eglExtensions, "EGL_KHR_image_base");
+        auto const nativeBufferExt = hasEglExtension(eglExtensions, "EGL_ANDROID_image_native_buffer");
+
+        log::info("[ANGLE-DIAG] EGL vendor='{}' version='{}'", eglVendor ? eglVendor : "unknown",
+            eglVersion ? eglVersion : "unknown");
+        log::info("[ANGLE-DIAG] GL vendor='{}' renderer='{}' version='{}' GLSL='{}'",
+            glVendor ? glVendor : "unknown", glRenderer ? glRenderer : "unknown",
+            glVersion ? glVersion : "unknown", glslVersion ? glslVersion : "unknown");
+        log::info("[ANGLE-DIAG] EGL ext: native_fence={} image_base={} native_buffer={}; AHardwareBuffer_allocate={}",
+            nativeFenceExt, imageBaseExt, nativeBufferExt, ahbAllocate);
+        log::info("[ANGLE-DIAG] EGL procs: createSyncKHR={} destroySyncKHR={} dupNativeFenceFDANDROID={} waitSyncKHR={} getNativeClientBufferANDROID={} createImageKHR={} destroyImageKHR={} glEGLImageTargetTexture2DOES={}",
+            hasProc("eglCreateSyncKHR"), hasProc("eglDestroySyncKHR"),
+            hasProc("eglDupNativeFenceFDANDROID"), hasProc("eglWaitSyncKHR"),
+            hasProc("eglGetNativeClientBufferANDROID"), hasProc("eglCreateImageKHR"),
+            hasProc("eglDestroyImageKHR"), hasProc("glEGLImageTargetTexture2DOES"));
+        logged = true;
+    }
+
     // Opt-in frame history keeps this experimental GPU path disabled by default.
     // Every real frame is submitted first; GLES FG 3.0 then inserts 1, 2, or 3
     // predictions for x2, x3, or x4 respectively. AFME remains a separate x2 path.
@@ -1791,6 +1842,7 @@ namespace {
             if (m_context != EGL_NO_CONTEXT && m_context != context) {
                 m_gpuFence = EGL_NO_SYNC_KHR;
             }
+            if (m_context != context) m_storageModeLogged = false;
             if (!retirePreviousFence(display)) return false;
 
             if (m_context != context) {
@@ -1830,6 +1882,7 @@ namespace {
                 m_writeIndex = 0;
                 m_validFrames = 0;
                 m_interpolator.reset();
+                m_storageModeLogged = false;
             }
 
             GLint previousFramebuffer = 0;
@@ -1876,6 +1929,12 @@ namespace {
                     m_width = width;
                     m_height = height;
                 }
+            }
+            if (!m_storageModeLogged && m_textures[0] && m_textures[1] && m_textures[2]) {
+                log::info("[ANGLE-DIAG] Frame-history storage={} size={}x{}; source_capture=glCopyTexSubImage2D (GPU copy, not zero-copy)",
+                    m_sharedFramesActive ? "AHardwareBuffer+EGLImage" : "GLES texture fallback",
+                    width, height);
+                m_storageModeLogged = true;
             }
 
             bool captured = false;
@@ -2053,6 +2112,7 @@ namespace {
         std::array<GLuint, 3> m_textures = {};
         std::array<bv::render::AngleSharedResourceBridge, 3> m_sharedFrames;
         bool m_sharedFramesActive = false;
+        bool m_storageModeLogged = false;
         bv::render::FrameInterpolationRenderer m_interpolator;
         AndroidGpuTimer m_gpuTimer;
         EGLSyncKHR m_gpuFence = EGL_NO_SYNC_KHR;
@@ -2095,6 +2155,7 @@ namespace {
             currentDrawSurface == surface;
 
         if (isGamePresentationContext) {
+            logAngleRuntimeCapabilities(display);
             applyAndroidSwapPolicy(display);
         }
 
