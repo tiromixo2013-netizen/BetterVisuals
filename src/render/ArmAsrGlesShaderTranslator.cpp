@@ -1,0 +1,230 @@
+#include "ArmAsrGlesShaderTranslator.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <regex>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace bv::render {
+namespace {
+
+std::string trim(std::string value) {
+    auto const first = std::find_if_not(value.begin(), value.end(),
+        [](unsigned char c) { return std::isspace(c) != 0; });
+    auto const last = std::find_if_not(value.rbegin(), value.rend(),
+        [](unsigned char c) { return std::isspace(c) != 0; }).base();
+    if (first >= last) return {};
+    return std::string(first, last);
+}
+
+bool hasToken(std::string_view source, std::string_view token) {
+    return source.find(token) != std::string_view::npos;
+}
+
+// Remove Vulkan descriptor-set and binding qualifiers while retaining GLSL
+// qualifiers such as location, std140, and image format qualifiers.
+bool stripDescriptorLayouts(std::string& source) {
+    std::string output;
+    output.reserve(source.size());
+    std::size_t cursor = 0;
+
+    while (cursor < source.size()) {
+        auto const layout = source.find("layout", cursor);
+        if (layout == std::string::npos) {
+            output.append(source, cursor, std::string::npos);
+            break;
+        }
+
+        output.append(source, cursor, layout - cursor);
+        auto open = layout + 6;
+        while (open < source.size() &&
+               std::isspace(static_cast<unsigned char>(source[open]))) ++open;
+        if (open >= source.size() || source[open] != '(') {
+            output.append("layout");
+            cursor = layout + 6;
+            continue;
+        }
+
+        auto const close = source.find(')', open + 1);
+        if (close == std::string::npos) return false;
+
+        std::string kept;
+        std::size_t partStart = open + 1;
+        while (partStart <= close) {
+            auto const comma = source.find(',', partStart);
+            auto const partEnd = comma == std::string::npos || comma > close
+                ? close : comma;
+            auto item = trim(source.substr(partStart, partEnd - partStart));
+            auto const descriptorSet = std::regex_search(item,
+                std::regex(R"(^set\s*=)"));
+            auto const descriptorBinding = std::regex_search(item,
+                std::regex(R"(^binding\s*=)"));
+            if (!descriptorSet && !descriptorBinding && !item.empty()) {
+                if (!kept.empty()) kept += ", ";
+                kept += item;
+            }
+            if (partEnd == close) break;
+            partStart = partEnd + 1;
+        }
+
+        if (!kept.empty()) output += "layout(" + kept + ")";
+        cursor = close + 1;
+    }
+
+    source.swap(output);
+    return true;
+}
+
+std::string makeUniformName(std::string_view texture, std::string_view sampler) {
+    return "u_asr_" + std::string(texture) + "_" + std::string(sampler);
+}
+
+} // namespace
+
+ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
+    std::string_view vulkanGlsl) {
+    ArmAsrGlesShaderTranslation result;
+    if (vulkanGlsl.empty()) {
+        result.error = "empty shader source";
+        return result;
+    }
+
+    result.source.assign(vulkanGlsl);
+    auto& source = result.source;
+
+    if (source.find("#version 450") == std::string::npos) {
+        result.error = "expected Arm Vulkan GLSL 450 source";
+        return result;
+    }
+    if (hasToken(source, "#include") ||
+        hasToken(source, "GL_GOOGLE_include_directive")) {
+        result.error = "shader must be include-expanded before GLES translation";
+        return result;
+    }
+    if (hasToken(source, "image2D") || hasToken(source, "uimage2D") ||
+        hasToken(source, "iimage2D") || hasToken(source, "imageStore") ||
+        hasToken(source, "imageLoad") || hasToken(source, "gl_GlobalInvocationID") ||
+        hasToken(source, "buffer ")) {
+        result.error = "fragment translator does not accept image, storage-buffer, or compute resources";
+        return result;
+    }
+
+    // Convert only the known source dialect. Do not attempt broad textual
+    // Vulkan-to-GLES substitutions that could silently change shader meaning.
+    auto const version = source.find("#version 450");
+    source.replace(version, std::string("#version 450").size(), "#version 320 es");
+
+    if (!stripDescriptorLayouts(source)) {
+        result.error = "malformed layout qualifier";
+        return result;
+    }
+
+    std::unordered_map<std::string, std::string> textureTypes;
+    std::regex const textureDeclaration(
+        R"(uniform\s+((?:u|i)?texture2D)\s+([A-Za-z_][A-Za-z0-9_]*)\s*;)");
+    for (std::sregex_iterator it(source.begin(), source.end(), textureDeclaration), end;
+         it != end; ++it) {
+        textureTypes.emplace((*it)[2].str(), (*it)[1].str());
+    }
+    source = std::regex_replace(source, textureDeclaration, "");
+
+    // Vulkan's separate sampler objects become combined GLES sampler uniforms.
+    std::regex const separateSamplerDeclaration(
+        R"(uniform\s+sampler\s+[A-Za-z_][A-Za-z0-9_]*\s*;)");
+    source = std::regex_replace(source, separateSamplerDeclaration, "");
+
+    std::regex const constructor(
+        R"(((?:u|i)?sampler2D)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))");
+    std::unordered_map<std::string, std::size_t> pairIndices;
+    std::string rewritten;
+    rewritten.reserve(source.size() + 1024);
+    std::size_t cursor = 0;
+
+    for (std::sregex_iterator it(source.begin(), source.end(), constructor), end;
+         it != end; ++it) {
+        auto const& match = *it;
+        auto const position = static_cast<std::size_t>(match.position());
+        rewritten.append(source, cursor, position - cursor);
+
+        auto const samplerType = match[1].str();
+        auto const textureName = match[2].str();
+        auto const samplerName = match[3].str();
+        auto const texture = textureTypes.find(textureName);
+        if (texture == textureTypes.end()) {
+            result.error = "sampler constructor references an undeclared separate texture: " + textureName;
+            return result;
+        }
+
+        std::string expectedType = "texture2D";
+        if (samplerType == "usampler2D") expectedType = "utexture2D";
+        else if (samplerType == "isampler2D") expectedType = "itexture2D";
+        if (texture->second != expectedType) {
+            result.error = "texture and sampler numeric types do not match: " + textureName;
+            return result;
+        }
+
+        auto const uniformName = makeUniformName(textureName, samplerName);
+        auto const key = uniformName;
+        if (!pairIndices.contains(key)) {
+            auto const index = result.samplerPairs.size();
+            pairIndices.emplace(key, index);
+            result.samplerPairs.push_back({
+                textureName, samplerName, uniformName,
+                static_cast<std::uint32_t>(index)
+            });
+        }
+        rewritten += uniformName;
+        cursor = position + static_cast<std::size_t>(match.length());
+    }
+    rewritten.append(source, cursor, std::string::npos);
+    source.swap(rewritten);
+
+    if (!textureTypes.empty() && result.samplerPairs.empty()) {
+        result.error = "separate texture declarations were found but no supported sampler constructors were translated";
+        return result;
+    }
+
+    // Every declared separate texture must be consumed through an explicit
+    // texture/sampler pair; direct texture-object use is not valid GLES syntax.
+    for (auto const& [textureName, textureType] : textureTypes) {
+        (void)textureType;
+        bool used = false;
+        for (auto const& pair : result.samplerPairs)
+            used = used || pair.textureName == textureName;
+        if (!used) {
+            result.error = "separate texture has an unsupported direct use: " + textureName;
+            return result;
+        }
+    }
+
+    std::string declarations;
+    for (auto const& pair : result.samplerPairs) {
+        auto const type = textureTypes.at(pair.textureName);
+        auto const samplerType = type == "utexture2D" ? "usampler2D" :
+            type == "itexture2D" ? "isampler2D" : "sampler2D";
+        declarations += "uniform ";
+        declarations += samplerType;
+        declarations += " ";
+        declarations += pair.uniformName;
+        declarations += ";\n";
+    }
+
+    auto const versionEnd = source.find('\n', source.find("#version 320 es"));
+    if (versionEnd == std::string::npos) {
+        result.error = "GLSL version directive must end with a newline";
+        return result;
+    }
+    source.insert(versionEnd + 1,
+        "precision highp float;\nprecision highp int;\n" + declarations);
+
+    if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
+        hasToken(source, "uniform texture2D") || hasToken(source, "uniform sampler s_")) {
+        result.error = "Vulkan descriptor or separate-sampler syntax remains after translation";
+        return result;
+    }
+
+    return result;
+}
+
+} // namespace bv::render
