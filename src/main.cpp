@@ -1215,13 +1215,15 @@ namespace {
                             g_upscaleSharpness.load(std::memory_order_relaxed));
                     } else {
                         if (!g_armAsrFallbackLogged.exchange(true, std::memory_order_relaxed))
-                            log::warn("[Arm ASR] Vulkan inputs/export/storage unavailable; using GLES spatial fallback");
-                        g_renderScaleRenderer.apply(
-                            sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                            log::error("[Arm ASR] Dispatch failed; automatic GLES fallback is disabled. "
+                                "Select another upscaler manually to recover rendering.");
+                        // Deliberately do not submit a GLES spatial pass here.
+                        // Recovery is user-controlled by selecting another upscaler.
                     }
 #else
-                    g_renderScaleRenderer.apply(
-                        sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                    if (!g_armAsrFallbackLogged.exchange(true, std::memory_order_relaxed))
+                        log::error("[Arm ASR] Vulkan backend is unavailable on this target; "
+                            "automatic GLES fallback is disabled.");
 #endif
                 }
                 else if (config.upscaling == UpscaleMethod::Sgsr2) {
