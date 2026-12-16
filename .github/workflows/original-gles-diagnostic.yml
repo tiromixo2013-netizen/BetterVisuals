@@ -1,0 +1,22 @@
+name: Build Original GLES Diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - diagnostic/original-gles-only
+jobs:
+  android64:
+    name: Android64 diagnostic .geode
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Geode mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+      - name: Upload diagnostic mod
+        uses: actions/upload-artifact@v7
+        with:
+          name: original-gles-diagnostic-android64
+          path: ${{ steps.build.outputs.build-output }}/*.geode
