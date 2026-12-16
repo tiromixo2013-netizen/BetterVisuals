@@ -139,6 +139,12 @@ def main() -> int:
         "FfxFloat32x2 fUv = (tex + 0.5f + Jitter()) / RenderSize();",
         "FfxFloat32x2 fUv = (tex + 0.5f + Jitter()) / FfxFloat32x2(RenderSize());",
     )
+    replace_exact(
+        luma_header,
+        "index == LumaMipLevelToUse()",
+        "index == FfxUInt32(LumaMipLevelToUse())",
+        expected=2,
+    )
     replace_exact(luma_header, "index == 5", "index == 5u", expected=2)
     replace_exact(luma_header, "MipCount() - 1", "MipCount() - 1u", expected=2)
 
