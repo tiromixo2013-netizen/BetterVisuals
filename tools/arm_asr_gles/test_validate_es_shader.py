@@ -23,7 +23,7 @@ class ValidateEsShaderTests(unittest.TestCase):
             validate_es_shader(VALID.replace("#version 320 es", "#version 450"))
 
     def test_rejects_vulkan_descriptor_sets(self) -> None:
-        source = VALID.replace("void main", "layout(set = 1, binding = 0) uniform sampler2D t;\\nvoid main")
+        source = VALID.replace("void main", "layout(set = 1, binding = 0) uniform sampler2D t;\nvoid main")
         with self.assertRaisesRegex(ShaderValidationError, "descriptor-set"):
             validate_es_shader(source)
 
@@ -33,7 +33,7 @@ class ValidateEsShaderTests(unittest.TestCase):
 
     def test_requires_precision_and_entry_point(self) -> None:
         with self.assertRaisesRegex(ShaderValidationError, "float precision"):
-            validate_es_shader(VALID.replace("precision highp float;\\n", ""))
+            validate_es_shader(VALID.replace("precision highp float;\n", ""))
 
 
 if __name__ == "__main__":
