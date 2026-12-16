@@ -1806,11 +1806,11 @@ namespace {
             glVersion ? glVersion : "unknown", glslVersion ? glslVersion : "unknown");
         log::info("[ANGLE-DIAG] EGL ext: native_fence={} image_base={} native_buffer={}; AHardwareBuffer_allocate={}",
             nativeFenceExt, imageBaseExt, nativeBufferExt, ahbAllocate);
-        log::info("[ANGLE-DIAG] EGL procs: createSyncKHR={} destroySyncKHR={} dupNativeFenceFDANDROID={} waitSyncKHR={} getNativeClientBufferANDROID={} createImageKHR={} destroyImageKHR={} glEGLImageTargetTexture2DOES={}",
+        log::info("[ANGLE-DIAG] EGL procs: createSyncKHR={} destroySyncKHR={} dupNativeFenceFDANDROID={} waitSyncKHR={} getNativeClientBufferANDROID={} createImageKHR={} destroyImageKHR={} imageTargetTextureProc={}",
             hasProc("eglCreateSyncKHR"), hasProc("eglDestroySyncKHR"),
             hasProc("eglDupNativeFenceFDANDROID"), hasProc("eglWaitSyncKHR"),
             hasProc("eglGetNativeClientBufferANDROID"), hasProc("eglCreateImageKHR"),
-            hasProc("eglDestroyImageKHR"), hasProc("glEGLImageTargetTexture" "2DOES"));
+            hasProc("eglDestroyImageKHR"), bv::render::AngleSharedResourceBridge::supportsEglImageTargetTexture());
         logged = true;
     }
 
