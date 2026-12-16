@@ -144,11 +144,14 @@ bool DepthProxyRenderer::render(
     DepthProxyHistory const& history, GLsizei width, GLsizei height
 ) {
     m_valid = false;
+    m_isGeometricDepth = false;
     if (width <= 0 || height <= 0) return false;
 
     std::vector<DepthProxyHistory::GpuVertex> vertices;
     std::vector<DepthProxyHistory::DrawSpan> spans;
-    bool const hasGeometry = history.appendGpuData(vertices, spans);
+    bool hasGeometricDepth = false;
+    bool const hasGeometry = history.appendGpuData(vertices, spans, hasGeometricDepth);
+    m_isGeometricDepth = hasGeometry && hasGeometricDepth;
 
     GlStateGuard state;
     gl::clearErrors();
@@ -237,6 +240,7 @@ void DepthProxyRenderer::destroy() {
     m_spriteUniform = -1;
     m_width = m_height = 0;
     m_valid = false;
+    m_isGeometricDepth = false;
 }
 
 } // namespace bv::render
