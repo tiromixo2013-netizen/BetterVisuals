@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - diagnostic/original-gles-only
+      - diagnostic/egl-only-crashfix
 jobs:
   android64:
     name: Android64 diagnostic .geode
