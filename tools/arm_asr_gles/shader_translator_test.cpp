@@ -1,11 +1,14 @@
 #include "ArmAsrGlesShaderTranslator.hpp"
 
 #include <cassert>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 using bv::render::ArmAsrGlesShaderTranslator;
 
-int main() {
+int main(int argc, char** argv) {
     constexpr char fragment[] = R"glsl(#version 450
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_samplerless_texture_functions : require
@@ -53,5 +56,21 @@ void main() {}
     auto includeRejected = ArmAsrGlesShaderTranslator::translateFragment(unexpanded);
     assert(!static_cast<bool>(includeRejected));
     assert(includeRejected.error.find("include-expanded") != std::string::npos);
+    if (argc == 3) {
+        std::ifstream input(argv[1], std::ios::binary);
+        assert(input.good());
+        std::string source((std::istreambuf_iterator<char>(input)),
+            std::istreambuf_iterator<char>());
+        auto realShader = ArmAsrGlesShaderTranslator::translateFragment(source);
+        if (!realShader) {
+            std::fprintf(stderr, "real Arm depth-clip translation failed: %s\\n",
+                realShader.error.c_str());
+            return 2;
+        }
+        std::ofstream output(argv[2], std::ios::binary);
+        assert(output.good());
+        output << realShader.source;
+        assert(output.good());
+    }
     return 0;
 }
