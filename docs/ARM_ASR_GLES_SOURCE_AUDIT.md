@@ -2,6 +2,11 @@
 
 Audit date: 2026-12-16
 
+## Project decision
+
+The project owner has explicitly approved implementing the official Arm ASR integration even though its generic-library runtime and shader passes are FFXM/FSR2-derived. This approval is for a faithful functional port of the complete algorithm and its pass graph to OpenGL ES 3.2; it is not approval to copy Unreal Engine wrappers verbatim, relabel a generic FSR2 demo as ASR, or ship an incomplete shader subset. The implementation must preserve the official Arm integration's algorithmic behavior, temporal inputs, quality permutations, resource formats, and pass dependencies while adapting the engine/API boundary to Geode and GLES.
+
+
 ## Source identity
 
 The current `third_party/ArmASR` git submodule is **not** the Unreal Engine Arm ASR plugin repository. It points to:
@@ -29,11 +34,11 @@ The existing `ArmAsrGlesBackend` resource/job bridge remains experimental scaffo
 
 ## Safe next implementation gate
 
-- Confirm with the project owner whether the official Arm Unreal ASR algorithm (which uses FFXM FSR2 pass sources) is acceptable despite the project's earlier exclusion of FSR2, or whether a genuinely separate Arm ASR implementation is intended.
-- If the Unreal ASR lineage is accepted, port from the official Arm repository with exact source attribution and license notices. Build an ES 3.20 translation path from the HLSL/FFXM pass sources, preserving all quality permutations, formats, temporal inputs, and pass dependencies. Do not port the unrelated FSR2 submodule and call it ASR.
-- If that lineage is not accepted, do not enable this backend. Identify the intended standalone Arm ASR SDK/source before writing shader code.
+- Port the approved official Arm ASR integration and its FFXM pass implementation with exact source attribution and license notices. Do not copy Unreal render-graph wrappers verbatim; recreate their resource lifetime, scheduling, constants, and pipeline setup in the existing Geode/GLES bridge.
+- Implement a real source-to-GLES adaptation pipeline. It must preserve all quality permutations, temporal inputs, resource formats, sampler states, MRT layouts, and pass dependencies. Unsupported constructs must fail the port step with a diagnostic rather than be rewritten approximately.
+- Complete and validate all eight runtime pass families before exposing the feature as available. Do not ship an incomplete subset as the full technique.
 - Keep the runtime capability gate closed until all required shaders compile and link on GLES 3.2, pass an off-screen correctness test, and are verified on the target Adreno 610 device.
 
 ## Status
 
-**Not implemented / not enabled.** This audit prevents the current FSR2-based scaffold from being misrepresented as a working ARM ASR GLES port.
+**Approved for faithful GLES implementation; not yet implemented or enabled.** The existing bridge remains scaffolding. The next engineering work is the actual shader/resource/pipeline port, followed by host compilation tests and Adreno 610 runtime validation.
