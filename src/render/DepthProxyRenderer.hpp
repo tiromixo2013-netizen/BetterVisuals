@@ -7,8 +7,8 @@
 
 namespace bv::render {
 
-// Alpha-tested painter-order depth texture for 2D scenes.
-// This is an estimated 2D depth proxy, not engine geometric depth.
+// Alpha-tested depth texture for 2D scenes. Uses captured engine clip-space Z
+// when the scene has meaningful Z variation; otherwise falls back to draw order.
 class DepthProxyRenderer final {
 public:
     DepthProxyRenderer() = default;
@@ -19,7 +19,7 @@ public:
     GLuint depthStencilTexture() const { return m_depthStencilTexture; }
     GLuint reactiveTexture() const { return m_colorTexture; }
     bool valid() const { return m_valid; }
-    bool isGeometricDepth() const { return false; }
+    bool isGeometricDepth() const { return m_isGeometricDepth; }
     void reset();
 
 private:
@@ -36,6 +36,7 @@ private:
     GLsizei m_width = 0;
     GLsizei m_height = 0;
     bool m_valid = false;
+    bool m_isGeometricDepth = false;
 };
 
 } // namespace bv::render
