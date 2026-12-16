@@ -79,6 +79,62 @@ std::string makeUniformName(std::string_view texture, std::string_view sampler) 
     return "u_asr_" + std::string(texture) + "_" + std::string(sampler);
 }
 
+// GLSL ES requires const initializers to be compile-time constant expressions.
+// Arm's portable FSR2 code has local const temporaries initialized from runtime
+// values (for example ffxMax(v0, v1)). Removing const from initialized local
+// declarations preserves their values while retaining global constants.
+std::string removeLocalConstInitializers(std::string source) {
+    static const std::regex localConstPrefix(R"(^([ \t]*)const([ \t]+))");
+    std::string output;
+    output.reserve(source.size());
+    std::size_t lineStart = 0;
+    int braceDepth = 0;
+    bool inBlockComment = false;
+
+    while (lineStart < source.size()) {
+        auto const lineEnd = source.find('\n', lineStart);
+        auto const length = lineEnd == std::string::npos
+            ? source.size() - lineStart : lineEnd - lineStart;
+        std::string line = source.substr(lineStart, length);
+
+        if (braceDepth > 0 && line.find('=') != std::string::npos) {
+            std::smatch match;
+            if (std::regex_search(line, match, localConstPrefix)) {
+                auto const constPosition = static_cast<std::size_t>(match.position(0)) +
+                    static_cast<std::size_t>(match.length(1));
+                line.erase(constPosition, 5);
+            }
+        }
+
+        output += line;
+        if (lineEnd != std::string::npos) output += '\n';
+
+        for (std::size_t i = 0; i < line.size(); ++i) {
+            if (inBlockComment) {
+                if (line[i] == '*' && i + 1 < line.size() && line[i + 1] == '/') {
+                    inBlockComment = false;
+                    ++i;
+                }
+                continue;
+            }
+            if (line[i] == '/' && i + 1 < line.size()) {
+                if (line[i + 1] == '/') break;
+                if (line[i + 1] == '*') {
+                    inBlockComment = true;
+                    ++i;
+                    continue;
+                }
+            }
+            if (line[i] == '{') ++braceDepth;
+            else if (line[i] == '}') braceDepth = std::max(0, braceDepth - 1);
+        }
+
+        if (lineEnd == std::string::npos) break;
+        lineStart = lineEnd + 1;
+    }
+    return output;
+}
+
 } // namespace
 
 ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
@@ -256,6 +312,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     source.insert(versionEnd + 1,
         "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
         "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" + declarations);
+    source = removeLocalConstInitializers(std::move(source));
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "uniform texture2D") || hasToken(source, "uniform sampler s_")) {
@@ -428,6 +485,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         "precision highp uimage2D;\nprecision highp iimage2D;\n"
         "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" +
         samplerDeclarations);
+    source = removeLocalConstInitializers(std::move(source));
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
