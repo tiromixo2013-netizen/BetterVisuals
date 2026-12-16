@@ -1099,7 +1099,7 @@ void logAngleRuntimeCapabilities(EGLDisplay display) {
         hasProc("eglGetNativeClientBufferANDROID") ? "yes" : "no",
         hasProc("eglCreateImageKHR") ? "yes" : "no",
         hasProc("eglDestroyImageKHR") ? "yes" : "no",
-        hasProc("glEGLImageTargetTexture2DOES") ? "yes" : "no");
+        bv::render::AngleSharedResourceBridge::supportsEglImageTargetTexture() ? "yes" : "no");
 #endif
 }
 
