@@ -18,9 +18,14 @@ using MakeCurrent=EGLBoolean(EGLAPIENTRY*)(EGLDisplay,EGLSurface,EGLSurface,EGLC
 using Swap=EGLBoolean(EGLAPIENTRY*)(EGLDisplay,EGLSurface);
 using DestroyContext=EGLBoolean(EGLAPIENTRY*)(EGLDisplay,EGLContext);
 using Terminate=EGLBoolean(EGLAPIENTRY*)(EGLDisplay);
+using BindFramebuffer=void(GL_APIENTRY*)(GLenum,GLuint);
+using CheckFramebufferStatus=GLenum(GL_APIENTRY*)(GLenum);
 GetDisplay oGetDisplay{}; Initialize oInitialize{}; CreateContext oCreateContext{}; CreateWindow oCreateWindow{};
+BindFramebuffer oBindFramebuffer{}; CheckFramebufferStatus oCheckFramebufferStatus{};
 MakeCurrent oMakeCurrent{}; Swap oSwap{}; DestroyContext oDestroyContext{}; Terminate oTerminate{};
 std::atomic<unsigned long long> nGetDisplay{0},nInitialize{0},nCreateContext{0},nCreateWindow{0},nMakeCurrent{0},nSwap{0},nDestroy{0},nTerminate{0};
+std::atomic<unsigned long long> nFboBind{0},nFboStatus{0};
+thread_local GLuint currentFbo=0;
 std::atomic<long long> gameThreadTid{0};
 std::atomic<EGLDisplay> gameDisplay{EGL_NO_DISPLAY};
 std::atomic<EGLSurface> gameSurface{EGL_NO_SURFACE};
@@ -50,6 +55,22 @@ EGLContext EGLAPIENTRY hCreateContext(EGLDisplay d,EGLConfig c,EGLContext s,cons
 EGLSurface EGLAPIENTRY hCreateWindow(EGLDisplay d,EGLConfig c,EGLNativeWindowType w,const EGLint*a){auto r=oCreateWindow(d,c,w,a);auto k=++nCreateWindow;EGLint x=0,y=0;if(r!=EGL_NO_SURFACE){eglQuerySurface(d,r,EGL_WIDTH,&x);eglQuerySurface(d,r,EGL_HEIGHT,&y);if(gameThreadTid.load()==tid()){gameDisplay.store(d);gameSurface.store(r);}}log::info("GLES_DIAG_EGL_WINDOW #{} ok={} size={}x{} surface={} game_candidate={}",k,r!=EGL_NO_SURFACE,x,y,(void*)r,gameThreadTid.load()==tid());return r;}
 EGLBoolean EGLAPIENTRY hMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c){auto r=oMakeCurrent(d,draw,read,c);auto k=++nMakeCurrent;if(r&&c!=EGL_NO_CONTEXT)glInfo("MAKE_CURRENT");bool gameThread=gameThreadTid.load()==tid();bool gameContextMatch=c!=EGL_NO_CONTEXT&&c==gameContext.load();bool gameDrawMatch=draw!=EGL_NO_SURFACE&&d==gameDisplay.load()&&draw==gameSurface.load();log::info("GLES_DIAG_EGL_MAKE_CURRENT #{} ok={} tid={} thread={} context={} draw={} game_thread={} game_context={} game_draw={}",k,r==EGL_TRUE,tid(),tname(),(void*)c,(void*)draw,gameThread,gameContextMatch,gameDrawMatch);return r;}
 EGLBoolean EGLAPIENTRY hSwap(EGLDisplay d,EGLSurface s){auto current=eglGetCurrentContext();auto k=nSwap.load()+1;bool gameThread=gameThreadTid.load()==tid();bool gameContextMatch=current!=EGL_NO_CONTEXT&&current==gameContext.load();bool gameSurfaceMatch=gameThread&&gameContextMatch&&d==gameDisplay.load()&&s==gameSurface.load();if(gameSurfaceMatch&&(k<=12||k%120==0)){GLint fb=0,depthBits=0,stencilBits=0;EGLint width=0,height=0;glGetIntegerv((GLenum)0x8CA6,&fb);glGetIntegerv(GL_DEPTH_BITS,&depthBits);glGetIntegerv(GL_STENCIL_BITS,&stencilBits);eglQuerySurface(d,s,EGL_WIDTH,&width);eglQuerySurface(d,s,EGL_HEIGHT,&height);log::info("GLES_DIAG_FRAMEBUFFER phase=PRE_SWAP swap={} tid={} context={} surface={} binding={} type={} size={}x{} depth_bits={} stencil_bits={}",k,tid(),(void*)current,(void*)s,fb,fb==0?"DEFAULT":"FBO",width,height,depthBits,stencilBits);}auto r=oSwap(d,s);k=++nSwap;if(k<=12||k%120==0||gameSurfaceMatch)log::info("GLES_DIAG_PRESENT swap={} ok={} game_surface={} game_thread={} game_context={} tid={} thread={} current_context={} surface={}",k,r==EGL_TRUE,gameSurfaceMatch,gameThread,gameContextMatch,tid(),tname(),current!=EGL_NO_CONTEXT,(void*)s);return r;}
+void GL_APIENTRY hBindFramebuffer(GLenum target,GLuint framebuffer){
+ oBindFramebuffer(target,framebuffer);
+ if(target==GL_FRAMEBUFFER)currentFbo=framebuffer;
+ if(eglGetCurrentContext()==gameContext.load()&&framebuffer!=0){
+  auto k=++nFboBind;
+  if(k<=80||k%240==0)log::info("GLES_DIAG_FBO_BIND #{} target=0x{:X} id={} tid={} thread={}",k,target,framebuffer,tid(),tname());
+ }
+}
+GLenum GL_APIENTRY hCheckFramebufferStatus(GLenum target){
+ auto r=oCheckFramebufferStatus(target);
+ if(eglGetCurrentContext()==gameContext.load()&&currentFbo!=0){
+  auto k=++nFboStatus;
+  if(k<=80||k%240==0)log::info("GLES_DIAG_FBO_STATUS #{} target=0x{:X} id={} status=0x{:X} complete={}",k,target,currentFbo,r,r==GL_FRAMEBUFFER_COMPLETE);
+ }
+ return r;
+}
 EGLBoolean EGLAPIENTRY hDestroy(EGLDisplay d,EGLContext c){auto r=oDestroyContext(d,c);if(r&&c==gameContext.load())gameContext.store(EGL_NO_CONTEXT);log::info("GLES_DIAG_EGL_DESTROY_CONTEXT #{} ok={} context={}",++nDestroy,r==EGL_TRUE,(void*)c);return r;}
 EGLBoolean EGLAPIENTRY hTerminate(EGLDisplay d){auto r=oTerminate(d);if(r&&d==gameDisplay.load()){gameDisplay.store(EGL_NO_DISPLAY);gameSurface.store(EGL_NO_SURFACE);gameContext.store(EGL_NO_CONTEXT);gameThreadTid.store(0);}log::info("GLES_DIAG_EGL_TERMINATE #{} ok={}",++nTerminate,r==EGL_TRUE);return r;}
 void installAll(){
@@ -61,6 +82,8 @@ void installAll(){
  hook("eglSwapBuffers",&hSwap,oSwap,tulip::hook::AbstractFunction::from<EGLBoolean(EGLDisplay,EGLSurface)>(),"libEGL.so");
  hook("eglDestroyContext",&hDestroy,oDestroyContext,tulip::hook::AbstractFunction::from<EGLBoolean(EGLDisplay,EGLContext)>(),"libEGL.so");
  hook("eglTerminate",&hTerminate,oTerminate,tulip::hook::AbstractFunction::from<EGLBoolean(EGLDisplay)>(),"libEGL.so");
+ hook("glBindFramebuffer",&hBindFramebuffer,oBindFramebuffer,tulip::hook::AbstractFunction::from<void(GLenum,GLuint)>(),"libGLESv2.so");
+ hook("glCheckFramebufferStatus",&hCheckFramebufferStatus,oCheckFramebufferStatus,tulip::hook::AbstractFunction::from<GLenum(GLenum)>(),"libGLESv2.so");
  log::info("GLES_DIAG_STARTUP early_load=yes route=SYSTEM_EGL_ONLY angle=NEVER_LOADED vulkan=NO_GL_MUTATION=YES");
  log::info("GLES_DIAG_INITIAL_SNAPSHOT tid={} thread={} existing_context={} existing_display={} swaps_seen={}",tid(),tname(),eglGetCurrentContext()!=EGL_NO_CONTEXT,(void*)eglGetCurrentDisplay(),nSwap.load());
 }
