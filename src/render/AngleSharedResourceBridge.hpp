@@ -19,6 +19,7 @@ public:
     AngleSharedResourceBridge(const AngleSharedResourceBridge&) = delete;
     AngleSharedResourceBridge& operator=(const AngleSharedResourceBridge&) = delete;
 
+    static bool supportsEglImageTargetTexture();
     bool createRgba8(EGLDisplay display, uint32_t width, uint32_t height);
     bool createRgba16f(EGLDisplay display, uint32_t width, uint32_t height);
     bool createRgba16fCompute(EGLDisplay display, uint32_t width, uint32_t height);
