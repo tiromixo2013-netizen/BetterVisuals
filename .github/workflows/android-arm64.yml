@@ -8,7 +8,7 @@ on:
       - fix/engine-derived-depth-capture
   pull_request:
     branches:
-      - deep-repair/android-opengl-hooks
+      - fix/engine-derived-depth-capture
   workflow_dispatch:
 
 permissions:
