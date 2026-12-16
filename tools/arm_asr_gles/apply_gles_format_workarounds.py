@@ -118,6 +118,21 @@ def main() -> int:
         "FfxFloat32x2 fPxSample = (fUv * iSize) - FfxFloat32x2(0.5f, 0.5f);",
         "FfxFloat32x2 fPxSample = (fUv * FfxFloat32x2(iSize)) - FfxFloat32x2(0.5f, 0.5f);",
     )
+    replace_exact(
+        fsr2_common,
+        "data.fWeights[0] = (1 - fPxFrac.x) * (1 - fPxFrac.y);",
+        "data.fWeights[0] = (1.0f - fPxFrac.x) * (1.0f - fPxFrac.y);",
+    )
+    replace_exact(
+        fsr2_common,
+        "data.fWeights[1] = (fPxFrac.x) * (1 - fPxFrac.y);",
+        "data.fWeights[1] = (fPxFrac.x) * (1.0f - fPxFrac.y);",
+    )
+    replace_exact(
+        fsr2_common,
+        "data.fWeights[2] = (1 - fPxFrac.x) * (fPxFrac.y);",
+        "data.fWeights[2] = (1.0f - fPxFrac.x) * (fPxFrac.y);",
+    )
 
     replace_exact(
         fsr2_cpp,
