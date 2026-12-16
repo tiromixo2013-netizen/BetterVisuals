@@ -14,6 +14,9 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 # ANGLE is the sole Vulkan backend for the Android GLES renderer. Do not build
 # a second native Vulkan device/queue/swapchain path into the mod.
 list(FILTER SOURCES EXCLUDE REGEX "/src/render/Vulkan[^/]*\\.cpp$")
+# The previous feature probe created its own VkInstance/VkDevice/queue. Keep it out
+# of the build until it is replaced by the shared ANGLE-device resource manager.
+list(FILTER SOURCES EXCLUDE REGEX "/src/render/FeatureVulkanRuntime\\.cpp$")
 # Falkana's EGL router and Arm ASR GLES bridge use Android-only APIs.
 if (NOT ANDROID)
     list(REMOVE_ITEM SOURCES
