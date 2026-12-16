@@ -176,14 +176,10 @@ EGLDisplay EGLAPIENTRY observeEglGetDisplay(EGLNativeDisplayType nativeDisplay) 
     if (isGlSurfaceViewThreadName(threadName)) {
         long long expectedTid = 0;
         const bool firstCapture = gFirstGlThreadTid.compare_exchange_strong(expectedTid, tid);
-        long long expectedLockedTid = 0;
-        const bool routingTidLocked = gGlThreadTid.compare_exchange_strong(expectedLockedTid, tid);
-        const long long lockedTid = routingTidLocked ? tid : expectedLockedTid;
-        log::info("FALKANA_GLTHREAD_EARLY_CAPTURE source=eglGetDisplay state={} tid={} first_tid={} routing_tid_state={} routing_tid={} thread={} display_success={}",
+        log::info("FALKANA_GLTHREAD_EARLY_CAPTURE source=eglGetDisplay state={} tid={} first_tid={} thread={} display_success={} policy=DIAGNOSTIC_ONLY_NOT_ROUTING_AUTHORITY",
             firstCapture ? "LOCKED" : (expectedTid == tid ? "SAME_THREAD" : "CANDIDATE_CONFLICT"),
-            tid, firstCapture ? tid : expectedTid,
-            routingTidLocked ? "LOCKED" : (lockedTid == tid ? "SAME_THREAD" : "TID_CONFLICT"),
-            lockedTid, threadName, display != EGL_NO_DISPLAY ? "yes" : "no");
+            tid, firstCapture ? tid : expectedTid, threadName,
+            display != EGL_NO_DISPLAY ? "yes" : "no");
     }
     log::info("FALKANA_EGL_GET_DISPLAY event={} success={} tid={} thread={} native_display={} system_display={}",
         count, display != EGL_NO_DISPLAY ? "yes" : "no",
@@ -302,12 +298,8 @@ EGLSurface EGLAPIENTRY observeEglCreateWindowSurface(
     const auto currentContext = eglGetCurrentContext();
     if (glThreadCandidate) {
         gGlThreadWindowCount.fetch_add(1);
-        long long expectedGlTid = 0;
-        const bool glTidLockedHere = gGlThreadTid.compare_exchange_strong(expectedGlTid, tid);
-        if (!glTidLockedHere && expectedGlTid != tid) {
-            log::error("FALKANA_GLTHREAD_TID_CONFLICT source=eglCreateWindowSurface candidate_tid={} locked_tid={} thread={}",
-                tid, expectedGlTid, threadName);
-        }
+        // Thread names are diagnostic only. The authoritative game thread is
+        // established by Cocos drawScene while its EGL context is current.
         gLastGlWindow.store(reinterpret_cast<std::uintptr_t>(window));
         gLastGlSurface.store(reinterpret_cast<std::uintptr_t>(surface));
         gLastGlDisplay.store(reinterpret_cast<std::uintptr_t>(display));
@@ -734,12 +726,12 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
     // This entry point is installed only in libcocos2dcpp.so's EGL GOT slots.
     // Therefore its caller scope, not a Java/GLSurfaceView thread-name guess,
     // identifies the game's EGL lifecycle.
-    if (gAngleHandoffEnabled.load()) {
-        long long expected = 0;
-        (void)gGlThreadTid.compare_exchange_strong(expected, tid);
-        long long firstExpected = 0;
-        (void)gFirstGlThreadTid.compare_exchange_strong(firstExpected, tid);
-        if (gGlThreadTid.load() == tid && gAngleGetPlatformDisplayExt) {
+    const bool validatedCocosThread =
+        gCocosThreadCorrelationValidated.load() &&
+        tid != 0 && tid == gFirstCocosDrawTid.load() &&
+        tid == gGlThreadTid.load();
+    if (gAngleHandoffEnabled.load() && validatedCocosThread) {
+        if (gAngleGetPlatformDisplayExt) {
             // Patch Cocos GLES imports before it creates the first context, so
             // every GL entry point and the EGL context belong to the same ANGLE
             // Vulkan backend from the beginning.
@@ -2960,18 +2952,20 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             const auto lockedTid = gGlThreadTid.load();
             const auto trackedContext = reinterpret_cast<EGLContext>(gCocosCurrentContext.load());
             const auto trackedSurface = reinterpret_cast<EGLSurface>(gCocosCurrentSurface.load());
-            const bool earlyTidMatch = earlyTid != 0 && earlyTid == firstDrawTid;
-            const bool lockedTidMatch = lockedTid != 0 && lockedTid == firstDrawTid;
-            const bool contextMatch = currentContext != EGL_NO_CONTEXT &&
+            const bool drawThreadHasCurrentGameContext =
+                currentDisplay != EGL_NO_DISPLAY &&
+                currentContext != EGL_NO_CONTEXT &&
+                currentDrawSurface != EGL_NO_SURFACE;
+            const bool contextMatch = drawThreadHasCurrentGameContext &&
                 trackedContext != EGL_NO_CONTEXT && currentContext == trackedContext;
-            const bool surfaceMatch = currentDrawSurface != EGL_NO_SURFACE &&
+            const bool surfaceMatch = drawThreadHasCurrentGameContext &&
                 trackedSurface != EGL_NO_SURFACE && currentDrawSurface == trackedSurface;
-            const bool correlationValidated = earlyTidMatch && lockedTidMatch && contextMatch && surfaceMatch;
+            const bool correlationValidated = sameLockedTid && contextMatch && surfaceMatch;
             gCocosThreadCorrelationValidated.store(correlationValidated);
-            log::info("FALKANA_GLTHREAD_CORRELATION status={} early_tid={} locked_tid={} first_draw_tid={} early_tid_match={} locked_tid_match={} context_match={} surface_match={} current_context={} tracked_context={} current_surface={} tracked_surface={} routing_authorized={}",
+            log::info("FALKANA_GLTHREAD_CORRELATION status={} authority=CCDirector::drawScene first_candidate_tid={} locked_tid={} draw_tid={} candidate_tid_match={} context_match={} surface_match={} current_context={} tracked_context={} current_surface={} tracked_surface={} routing_authorized={}",
                 correlationValidated ? "VALIDATED" : "INCOMPLETE",
                 earlyTid, lockedTid, firstDrawTid,
-                earlyTidMatch ? "yes" : "no", lockedTidMatch ? "yes" : "no",
+                earlyTid == 0 || earlyTid == firstDrawTid ? "yes" : "no",
                 contextMatch ? "yes" : "no", surfaceMatch ? "yes" : "no",
                 static_cast<void*>(currentContext), static_cast<void*>(trackedContext),
                 static_cast<void*>(currentDrawSurface), static_cast<void*>(trackedSurface),
@@ -3183,16 +3177,19 @@ $on_mod(Loaded) {
     snapshotAtModLoad();
     stageAndLoadAngleRuntime();
     const bool eglHooksReady = installAngleEglHooks();
-    // Cocos imports EGL through its own ELF relocation table. Arm the selective
-    // GOT route before the engine creates its first EGL display/context; global
-    // hooks alone do not redirect those already-bound imports.
+    // Some Android Cocos builds resolve EGL through libEGL at runtime and have
+    // zero EGL entries in libcocos2dcpp.so's relocation table. Keep the global
+    // EGL hooks armed in pass-through mode; route only after drawScene has
+    // positively identified the current game EGL thread, on its next EGL
+    // display/context recreation. A missing Cocos GOT table is not fatal.
     const bool cocosEglGotReady = eglHooksReady && patchCocosEglRelocations();
-    log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={} policy=GLTHREAD_ONLY framework_and_renderthread=SYSTEM_EGL",
+    log::info("FALKANA_EGL_ROUTER startup hooks={} cocos_egl_got={} policy=GLOBAL_EGL_HOOKS_VALIDATED_COCOS_THREAD_ONLY",
         eglHooksReady ? "armed" : "blocked",
-        cocosEglGotReady ? "patched" : "blocked");
-    if (!cocosEglGotReady) {
-        rollbackAngleEglHooks();
+        cocosEglGotReady ? "patched" : "not_required_or_unavailable");
+    if (!eglHooksReady) {
         gAngleHandoffEnabled.store(false);
+    } else if (!cocosEglGotReady) {
+        log::warn("FALKANA_ANGLE_HANDOFF status=ARMED_WAITING_FOR_VALIDATED_EGL_RECREATE reason=NO_COCOS_EGL_GOT_SLOTS hooks_retained=yes route=SYSTEM_PASSTHROUGH_UNTIL_VALIDATED_COCOS_THREAD");
     }
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
