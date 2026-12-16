@@ -158,6 +158,10 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
     arm::FfxmShaderQuality, uint32_t, const arm::FfxmPipelineDescription* description,
     arm::FfxmUInt32 contextId, arm::FfxmPipelineState* output) {
     if (!self(interface) || !description || !output) return arm::FFXM_ERROR_INVALID_POINTER;
+    // Clear the caller's state before any validation or failure path. FFXM
+    // may reuse pipeline storage across context retries; stale handles must
+    // never survive a rejected GLES pipeline request.
+    *output = {};
     if (!self(interface)->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     // Do not substitute Vulkan SPIR-V or an unrelated shader. The GLES 3.2
     // permutation catalog must provide the exact Arm ASR pass source first.
@@ -178,6 +182,9 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
     (void)permutationOptions;
     if (!self(interface) || !description || !output)
         return arm::FFXM_ERROR_INVALID_POINTER;
+    // Match compute-pipeline failure semantics: never leave a previous GL
+    // program handle in the FFXM output structure after a rejected request.
+    *output = {};
     if (!self(interface)->validContext(contextId))
         return arm::FFXM_ERROR_INVALID_ARGUMENT;
     // Keep graphics pipeline creation fail-closed until the GLES catalog and
