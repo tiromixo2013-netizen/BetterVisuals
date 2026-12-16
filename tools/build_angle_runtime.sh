@@ -64,7 +64,7 @@ import re, sys
 pin = sys.argv[1]
 path = Path("DEPS")
 text = path.read_text()
-pattern = r"('package': 'chromium/third_party/android_sdk/public/cmdline-tools/\\$\\{\\{os\\}\\}',\\s*'version': )'version:24\\.0\\.0'"
+pattern = r"('package': 'chromium/third_party/android_sdk/public/cmdline-tools/\$\{\{os\}\}',\s*'version': )'version:24\.0\.0'"
 updated, count = re.subn(pattern, lambda m: m.group(1) + repr(pin), text)
 if count != 1:
     raise SystemExit(f"Expected exactly one cmdline-tools DEPS entry, found {count}")
