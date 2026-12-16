@@ -1041,13 +1041,12 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
         gCocosCurrentDisplay.store(reinterpret_cast<std::uintptr_t>(d));
+        // GLES relocations are committed transactionally in falkana_eglGetDisplay
+        // before ANGLE returns a display to Cocos. Never attempt a late patch here:
+        // the ANGLE context is already current and a failure cannot be rolled back
+        // by returning EGL_FALSE from this point.
         if (!gAngleGlesDispatchReady.load()) {
-            if (!patchCocosGlesRelocations()) {
-                log::error("FALKANA_ANGLE_HANDOFF status=STOPPED reason=UNEXPECTED_POST_PREFLIGHT_GLES_PATCH_FAILURE");
-                return EGL_FALSE;
-            }
-            gAngleGlesDispatchReady.store(true);
-            log::info("FALKANA_ANGLE_HANDOFF status=GLES_DISPATCH_READY timing=AFTER_ANGLE_EGL_MAKE_CURRENT_BEFORE_COCOS_RENDERER_CALLBACK");
+            log::error("FALKANA_ANGLE_HANDOFF invariant=VIOLATION reason=GLES_DISPATCH_NOT_READY_AFTER_PRE_CONTEXT_PREFLIGHT");
         }
     }
     return r;
@@ -1774,7 +1773,7 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
 #endif
     // Diagnostic-only branch: sample the window framebuffer and flash red
     // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
-    runRedScreenPixelProbe(d, s);
+    // Red-screen pixel probe intentionally disabled in release routing: it mutates the game's default framebuffer.
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
 #if defined(GEODE_IS_ANDROID64)
     endAndroidPresentationProbe(androidFrameId, r);
