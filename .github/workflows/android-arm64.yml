@@ -145,6 +145,8 @@ jobs:
               raise SystemExit("Arm FSR2 GLES bilinear weight float literals are missing")
           if "(tex + 0.5f + Jitter()) / FfxFloat32x2(RenderSize())" not in source:
               raise SystemExit("Arm SPD GLES render-size float conversion is missing")
+          if "index == FfxUInt32(LumaMipLevelToUse())" not in source:
+              raise SystemExit("Arm SPD GLES mip-level signedness conversion is missing")
           if "index == 5u" not in source or "MipCount() - 1u" not in source:
               raise SystemExit("Arm SPD GLES unsigned mip-index literals are missing")
           path.write_text(source)
