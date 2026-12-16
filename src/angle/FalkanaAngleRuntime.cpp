@@ -1269,6 +1269,7 @@ void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
     }
 
     using GetStringFn = const GLubyte* (GL_APIENTRYP)(GLenum);
+    using GetStringiFn = const GLubyte* (GL_APIENTRYP)(GLenum, GLuint);
     using GetIntegervFn = void (GL_APIENTRYP)(GLenum, GLint*);
     using GetFloatvFn = void (GL_APIENTRYP)(GLenum, GLfloat*);
     using GetBooleanvFn = void (GL_APIENTRYP)(GLenum, GLboolean*);
@@ -1295,6 +1296,7 @@ void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
         return gAngleGlesHandle ? dlsym(gAngleGlesHandle, name) : nullptr;
     };
     auto getString = reinterpret_cast<GetStringFn>(sym("glGetString"));
+    auto getStringi = reinterpret_cast<GetStringiFn>(sym("glGetStringi"));
     auto getInt = reinterpret_cast<GetIntegervFn>(sym("glGetIntegerv"));
     auto getFloat = reinterpret_cast<GetFloatvFn>(sym("glGetFloatv"));
     auto getBool = reinterpret_cast<GetBooleanvFn>(sym("glGetBooleanv"));
@@ -1326,7 +1328,31 @@ void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
     const auto glRenderer = reinterpret_cast<const char*>(getString(GL_RENDERER));
     const auto glVersion = reinterpret_cast<const char*>(getString(GL_VERSION));
     const auto glslVersion = reinterpret_cast<const char*>(getString(0x8B8Cu));
-    const auto glExtensions = reinterpret_cast<const char*>(getString(GL_EXTENSIONS));
+    // GLES 3.x requires indexed extension enumeration. GL_EXTENSIONS passed
+    // to glGetString is invalid in ES 3.x, so only use the legacy query for ES2.
+    std::string extensionList;
+    GLint extensionCount = -1;
+    bool extensionEnumerationSucceeded = false;
+    const bool es3Context = glVersion && std::strncmp(glVersion, "OpenGL ES 3", 11) == 0;
+    if (getStringi && getInt) {
+        getInt(0x821Du, &extensionCount); // GL_NUM_EXTENSIONS
+        if (extensionCount >= 0 && extensionCount <= 4096) {
+            extensionEnumerationSucceeded = true;
+            for (GLint i = 0; i < extensionCount; ++i) {
+                const auto* extension = getStringi(GL_EXTENSIONS, static_cast<GLuint>(i));
+                if (!extension || !*extension) continue;
+                if (!extensionList.empty()) extensionList.push_back(' ');
+                extensionList.append(reinterpret_cast<const char*>(extension));
+            }
+        }
+    }
+    if (!extensionEnumerationSucceeded && !es3Context) {
+        const auto* legacyExtensions = getString(GL_EXTENSIONS);
+        if (legacyExtensions) {
+            extensionList.assign(reinterpret_cast<const char*>(legacyExtensions));
+            extensionEnumerationSucceeded = true;
+        }
+    }
     GLint maxTexture = 0, maxCube = 0, maxRenderbuffer = 0, maxAttribs = 0;
     GLint maxCombinedUnits = 0, maxFragmentUnits = 0, maxVertexUnits = 0;
     GLint maxVaryings = 0, maxVertexUniforms = 0, maxFragmentUniforms = 0;
@@ -1345,7 +1371,10 @@ void runFullGraphicsStateCapture(EGLDisplay display, EGLSurface surface) {
         glVersion ? glVersion : "unknown", glslVersion ? glslVersion : "unknown",
         maxTexture, maxCube, maxRenderbuffer, maxAttribs, maxCombinedUnits,
         maxFragmentUnits, maxVertexUnits, maxVaryings, maxVertexUniforms, maxFragmentUniforms);
-    if (glExtensions) log::info("FALKANA_DEEP_GL_EXTENSIONS capture={} value={}", capture, glExtensions);
+    log::info("FALKANA_DEEP_GL_EXTENSIONS capture={} api={} count={} enumeration={} value={}",
+        capture, es3Context ? "GLES3_INDEXED" : "GLES2_LEGACY",
+        extensionCount, extensionEnumerationSucceeded ? "COMPLETE" : "UNAVAILABLE",
+        extensionList.empty() ? "(empty)" : extensionList);
 
     GLint framebuffer = 0, program = 0, arrayBuffer = 0, elementBuffer = 0;
     GLint viewport[4]{}, scissor[4]{}, activeUnit = 0, packAlignment = 0, unpackAlignment = 0;
