@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Immutable AOSP ANGLE prebuilt revision; these binaries include ANGLE's Vulkan backend.
-ANGLE_RUNTIME_REV=5357b786820c7024f1a157c949b27c4d862e1087
+# Android ANGLE ARM64 prebuilt snapshot from the current AOSP packages/modules/ANGLE main ref (2025-02-27).
+# Keep the four libraries pinned together; do not mix ANGLE binaries from different revisions.
+ANGLE_RUNTIME_REV=9a0834cc8a5f3427dae2f6e87de4dfae50cb781c
 ANGLE_LICENSE_REV=795f01e18772aaa051eeac8431ffbde95c68e366
 RUNTIME_BASE="https://android.googlesource.com/platform/packages/modules/ANGLE/+/$ANGLE_RUNTIME_REV"
 LICENSE_BASE="https://android.googlesource.com/platform/external/angle/+/$ANGLE_LICENSE_REV"
