@@ -64,7 +64,7 @@ def expand(source_path: Path, include_roots: list[Path]) -> str:
             # GLSL permits #version only in the top-level translation unit.
             # Strip desktop version directives from included headers.
             if path != source_path.resolve():
-                expanded = re.sub(r"^[ \\t]*#\\s*version\\b[^\\n]*(?:\\n|$)", "", expanded, flags=re.M)
+                expanded = re.sub(r"^[ \t]*#\s*version\b[^\n]*(?:\n|$)", "", expanded, flags=re.M)
             if re.search(r"^\s*#\s*include\b", expanded, re.M):
                 raise IncludeExpansionError(
                     f"unsupported include syntax remains in {path}"
