@@ -97,11 +97,15 @@ public:
     bool updateResourceState(ResourceId id, VkImageLayout layout, VkAccessFlags access,
         VkPipelineStageFlags stage, std::uint32_t queueFamily, std::uint64_t frameId,
         std::string& error);
+    bool updateBufferState(ResourceId id, VkAccessFlags access, VkPipelineStageFlags stage,
+        std::uint32_t queueFamily, std::uint64_t frameId, std::string& error);
     bool acquireRead(ResourceId id, ResourceSnapshot& out, std::string& error);
     bool releaseRead(ResourceId id, std::string& error);
 
     bool registerTechnology(TechnologyRequirements const& requirements, std::string& error);
-    bool addFramePass(FramePass const& pass, std::string& error);\n    bool buildExecutionOrder(std::vector<std::uint32_t>& orderedPassIds, std::string& error) const;\n    void clearFramePasses();
+    bool addFramePass(FramePass const& pass, std::string& error);
+    bool buildExecutionOrder(std::vector<std::uint32_t>& orderedPassIds, std::string& error) const;
+    void clearFramePasses();
     bool publishAuxiliaryFrame(AuxiliaryFrame const& frame, std::string& error);
     bool getAuxiliaryFrame(TechnologyId consumer, AuxiliaryFrame& out, std::string& error) const;
 
