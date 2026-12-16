@@ -178,3 +178,10 @@ Not implemented or proven yet:
 - native Vulkan technology adapters, frame-graph scheduling, output handoff, Android build and device runtime verification.
 
 The manager core intentionally accepts borrowed resources only. It does not convert the existing GLES sidecar textures into Vulkan images, and the auxiliary provider pointers are CPU-side history references, not GPU resource handles. The existing motion and depth approximations remain marked as such.
+
+
+### Frame-hook connection added
+
+`src/main.cpp` now publishes the existing `MotionVectorHistory` and, when SGSR2 depth capture is active, `DepthProxyHistory` to the manager once at the end of the scene frame. Both are marked `ValidApproximate`; the publication explicitly marks motion as not per-pixel and depth as not geometric. When capture is inactive, the manager invalidates the auxiliary history rather than exposing stale data.
+
+This connects the existing CPU-side providers to the manager's shared auxiliary-data API. It does **not** make their current GLES sidecar textures into Vulkan resources, and no technology consumer is yet registered or running through a native Vulkan adapter.
