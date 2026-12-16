@@ -53,11 +53,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Stage pinned upstream ANGLE Vulkan runtime (ARM64)
-        if: matrix.config.target == 'Android64'
-        shell: bash
-        run: bash tools/stage_angle_runtime.sh
-
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
         with:
