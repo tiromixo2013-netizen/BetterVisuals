@@ -3194,5 +3194,5 @@ $on_mod(Loaded) {
 #if defined(GEODE_IS_ANDROID64)
     std::thread([] { runAnglePrivateVulkanProbe(); }).detach();
 #endif
-    log::info("FALKANA_PROBE v1.0.3 thread-selective ANGLE EGL router; safe system EGL fallback retained");
+    log::info("FALKANA_PROBE v1.0.4 validated-Cocos-thread ANGLE EGL router; global hooks retained without Cocos EGL GOT slots; safe system EGL fallback retained");
 }
