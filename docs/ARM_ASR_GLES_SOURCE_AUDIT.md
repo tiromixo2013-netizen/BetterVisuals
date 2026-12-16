@@ -42,3 +42,28 @@ The existing `ArmAsrGlesBackend` resource/job bridge remains experimental scaffo
 ## Status
 
 **Approved for faithful GLES implementation; not yet implemented or enabled.** The existing bridge remains scaffolding. The next engineering work is the actual shader/resource/pipeline port, followed by host compilation tests and Adreno 610 runtime validation.
+
+
+## Unreal Engine GLES adaptation findings (2026-12-16)
+
+The official Arm Unreal plugin confirms that Arm ASR has a real GLES 3.2 integration path, although Arm describes GLES support as limited and keeps Vulkan as its main focus.
+
+Evidence inspected in the official `arm/accuracy-super-resolution-for-unreal` repository:
+
+- `README.md`: lists Mobile Renderer GLES 3.2 and Vulkan; explicitly warns GLES support is limited. It requires the OpenGL deferred-shading renderer path and notes that Unreal's OpenGL mobile preview omits reactive-mask generation, while the actual Android device path uses it.
+- `Source/ArmASR/Private/ArmASR.cpp`: registers the actual ASR workload families (accumulate, luminance pyramid, velocity conversion, exposure copy, reactive mask, depth clip, lock, RCAS, previous-depth reconstruction). It selects `PF_R32_FLOAT` for the mask format on OpenGL rather than Vulkan's `PF_R8`. It retains temporal history resources between frames, including upscaled color, internal reactive, luma history, dilated motion vectors, lock status, and pre-exposure.
+- `Shaders/Private/fsr2/ffxm_fsr2_callbacks_hlsl.h`: has an explicit `FFXM_SHADER_PLATFORM_GLES_3_2` branch, including a GLES-compatible UAV RG qualifier and GLES-specific auto-exposure output handling.
+- Unreal shader wrappers such as `Shaders/Private/AccumulatePass.usf` and `ComputeLuminancePyramidPass.usf` are thin wrappers around the Arm/FFXM algorithm shader headers; Unreal-specific parameter structs and RDG scheduling are in C++.
+
+The official Generic Library GLES instructions are the direct implementation contract for a custom engine: use Tight Integration, set `FFXM_FSR2_OPENGL_ES_3_2` in the context initialization flags, and include `FSR2_SHADER_PERMUTATION_PLATFORM_GLES_3_2` in pipeline permutation options, compiling the shader variant with `FFXM_SHADER_PLATFORM_GLES_3_2=1`. The project must implement the `FfxmInterface` callbacks and pipeline creation in its own renderer. This is preferable to writing a generic Vulkan-to-GLES text translator.
+
+### Revised implementation plan
+
+1. Audit the pinned Generic Library revision for the exact GLES flag, permutation enum, conditional shader branches, and GLES resource/format restrictions. Confirm the checked-out submodule revision actually contains these paths before changing integration code.
+2. Replace the current approximate GLES capability gate with requirements derived from the official GLES variant and actual device extensions/formats. Do not require Vulkan-style image load/store or compute support if the official GLES path routes those workloads through fragment passes; verify each workload individually.
+3. Set the official GLES context flag and pipeline permutation in the FFXM context/pipeline creation path.
+4. Adapt Unreal's useful engine-independent behavior: resource format choices, history lifetime/invalidation, pass ordering, jitter/motion-vector conventions, quality presets, reactive-mask inputs. Do not import Unreal RDG types or assume its GBuffer/reflection sources exist in Geometry Dash.
+5. Keep any Unreal-only reactive-mask contribution (GBuffer roughness/reflections/translucency) optional; for Geometry Dash derive a compatible reactive mask from available color/depth/velocity inputs or explicitly disable only the unavailable contribution, documenting its quality impact.
+6. Compile every selected shader permutation and validate render-target layouts, sampling, temporal history, and output on Adreno 610 before enabling the feature.
+
+Important distinction: the official plugin's GLES support proves a feasible route, but it does not prove this repository's custom backend works yet. The current branch's existing capability probe and executor still need to be reconciled with the official GLES variant; no device validation or working .geode artifact is claimed.
