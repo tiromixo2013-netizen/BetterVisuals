@@ -46,14 +46,9 @@ EGLBoolean EGLAPIENTRY hInitialize(EGLDisplay d,EGLint*a,EGLint*b){auto r=oIniti
 EGLContext EGLAPIENTRY hCreateContext(EGLDisplay d,EGLConfig c,EGLContext s,const EGLint*a){auto r=oCreateContext(d,c,s,a);auto k=++nCreateContext;int ver=0;if(a)for(int i=0;i<64&&a[i]!=EGL_NONE;i+=2)if(a[i]==EGL_CONTEXT_CLIENT_VERSION)ver=a[i+1];log::info("GLES_DIAG_EGL_CREATE_CONTEXT #{} ok={} requested_es={} tid={} thread={} context={}",k,r!=EGL_NO_CONTEXT,ver,tid(),tname(),(void*)r);return r;}
 EGLSurface EGLAPIENTRY hCreateWindow(EGLDisplay d,EGLConfig c,EGLNativeWindowType w,const EGLint*a){auto r=oCreateWindow(d,c,w,a);auto k=++nCreateWindow;EGLint x=0,y=0;if(r!=EGL_NO_SURFACE){eglQuerySurface(d,r,EGL_WIDTH,&x);eglQuerySurface(d,r,EGL_HEIGHT,&y);}log::info("GLES_DIAG_EGL_WINDOW #{} ok={} size={}x{} surface={}",k,r!=EGL_NO_SURFACE,x,y,(void*)r);return r;}
 EGLBoolean EGLAPIENTRY hMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c){auto r=oMakeCurrent(d,draw,read,c);auto k=++nMakeCurrent;if(r){gameDisplay=d;gameSurface=draw;gameContext=c;glInfo("MAKE_CURRENT");}log::info("GLES_DIAG_EGL_MAKE_CURRENT #{} ok={} tid={} thread={} context={} draw={}",k,r==EGL_TRUE,tid(),tname(),(void*)c,(void*)draw);return r;}
-void logGlesCounters(unsigned long long frame);
-EGLBoolean EGLAPIENTRY hSwap(EGLDisplay d,EGLSurface s){auto r=oSwap(d,s);auto k=++nSwap;if(k<=12||k%120==0)log::info("GLES_DIAG_PRESENT swap={} ok={} game_surface={} tid={} thread={} current_context={}",k,r==EGL_TRUE,d==gameDisplay&&s==gameSurface,tid(),tname(),eglGetCurrentContext()!=EGL_NO_CONTEXT);if(k%300==0)logGlesCounters(k);return r;}
+EGLBoolean EGLAPIENTRY hSwap(EGLDisplay d,EGLSurface s){auto r=oSwap(d,s);auto k=++nSwap;if(k<=12||k%120==0)log::info("GLES_DIAG_PRESENT swap={} ok={} game_surface={} tid={} thread={} current_context={}",k,r==EGL_TRUE,d==gameDisplay&&s==gameSurface,tid(),tname(),eglGetCurrentContext()!=EGL_NO_CONTEXT);return r;}
 EGLBoolean EGLAPIENTRY hDestroy(EGLDisplay d,EGLContext c){auto r=oDestroyContext(d,c);log::info("GLES_DIAG_EGL_DESTROY_CONTEXT #{} ok={} context={}",++nDestroy,r==EGL_TRUE,(void*)c);return r;}
 EGLBoolean EGLAPIENTRY hTerminate(EGLDisplay d){auto r=oTerminate(d);log::info("GLES_DIAG_EGL_TERMINATE #{} ok={}",++nTerminate,r==EGL_TRUE);return r;}
-void logGlesCounters(unsigned long long frame){
- log::info("GLES_DIAG_GLES_COUNTERS swaps={} draw_elements={} draw_arrays={} clear={} bind_texture={} tex_image_2d={} compressed_tex_image_2d={} buffer_data={} create_shader={} use_program={}",
- frame,nDrawElements.load(),nDrawArrays.load(),nClear.load(),nBindTexture.load(),nTexImage2D.load(),nCompressedTexImage2D.load(),nBufferData.load(),nCreateShader.load(),nUseProgram.load());
-}
 void installAll(){
  hook("eglGetDisplay",&hGetDisplay,oGetDisplay,tulip::hook::AbstractFunction::from<EGLDisplay(EGLNativeDisplayType)>(),"libEGL.so");
  hook("eglInitialize",&hInitialize,oInitialize,tulip::hook::AbstractFunction::from<EGLBoolean(EGLDisplay,EGLint*,EGLint*)>(),"libEGL.so");
