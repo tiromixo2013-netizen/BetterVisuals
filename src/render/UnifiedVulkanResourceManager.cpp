@@ -1,4 +1,6 @@
-#include "UnifiedVulkanResourceManager.hpp"\n\n#include <algorithm>
+#include "UnifiedVulkanResourceManager.hpp"
+
+#include <algorithm>
 
 namespace bv::render {
 
@@ -335,7 +337,8 @@ void UnifiedVulkanResourceManager::invalidateHistory() {
 void UnifiedVulkanResourceManager::clear() {
     std::lock_guard lock(m_mutex);
     m_resources.clear();
-    m_technologies.clear();\n    m_passes.clear();
+    m_technologies.clear();
+    m_passes.clear();
     m_auxiliary = {};
     m_historyValid = false;
     // Keep borrowed device binding: this manager does not own the handles.
