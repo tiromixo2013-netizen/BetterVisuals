@@ -3,6 +3,7 @@
 #include "../../third_party/ArmASR/include/host/ffxm_fsr2.h"
 #include "../../third_party/ArmASR/include/host/ffxm_interface.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
