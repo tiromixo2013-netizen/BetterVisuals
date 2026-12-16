@@ -300,8 +300,14 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         return result;
     }
 
-    const auto version = source.find("#version 450");
-    source.replace(version, std::string("#version 450").size(), "#version 320 es");
+    // Included upstream headers may contain their own desktop #version lines.
+    // GLES requires exactly one version directive at byte zero, so normalize
+    // the fully expanded translation unit instead of replacing only the first.
+    const std::regex anyVersionDirective(
+        R"(^[ \\t]*#\\s*version\\b[^\\n]*(?:\\n|$))",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, anyVersionDirective, "");
+    source.insert(0, "#version 320 es\\n");
     if (!stripDescriptorLayouts(source)) {
         result.error = "malformed compute layout qualifier";
         return result;
