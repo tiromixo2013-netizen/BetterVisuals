@@ -42,7 +42,7 @@ void main() {
 
     constexpr char compute[] = R"glsl(#version 450
 layout(local_size_x = 8) in;
-layout(set = 0, binding = 0, rgba16f) uniform image2D rw_output;
+layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D rw_output;
 void main() { imageStore(rw_output, ivec2(0), vec4(1.0)); }
 )glsl";
     auto computeTranslated = ArmAsrGlesShaderTranslator::translateCompute(compute);
