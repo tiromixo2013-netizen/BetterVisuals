@@ -49,6 +49,9 @@ void main() { imageStore(rw_output, ivec2(0), vec4(1.0)); }
     assert(static_cast<bool>(computeTranslated));
     assert(computeTranslated.source.find("#version 320 es") != std::string::npos);
     assert(computeTranslated.source.find("layout(local_size_x = 8)") != std::string::npos);
+    assert(computeTranslated.source.find("precision highp image2D;") != std::string::npos);
+    assert(computeTranslated.source.find("precision highp uimage2D;") != std::string::npos);
+    assert(computeTranslated.source.find("precision highp iimage2D;") != std::string::npos);
     assert(computeTranslated.source.find("layout(rgba16f)") != std::string::npos);
     assert(computeTranslated.source.find("imageStore") != std::string::npos);
 
