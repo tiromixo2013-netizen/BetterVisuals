@@ -45,6 +45,13 @@ layout(local_size_x = 8) in;
 layout(set = 0, binding = 0, rgba16f) uniform image2D rw_output;
 void main() { imageStore(rw_output, ivec2(0), vec4(1.0)); }
 )glsl";
+    auto computeTranslated = ArmAsrGlesShaderTranslator::translateCompute(compute);
+    assert(static_cast<bool>(computeTranslated));
+    assert(computeTranslated.source.find("#version 320 es") != std::string::npos);
+    assert(computeTranslated.source.find("layout(local_size_x = 8)") != std::string::npos);
+    assert(computeTranslated.source.find("layout(rgba16f)") != std::string::npos);
+    assert(computeTranslated.source.find("imageStore") != std::string::npos);
+
     auto rejected = ArmAsrGlesShaderTranslator::translateFragment(compute);
     assert(!static_cast<bool>(rejected));
     assert(rejected.error.find("compute resources") != std::string::npos);
