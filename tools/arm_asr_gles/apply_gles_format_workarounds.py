@@ -67,6 +67,11 @@ def main() -> int:
         "imageStore(rw_auto_exposure, ivec2(0, 0), vec4(value.x, 0.0f, 0.0f, 0.0f));\n"
         "    imageStore(rw_auto_exposure, ivec2(1, 0), vec4(value.y, 0.0f, 0.0f, 0.0f));",
     )
+    replace_exact(
+        callbacks,
+        "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1);",
+        "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u);",
+    )
 
     replace_exact(
         fsr2_cpp,
