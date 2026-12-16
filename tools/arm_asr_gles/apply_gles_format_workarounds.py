@@ -147,6 +147,12 @@ def main() -> int:
     )
     replace_exact(luma_header, "index == 5", "index == 5u", expected=2)
     replace_exact(luma_header, "MipCount() - 1", "MipCount() - 1u", expected=2)
+    replace_exact(
+        luma_header,
+        "(1 - exp(-DeltaTime() * rate))",
+        "(1.0f - exp(-DeltaTime() * rate))",
+        expected=2,
+    )
 
     replace_exact(
         fsr2_cpp,
