@@ -7,6 +7,12 @@ install = source.split("bool installAngleEglHooks() {", 1)[1].split("\n#undef FW
 get_display = source.split("EGLDisplay EGLAPIENTRY falkana_eglGetDisplay", 1)[1].split(
     "FWD(EGLBoolean,eglInitialize", 1
 )[0]
+make_current = source.split("EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent", 1)[1].split(
+    "// Snapshot ANGLE's active draw state", 1
+)[0]
+swap_buffers = source.split("EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers", 1)[1].split(
+    "template<class Fn, class Detour>", 1
+)[0]
 
 # Falkana v1.0.3 routes EGL per calling GLThread; it must not depend on Cocos EGL GOT slots.
 assert "installAngleEglHook(" in install
@@ -20,6 +26,9 @@ assert "isGlSurfaceViewThreadName(threadName)" in get_display
 assert "const auto threadName = currentThreadName()" in get_display
 assert "patchCocosGlesRelocations()" in get_display
 assert "gAngleGameThreadRouting.store(true)" in get_display
+assert "patchCocosGlesRelocations()" not in make_current
+assert "UNEXPECTED_POST_PREFLIGHT_GLES_PATCH_FAILURE" not in make_current
+assert "runRedScreenPixelProbe(d, s)" not in swap_buffers
 
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
 gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
