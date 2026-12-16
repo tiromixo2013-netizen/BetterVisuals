@@ -185,3 +185,14 @@ The manager core intentionally accepts borrowed resources only. It does not conv
 `src/main.cpp` now publishes the existing `MotionVectorHistory` and, when SGSR2 depth capture is active, `DepthProxyHistory` to the manager once at the end of the scene frame. Both are marked `ValidApproximate`; the publication explicitly marks motion as not per-pixel and depth as not geometric. When capture is inactive, the manager invalidates the auxiliary history rather than exposing stale data.
 
 This connects the existing CPU-side providers to the manager's shared auxiliary-data API. It does **not** make their current GLES sidecar textures into Vulkan resources, and no technology consumer is yet registered or running through a native Vulkan adapter.
+
+
+### Frame-graph metadata and resource-state tracking added
+
+The manager core now also provides:
+- buffer access/stage/queue-family/frame state updates, alongside image-layout state updates;
+- frame-pass registration with declared read/write/read-write resource dependencies;
+- dependency ordering across producers, readers, and later writers, with cycle detection;
+- explicit pass-list clearing between frame-graph rebuilds.
+
+This is a CPU-side dependency planner only. It does not record Vulkan command buffers, emit `VkImageMemoryBarrier` / `VkBufferMemoryBarrier`, submit queues, or transfer queue ownership. Those operations require a verified ANGLE-owned command/queue integration point and remain blocked until that interface is proven from the exact bundled ANGLE libraries.
