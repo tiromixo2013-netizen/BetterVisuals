@@ -29,8 +29,9 @@ def replace_exact(path: Path, old: str, new: str, expected: int = 1) -> None:
 def main() -> int:
     root = Path(__file__).resolve().parents[2] / "third_party" / "ArmASR"
     callbacks = root / "include/gpu/fsr2/ffxm_fsr2_callbacks_glsl.h"
+    fsr2_common = root / "include/gpu/fsr2/ffxm_fsr2_common.h"
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
-    if not callbacks.is_file() or not fsr2_cpp.is_file():
+    if not callbacks.is_file() or not fsr2_common.is_file() or not fsr2_cpp.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -71,6 +72,11 @@ def main() -> int:
         callbacks,
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1);",
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u);",
+    )
+    replace_exact(
+        fsr2_common,
+        "return m != 0 ? ffxMin(v0, v1) / m : 0;",
+        "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;",
     )
 
     replace_exact(
