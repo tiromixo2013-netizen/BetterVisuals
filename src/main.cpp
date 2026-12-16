@@ -41,6 +41,7 @@
 #ifdef GEODE_IS_ANDROID
     #include <EGL/egl.h>
     #include <EGL/eglext.h>
+    #include <dlfcn.h>
 #endif
 #ifdef GEODE_IS_WINDOWS
     #include <Geode/modify/CCEGLView.hpp>
