@@ -108,6 +108,11 @@ def main() -> int:
         "return 1 / Lmax;",
         "return 1.0f / Lmax;",
     )
+    replace_exact(
+        fsr2_common,
+        "FfxFloat32x2 fLrPosInHr = (fSrcJitteredPos / RenderSize()) * DisplaySize();",
+        "FfxFloat32x2 fLrPosInHr = (fSrcJitteredPos / FfxFloat32x2(RenderSize())) * FfxFloat32x2(DisplaySize());",
+    )
 
     replace_exact(
         fsr2_cpp,
