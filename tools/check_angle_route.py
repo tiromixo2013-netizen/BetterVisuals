@@ -30,6 +30,18 @@ assert "patchCocosGlesRelocations()" not in make_current
 assert "UNEXPECTED_POST_PREFLIGHT_GLES_PATCH_FAILURE" not in make_current
 assert "runRedScreenPixelProbe(d, s)" not in swap_buffers
 
+# Runtime capabilities are sampled on the real ANGLE swap path, not the inactive mod hook.
+assert "logAngleRuntimeCapabilities(d);" in swap_buffers
+cap_probe = source.split("void logAngleRuntimeCapabilities(EGLDisplay display) {", 1)[1].split(
+    "// Snapshot ANGLE's active draw state", 1
+)[0]
+assert "FALKANA_ANGLE_RUNTIME_CAPABILITIES" in cap_probe
+assert "EGL_ANDROID_native_fence_sync" in cap_probe
+assert "eglDupNativeFenceFDANDROID" in cap_probe
+assert "AHardwareBuffer_allocate" in cap_probe
+assert "glReadPixels" not in cap_probe
+assert "glFinish" not in cap_probe
+
 # RELRO-safe GLES relocation transaction remains mandatory before ANGLE dispatch.
 gles_patch = source.split("bool patchCocosGlesRelocations() {", 1)[1].split(
     "void auditCocosGlesGot()", 1
