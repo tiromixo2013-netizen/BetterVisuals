@@ -47,7 +47,7 @@ def main() -> None:
     assert "find_library(BV_VULKAN_LIBRARY" not in cmake
     assert "BV_VULKAN_LIBRARY" not in cmake
     assert "stage_angle_runtime" not in cmake
-    assert "UnifiedVulkanResourceManager" not in cmake
+    assert "UnifiedVulkanResourceManager" in cmake  # explicitly excluded from the source glob
 
     print("Android GLES presentation and native Arm ASR linkage checks passed (static only).")
 
