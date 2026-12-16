@@ -1819,7 +1819,8 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     // Keep the first-present path free of deep GL readback/finish diagnostics.
     // These diagnostics are query/read-only, but glFinish + default-FBO readback
     // can stall presentation on mobile; run them only in a dedicated diagnostic build.
-    logAngleRuntimeCapabilities(d);\n    inspectAnglePresentationState(d, s);
+    logAngleRuntimeCapabilities(d);
+    inspectAnglePresentationState(d, s);
     // Correlate ANGLE swaps with Android's compositor-side frame timestamps.
     // This is query-only and does not alter the native window or swap behavior.
 #if defined(GEODE_IS_ANDROID64)
