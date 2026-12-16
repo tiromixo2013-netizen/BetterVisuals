@@ -403,7 +403,11 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         const auto type = textureTypes.at(pair.textureName);
         const auto samplerType = type == "utexture2D" ? "usampler2D" :
             type == "itexture2D" ? "isampler2D" : "sampler2D";
-        samplerDeclarations += "uniform " + samplerType + " " + pair.uniformName + ";\\n";
+        samplerDeclarations += "uniform ";
+        samplerDeclarations += samplerType;
+        samplerDeclarations += " ";
+        samplerDeclarations += pair.uniformName;
+        samplerDeclarations += ";\n";
     }
 
     const auto versionEnd = source.find('\n', source.find("#version 320 es"));
