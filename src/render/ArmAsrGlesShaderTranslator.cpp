@@ -254,6 +254,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         return result;
     }
     source.insert(versionEnd + 1,
+        "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
         "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" + declarations);
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
