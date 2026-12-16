@@ -310,18 +310,18 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     }
 
     const std::regex removableExtensions(
-        R"(^[ \\t]*#extension[ \\t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \\t]*:[ \\t]*require[ \\t]*$)",
+        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \t]*:[ \t]*require[ \t]*$)",
         std::regex_constants::multiline);
     source = std::regex_replace(source, removableExtensions, "");
 
-    const auto versionEnd = source.find('\\n', source.find("#version 320 es"));
+    const auto versionEnd = source.find('\n', source.find("#version 320 es"));
     if (versionEnd == std::string::npos) {
         result.error = "GLSL version directive must end with a newline";
         return result;
     }
     source.insert(versionEnd + 1,
-        "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\\n"
-        "precision highp float;\\nprecision highp int;\\n"
+        "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
+        "precision highp float;\nprecision highp int;\n"
         "precision highp image2D;\\n");
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
