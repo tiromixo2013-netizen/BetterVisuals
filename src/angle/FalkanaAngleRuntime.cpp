@@ -959,7 +959,56 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
 }
 FWD(EGLSurface,eglCreatePbufferSurface,(EGLDisplay d,EGLConfig c,const EGLint* a),(d,c,a),EGL_NO_SURFACE)
 
-FWD(EGLContext,eglCreateContext,(EGLDisplay d,EGLConfig c,EGLContext share,const EGLint* a),(d,c,share,a),EGL_NO_CONTEXT)
+EGLContext EGLAPIENTRY falkana_eglCreateContext(
+    EGLDisplay d, EGLConfig config, EGLContext share, const EGLint* attrs
+) {
+    const bool angleRoute =
+        gAngleHandoffEnabled.load() && isAngleGameThread() && gAngle_eglCreateContext;
+    auto createContext = angleRoute ? gAngle_eglCreateContext : gSystem_eglCreateContext;
+    if (!createContext) return EGL_NO_CONTEXT;
+
+    EGLint requestedClientVersion = -1;
+    EGLint requestedMinorVersion = -1;
+    if (attrs) {
+        for (unsigned i = 0; i < 64 && attrs[i] != EGL_NONE; i += 2) {
+            if (attrs[i] == EGL_CONTEXT_CLIENT_VERSION ||
+                attrs[i] == EGL_CONTEXT_MAJOR_VERSION_KHR) {
+                requestedClientVersion = attrs[i + 1];
+            }
+#ifdef EGL_CONTEXT_MINOR_VERSION_KHR
+            if (attrs[i] == EGL_CONTEXT_MINOR_VERSION_KHR) {
+                requestedMinorVersion = attrs[i + 1];
+            }
+#endif
+        }
+    }
+
+    EGLContext context = createContext(d, config, share, attrs);
+    EGLint actualClientVersion = -1;
+    auto queryContext = angleRoute ? gAngle_eglQueryContext : gSystem_eglQueryContext;
+    const bool versionQueryOk = context != EGL_NO_CONTEXT && queryContext &&
+        queryContext(d, context, EGL_CONTEXT_CLIENT_VERSION, &actualClientVersion) == EGL_TRUE;
+    EGLint createError = EGL_SUCCESS;
+    if (context == EGL_NO_CONTEXT) {
+        auto getError = angleRoute ? gAngle_eglGetError : gSystem_eglGetError;
+        if (getError) createError = getError();
+    }
+
+    static std::atomic<unsigned> createContextEvents{0};
+    const unsigned event = createContextEvents.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (event <= 8 || context == EGL_NO_CONTEXT) {
+        log::info("FALKANA_ANGLE_CONTEXT_CREATE event={} route={} success={} requested_client_version={} requested_minor_version={} actual_client_version={} version_query={} error=0x{:x} display={} config={} share={} context={} tid={} thread={}",
+            event, angleRoute ? "ANGLE_VULKAN" : "SYSTEM_EGL",
+            context != EGL_NO_CONTEXT ? "yes" : "no",
+            requestedClientVersion, requestedMinorVersion,
+            actualClientVersion, versionQueryOk ? "yes" : "no",
+            static_cast<unsigned>(createError), static_cast<void*>(d),
+            static_cast<void*>(config), static_cast<void*>(share),
+            static_cast<void*>(context),
+            static_cast<long long>(syscall(SYS_gettid)), currentThreadName());
+    }
+    return context;
+}
 
 FWD(EGLContext,eglGetCurrentContext,(),(),EGL_NO_CONTEXT)
 FWD(EGLSurface,eglGetCurrentSurface,(EGLint w),(w),EGL_NO_SURFACE)
