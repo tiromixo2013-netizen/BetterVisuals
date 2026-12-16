@@ -121,7 +121,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // These Vulkan-only extensions are no longer needed after includes and
     // separate texture/sampler expressions have been translated.
     std::regex const removableExtensions(
-        R"(^[ \\t]*#extension[ \\t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \\t]*:[ \\t]*require[ \\t]*$)",
+        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \t]*:[ \t]*require[ \t]*$)",
         std::regex_constants::multiline);
     source = std::regex_replace(source, removableExtensions, "");
 
@@ -194,7 +194,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // GLES requires a combined sampler uniform even though texelFetch ignores
     // filtering; use the point-clamp sampler mapping for these operations.
     std::regex const samplerlessOperation(
-        R"((\\b(?:texelFetch|textureSize|textureQueryLevels|textureSamples)\\s*\\(\\s*)([A-Za-z_][A-Za-z0-9_]*)(\\s*,))");
+        R"((\b(?:texelFetch|textureSize|textureQueryLevels|textureSamples)\s*\(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*,))");
     rewritten.clear();
     cursor = 0;
     for (std::sregex_iterator it(source.begin(), source.end(), samplerlessOperation), end;
