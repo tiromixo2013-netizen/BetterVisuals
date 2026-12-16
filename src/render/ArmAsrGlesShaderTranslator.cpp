@@ -96,8 +96,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         result.error = "expected Arm Vulkan GLSL 450 source";
         return result;
     }
-    if (hasToken(source, "#include") ||
-        hasToken(source, "GL_GOOGLE_include_directive")) {
+    if (hasToken(source, "#include")) {
         result.error = "shader must be include-expanded before GLES translation";
         return result;
     }
@@ -119,6 +118,13 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         return result;
     }
 
+    // These Vulkan-only extensions are no longer needed after includes and
+    // separate texture/sampler expressions have been translated.
+    std::regex const removableExtensions(
+        R"(^[ \\t]*#extension[ \\t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \\t]*:[ \\t]*require[ \\t]*$)",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, removableExtensions, "");
+
     std::unordered_map<std::string, std::string> textureTypes;
     std::regex const textureDeclaration(
         R"(uniform\s+((?:u|i)?texture2D)\s+([A-Za-z_][A-Za-z0-9_]*)\s*;)");
@@ -136,6 +142,35 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     std::regex const constructor(
         R"(((?:u|i)?sampler2D)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))");
     std::unordered_map<std::string, std::size_t> pairIndices;
+    auto ensurePair = [&](std::string const& samplerType,
+                          std::string const& textureName,
+                          std::string const& samplerName) -> std::string {
+        auto const texture = textureTypes.find(textureName);
+        if (texture == textureTypes.end()) {
+            result.error = "sampler operation references an undeclared separate texture: " + textureName;
+            return {};
+        }
+
+        std::string expectedType = "texture2D";
+        if (samplerType == "usampler2D") expectedType = "utexture2D";
+        else if (samplerType == "isampler2D") expectedType = "itexture2D";
+        if (texture->second != expectedType) {
+            result.error = "texture and sampler numeric types do not match: " + textureName;
+            return {};
+        }
+
+        auto const uniformName = makeUniformName(textureName, samplerName);
+        if (!pairIndices.contains(uniformName)) {
+            auto const index = result.samplerPairs.size();
+            pairIndices.emplace(uniformName, index);
+            result.samplerPairs.push_back({
+                textureName, samplerName, uniformName,
+                static_cast<std::uint32_t>(index)
+            });
+        }
+        return uniformName;
+    };
+
     std::string rewritten;
     rewritten.reserve(source.size() + 1024);
     std::size_t cursor = 0;
@@ -146,34 +181,38 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         auto const position = static_cast<std::size_t>(match.position());
         rewritten.append(source, cursor, position - cursor);
 
-        auto const samplerType = match[1].str();
-        auto const textureName = match[2].str();
-        auto const samplerName = match[3].str();
-        auto const texture = textureTypes.find(textureName);
-        if (texture == textureTypes.end()) {
-            result.error = "sampler constructor references an undeclared separate texture: " + textureName;
-            return result;
-        }
-
-        std::string expectedType = "texture2D";
-        if (samplerType == "usampler2D") expectedType = "utexture2D";
-        else if (samplerType == "isampler2D") expectedType = "itexture2D";
-        if (texture->second != expectedType) {
-            result.error = "texture and sampler numeric types do not match: " + textureName;
-            return result;
-        }
-
-        auto const uniformName = makeUniformName(textureName, samplerName);
-        auto const key = uniformName;
-        if (!pairIndices.contains(key)) {
-            auto const index = result.samplerPairs.size();
-            pairIndices.emplace(key, index);
-            result.samplerPairs.push_back({
-                textureName, samplerName, uniformName,
-                static_cast<std::uint32_t>(index)
-            });
-        }
+        auto const uniformName = ensurePair(
+            match[1].str(), match[2].str(), match[3].str());
+        if (uniformName.empty()) return result;
         rewritten += uniformName;
+        cursor = position + static_cast<std::size_t>(match.length());
+    }
+    rewritten.append(source, cursor, std::string::npos);
+    source.swap(rewritten);
+
+    // texelFetch/textureSize on Vulkan separate texture objects are samplerless.
+    // GLES requires a combined sampler uniform even though texelFetch ignores
+    // filtering; use the point-clamp sampler mapping for these operations.
+    std::regex const samplerlessOperation(
+        R"((\\b(?:texelFetch|textureSize|textureQueryLevels|textureSamples)\\s*\\(\\s*)([A-Za-z_][A-Za-z0-9_]*)(\\s*,))");
+    rewritten.clear();
+    cursor = 0;
+    for (std::sregex_iterator it(source.begin(), source.end(), samplerlessOperation), end;
+         it != end; ++it) {
+        auto const& match = *it;
+        auto const position = static_cast<std::size_t>(match.position());
+        rewritten.append(source, cursor, position - cursor);
+        auto const textureName = match[2].str();
+        if (textureTypes.contains(textureName)) {
+            auto const textureType = textureTypes.at(textureName);
+            auto const samplerType = textureType == "utexture2D" ? "usampler2D" :
+                textureType == "itexture2D" ? "isampler2D" : "sampler2D";
+            auto const uniformName = ensurePair(samplerType, textureName, "s_PointClamp");
+            if (uniformName.empty()) return result;
+            rewritten += match[1].str() + uniformName + match[3].str();
+        } else {
+            rewritten += match.str();
+        }
         cursor = position + static_cast<std::size_t>(match.length());
     }
     rewritten.append(source, cursor, std::string::npos);
