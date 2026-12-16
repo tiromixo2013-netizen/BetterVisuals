@@ -65,8 +65,10 @@ def main() -> None:
         assert name in stage_script
     assert '"resources/angle"' in mod
     assert "stage_angle_runtime.sh" in workflow
-    assert "ANGLE_RUNTIME_REV=5357b786820c7024f1a157c949b27c4d862e1087" in stage_script
+    assert "ANGLE_RUNTIME_REV=9a0834cc8a5f3427dae2f6e87de4dfae50cb781c" in stage_script
     assert "readelf -h" in stage_script
+    assert "readelf -d" in stage_script and "libvulkan.so" in stage_script
+    assert "sha256sum" in stage_script
     assert "resources/swappy" not in mod
     assert "Swappy" not in workflow
 
