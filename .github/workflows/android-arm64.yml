@@ -5,7 +5,7 @@ on:
     branches:
       - deep-repair/android-opengl-hooks
       - feature/gles-fg-2-smart-frame-pacing
-      - rebuild/vulkan-angle-sgsr2-arm-asr
+      - fix/engine-derived-depth-capture
   pull_request:
     branches:
       - deep-repair/android-opengl-hooks
@@ -24,9 +24,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Stage pinned ANGLE Vulkan runtime (ARM64)
-        run: bash tools/stage_angle_runtime.sh
-
       - name: Run rendering source checks
         run: |
           python3 tools/check_frame_interpolation.py
@@ -36,7 +33,6 @@ jobs:
           python3 tools/check_fsr_lite.py
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
-          python3 tools/check_vulkan_backend.py
 
       - name: Build Android64 Geode mod
         id: build
