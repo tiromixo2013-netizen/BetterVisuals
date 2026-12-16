@@ -8,7 +8,8 @@ namespace cocos2d { class CCSprite; }
 
 namespace bv::render {
 
-// Painter-order depth proxy for a 2D scene. This is not geometric camera depth.
+// Prefer engine-derived clip-space Z when the captured scene contains meaningful Z variation.
+// Fall back to painter order for flat 2D scenes whose sprites share one depth plane.
 class DepthProxyHistory final {
 public:
     struct GpuVertex {
@@ -25,7 +26,8 @@ public:
 
     void beginFrame();
     void recordScreen(cocos2d::CCSprite* sprite, float const* modelViewProjection);
-    bool appendGpuData(std::vector<GpuVertex>& vertices, std::vector<DrawSpan>& spans) const;
+    bool appendGpuData(std::vector<GpuVertex>& vertices, std::vector<DrawSpan>& spans,
+        bool& usesGeometricDepth) const;
     bool empty() const { return m_quads.empty(); }
 
 private:
