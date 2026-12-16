@@ -52,6 +52,27 @@ void main() { imageStore(rw_output, ivec2(0), vec4(1.0)); }
     assert(computeTranslated.source.find("layout(rgba16f)") != std::string::npos);
     assert(computeTranslated.source.find("imageStore") != std::string::npos);
 
+    constexpr char computeWithTexture[] = R"glsl(#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+layout(local_size_x = 8) in;
+layout(set = 1, binding = 0) uniform texture2D r_input;
+layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D rw_output;
+layout(set = 0, binding = 1) uniform sampler s_PointClamp;
+void main() {
+    vec4 c = texture(sampler2D(r_input, s_PointClamp), vec2(0.5));
+    vec4 d = texelFetch(r_input, ivec2(0), 0);
+    imageStore(rw_output, ivec2(0), c + d);
+}
+)glsl";
+    auto computeTextureTranslated =
+        ArmAsrGlesShaderTranslator::translateCompute(computeWithTexture);
+    assert(static_cast<bool>(computeTextureTranslated));
+    assert(computeTextureTranslated.samplerPairs.size() == 1);
+    assert(computeTextureTranslated.source.find("uniform sampler2D u_asr_r_input_s_PointClamp;") != std::string::npos);
+    assert(computeTextureTranslated.source.find("sampler2D(r_input") == std::string::npos);
+    assert(computeTextureTranslated.source.find("texelFetch(u_asr_r_input_s_PointClamp") != std::string::npos);
+    assert(computeTextureTranslated.source.find("GL_EXT_samplerless_texture_functions") == std::string::npos);
+
     auto rejected = ArmAsrGlesShaderTranslator::translateFragment(compute);
     assert(!static_cast<bool>(rejected));
     assert(rejected.error.find("compute resources") != std::string::npos);
