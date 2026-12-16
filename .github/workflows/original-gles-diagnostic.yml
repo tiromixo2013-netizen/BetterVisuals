@@ -5,6 +5,7 @@ on:
     branches:
       - diagnostic/original-gles-only
       - diagnostic/egl-only-crashfix
+      - diagnostic/full-passive-suite
 jobs:
   android64:
     name: Android64 diagnostic .geode
