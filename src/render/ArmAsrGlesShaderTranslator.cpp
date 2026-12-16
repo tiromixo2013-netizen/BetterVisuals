@@ -4,7 +4,6 @@
 #include <cctype>
 #include <regex>
 #include <unordered_map>
-#include <unordered_set>
 
 namespace bv::render {
 namespace {
@@ -216,7 +215,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         return result;
     }
     source.insert(versionEnd + 1,
-        "precision highp float;\nprecision highp int;\n" + declarations);
+        "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" + declarations);
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "uniform texture2D") || hasToken(source, "uniform sampler s_")) {
