@@ -30,8 +30,9 @@ def main() -> int:
     root = Path(__file__).resolve().parents[2] / "third_party" / "ArmASR"
     callbacks = root / "include/gpu/fsr2/ffxm_fsr2_callbacks_glsl.h"
     fsr2_common = root / "include/gpu/fsr2/ffxm_fsr2_common.h"
+    spd_header = root / "include/gpu/spd/ffxm_spd.h"
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not fsr2_cpp.is_file():
+    if not callbacks.is_file() or not fsr2_common.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -132,6 +133,11 @@ def main() -> int:
         fsr2_common,
         "data.fWeights[2] = (1 - fPxFrac.x) * (fPxFrac.y);",
         "data.fWeights[2] = (1.0f - fPxFrac.x) * (fPxFrac.y);",
+    )
+    replace_exact(
+        spd_header,
+        "FfxFloat32x2 fUv = (tex + 0.5f + Jitter()) / RenderSize();",
+        "FfxFloat32x2 fUv = (tex + 0.5f + Jitter()) / FfxFloat32x2(RenderSize());",
     )
 
     replace_exact(
