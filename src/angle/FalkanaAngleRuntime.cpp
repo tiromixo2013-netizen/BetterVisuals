@@ -820,6 +820,23 @@ EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
             &depth, &stencil, &surfaceBits, &renderable};
         for (unsigned i = 0; i < 10; ++i) (void)gAngle_eglGetConfigAttrib(d, c, keys[i], values[i]);
     }
+#if defined(GEODE_IS_ANDROID64)
+    // Adreno ANGLE can report EGL_NATIVE_VISUAL_ID=0 (unspecified) for an
+    // RGBA8 config. Android may still hand GLSurfaceView an RGB_565 (format 4)
+    // buffer queue. Normalize that queue to RGBA_8888 before ANGLE creates
+    // its Vulkan-backed window surface, matching the selected EGL config.
+    if (angleThread && w && nativeVisual == 0 && red == 8 && green == 8 &&
+        blue == 8 && alpha == 8 && nativeFormat != 1) {
+        auto* nativeWindow = reinterpret_cast<ANativeWindow*>(w);
+        const int geometryResult = ANativeWindow_setBuffersGeometry(
+            nativeWindow, width, height, 1 /* WINDOW_FORMAT_RGBA_8888 */);
+        const int formatAfter = ANativeWindow_getFormat(nativeWindow);
+        log::warn("FALKANA_ANGLE_NATIVE_FORMAT action=ALIGN_UNSPECIFIED_RGBA8 result={} before={} after={} geometry_result={} config_id={} visual={} size={}x{}",
+            geometryResult == 0 ? "SUCCESS" : "FAILED", nativeFormat, formatAfter,
+            geometryResult, configId, nativeVisual, width, height);
+        nativeFormat = formatAfter;
+    }
+#endif
     const EGLSurface surface = fn(d, c, w, attrs);
     EGLint error = EGL_SUCCESS;
     if (angleThread && surface == EGL_NO_SURFACE && gAngle_eglGetError) error = gAngle_eglGetError();
