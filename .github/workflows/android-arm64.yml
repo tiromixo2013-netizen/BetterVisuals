@@ -152,6 +152,7 @@ jobs:
             echo "::group::SPD GLSL failure context"
             nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '10788,10802p'
             nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '11660,11676p'
+            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '12088,12100p'
             grep -nE 'bitfieldExtract|^[[:space:]]*#(if|elif|else|endif)' /tmp/arm-asr-luma-fp32-es320.glsl | tail -80
             echo "::endgroup::"
             exit 1
