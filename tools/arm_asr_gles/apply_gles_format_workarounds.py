@@ -113,6 +113,11 @@ def main() -> int:
         "FfxFloat32x2 fLrPosInHr = (fSrcJitteredPos / RenderSize()) * DisplaySize();",
         "FfxFloat32x2 fLrPosInHr = (fSrcJitteredPos / FfxFloat32x2(RenderSize())) * FfxFloat32x2(DisplaySize());",
     )
+    replace_exact(
+        fsr2_common,
+        "FfxFloat32x2 fPxSample = (fUv * iSize) - FfxFloat32x2(0.5f, 0.5f);",
+        "FfxFloat32x2 fPxSample = (fUv * FfxFloat32x2(iSize)) - FfxFloat32x2(0.5f, 0.5f);",
+    )
 
     replace_exact(
         fsr2_cpp,
