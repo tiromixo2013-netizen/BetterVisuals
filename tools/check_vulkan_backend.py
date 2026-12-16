@@ -24,6 +24,20 @@ def main() -> None:
     assert "FeatureVulkanRuntime.cpp" in cmake
     assert "find_library(BV_VULKAN_LIBRARY vulkan REQUIRED)" in cmake
 
+    # The unified registry is compiled by the src/*.cpp glob and receives
+    # the existing CPU-side motion/depth histories at the scene-frame boundary.
+    manager_h = (root / "src/render/UnifiedVulkanResourceManager.hpp").read_text(encoding="utf-8")
+    manager_cpp = (root / "src/render/UnifiedVulkanResourceManager.cpp").read_text(encoding="utf-8")
+    assert "UnifiedVulkanResourceManager.hpp" in main_cpp
+    assert "g_unifiedVulkanResources.publishAuxiliaryFrame(shared, publishError)" in main_cpp
+    assert "g_unifiedVulkanResources.invalidateHistory()" in main_cpp
+    assert "bindBorrowedDevice" in manager_h and "registerBorrowedResource" in manager_h
+    assert "registerTechnology" in manager_h and "getAuxiliaryFrame" in manager_h
+    assert "vkCreateInstance" not in manager_cpp and "vkCreateDevice" not in manager_cpp
+    assert "vkDestroyDevice" not in manager_cpp and "vkDestroyInstance" not in manager_cpp
+    assert "ValidApproximate" in manager_cpp and "requiresCompleteMotion" in manager_cpp
+    assert "requiresGeometricDepth" in manager_cpp
+
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
     assert "FALKANA_EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE" in angle
