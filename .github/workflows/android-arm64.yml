@@ -133,6 +133,8 @@ jobs:
               raise SystemExit("Arm FSR2 GLES float literal normalization is missing")
           if "return fRgb / FfxFloat32x3(ffxMax(" not in source:
               raise SystemExit("Arm FSR2 GLES scalar-swizzle replacement is missing")
+          if "const FfxFloat32x2 fSampleLocation = fUv * FfxFloat32x2(iTextureSize);" not in source:
+              raise SystemExit("Arm FSR2 GLES float vector conversion is missing")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
