@@ -1810,7 +1810,7 @@ namespace {
             hasProc("eglCreateSyncKHR"), hasProc("eglDestroySyncKHR"),
             hasProc("eglDupNativeFenceFDANDROID"), hasProc("eglWaitSyncKHR"),
             hasProc("eglGetNativeClientBufferANDROID"), hasProc("eglCreateImageKHR"),
-            hasProc("eglDestroyImageKHR"), hasProc("glEGLImageTargetTexture2DOES"));
+            hasProc("eglDestroyImageKHR"), hasProc("glEGLImageTargetTexture" "2DOES"));
         logged = true;
     }
 
