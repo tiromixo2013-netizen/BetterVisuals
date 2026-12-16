@@ -6,6 +6,7 @@ on:
       - deep-repair/android-opengl-hooks
       - feature/gles-fg-2-smart-frame-pacing
       - fix/engine-derived-depth-capture
+      - work/asr-gles-fragment-source-adapter
   pull_request:
     branches:
       - fix/engine-derived-depth-capture
@@ -33,6 +34,14 @@ jobs:
           python3 tools/check_fsr_lite.py
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
+
+      - name: Test Arm ASR GLES fragment source adapter
+        run: |
+          c++ -std=c++23 -Isrc/render \
+            src/render/ArmAsrGlesShaderTranslator.cpp \
+            tools/arm_asr_gles/shader_translator_test.cpp \
+            -o /tmp/arm-asr-gles-translator-test
+          /tmp/arm-asr-gles-translator-test
 
       - name: Validate Arm ASR GLES shader preparation
         run: |
