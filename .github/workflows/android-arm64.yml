@@ -73,6 +73,27 @@ jobs:
             /tmp/arm-asr-image-compute.glsl \
             /tmp/arm-asr-image-compute-es320.glsl
           glslangValidator -S comp /tmp/arm-asr-image-compute-es320.glsl
+
+          # Exercise the pinned upstream SPD luminance-pyramid shader on the
+          # GLES 3.2 fallback path: FP32 and workgroup-memory reduction, with
+          # subgroup/FP16 variants disabled before include expansion.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_compute_luminance_pyramid_pass.glsl").read_text()
+          source = source.replace(
+              "#version 450",
+              "#version 450\\n#define FFXM_HALF 0\\n#define FFXM_SPD_NO_WAVE_OPERATIONS 1",
+              1,
+          )
+          Path("/tmp/arm-asr-luma-fp32.glsl").write_text(source)
+          PY
+          python3 tools/arm_asr_gles/expand_shader_includes.py \\
+            --shader /tmp/arm-asr-luma-fp32.glsl \\
+            --output /tmp/arm-asr-luma-fp32-expanded.glsl
+          /tmp/arm-asr-gles-translator-test --compute \\
+            /tmp/arm-asr-luma-fp32-expanded.glsl \\
+            /tmp/arm-asr-luma-fp32-es320.glsl
+          glslangValidator -S comp /tmp/arm-asr-luma-fp32-es320.glsl
           python3 tools/arm_asr_gles/validate_es_shader.py src/render/shaders/arm_asr_gles/fullscreen.vert
 
       - name: Build Android64 Geode mod
