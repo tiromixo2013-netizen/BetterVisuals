@@ -287,10 +287,8 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     // This first compute adapter intentionally supports image resources only.
     // Buffer objects and separate texture/sampler pairs need dedicated binding
     // and format handling and must not be silently rewritten.
-    if (hasToken(source, "uniform texture") || hasToken(source, "uniform sampler ") ||
-        hasToken(source, "sampler2D(") || hasToken(source, "buffer ") ||
-        hasToken(source, "GL_EXT_samplerless_texture_functions")) {
-        result.error = "compute shader uses unsupported separate sampler or storage-buffer resources";
+    if (hasToken(source, "buffer ")) {
+        result.error = "compute shader storage-buffer resources are not supported by this GLES adapter";
         return result;
     }
     if (!hasToken(source, "layout") || !hasToken(source, "local_size_")) {
@@ -314,6 +312,100 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         std::regex_constants::multiline);
     source = std::regex_replace(source, removableExtensions, "");
 
+    std::unordered_map<std::string, std::string> textureTypes;
+    std::regex const textureDeclaration(
+        R"(uniform\s+((?:u|i)?texture2D)\s+([A-Za-z_][A-Za-z0-9_]*)\s*;)");
+    for (std::sregex_iterator it(source.begin(), source.end(), textureDeclaration), end;
+         it != end; ++it) textureTypes.emplace((*it)[2].str(), (*it)[1].str());
+    source = std::regex_replace(source, textureDeclaration, "");
+    std::regex const separateSamplerDeclaration(
+        R"(uniform\s+sampler\s+[A-Za-z_][A-Za-z0-9_]*\s*;)");
+    source = std::regex_replace(source, separateSamplerDeclaration, "");
+
+    std::regex const constructor(
+        R"(((?:u|i)?sampler2D)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))");
+    std::unordered_map<std::string, std::size_t> pairIndices;
+    auto ensurePair = [&](std::string const& samplerType, std::string const& textureName,
+                          std::string const& samplerName) -> std::string {
+        const auto texture = textureTypes.find(textureName);
+        if (texture == textureTypes.end()) {
+            result.error = "compute sampler operation references undeclared texture: " + textureName;
+            return {};
+        }
+        std::string expectedType = "texture2D";
+        if (samplerType == "usampler2D") expectedType = "utexture2D";
+        else if (samplerType == "isampler2D") expectedType = "itexture2D";
+        if (texture->second != expectedType) {
+            result.error = "compute texture and sampler numeric types do not match: " + textureName;
+            return {};
+        }
+        const auto uniformName = makeUniformName(textureName, samplerName);
+        if (!pairIndices.contains(uniformName)) {
+            const auto index = result.samplerPairs.size();
+            pairIndices.emplace(uniformName, index);
+            result.samplerPairs.push_back({textureName, samplerName, uniformName,
+                static_cast<std::uint32_t>(index)});
+        }
+        return uniformName;
+    };
+
+    std::string rewritten;
+    rewritten.reserve(source.size() + 1024);
+    std::size_t cursor = 0;
+    for (std::sregex_iterator it(source.begin(), source.end(), constructor), end;
+         it != end; ++it) {
+        const auto& match = *it;
+        const auto position = static_cast<std::size_t>(match.position());
+        rewritten.append(source, cursor, position - cursor);
+        const auto uniformName = ensurePair(match[1].str(), match[2].str(), match[3].str());
+        if (uniformName.empty()) return result;
+        rewritten += uniformName;
+        cursor = position + static_cast<std::size_t>(match.length());
+    }
+    rewritten.append(source, cursor, std::string::npos);
+    source.swap(rewritten);
+
+    std::regex const samplerlessOperation(
+        R"((\b(?:texelFetch|textureSize|textureQueryLevels|textureSamples)\s*\(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*,))");
+    rewritten.clear();
+    cursor = 0;
+    for (std::sregex_iterator it(source.begin(), source.end(), samplerlessOperation), end;
+         it != end; ++it) {
+        const auto& match = *it;
+        const auto position = static_cast<std::size_t>(match.position());
+        rewritten.append(source, cursor, position - cursor);
+        const auto textureName = match[2].str();
+        if (textureTypes.contains(textureName)) {
+            const auto type = textureTypes.at(textureName);
+            const auto samplerType = type == "utexture2D" ? "usampler2D" :
+                type == "itexture2D" ? "isampler2D" : "sampler2D";
+            const auto uniformName = ensurePair(samplerType, textureName, "s_PointClamp");
+            if (uniformName.empty()) return result;
+            rewritten += match[1].str() + uniformName + match[3].str();
+        } else rewritten += match.str();
+        cursor = position + static_cast<std::size_t>(match.length());
+    }
+    rewritten.append(source, cursor, std::string::npos);
+    source.swap(rewritten);
+
+    for (const auto& [textureName, textureType] : textureTypes) {
+        (void)textureType;
+        const bool used = std::any_of(result.samplerPairs.begin(), result.samplerPairs.end(),
+            [&](const auto& pair) { return pair.textureName == textureName; });
+        if (!used) {
+            result.error = "compute shader has unsupported direct separate-texture use: " + textureName;
+            return result;
+        }
+    }
+
+    std::string samplerDeclarations;
+    for (const auto& pair : result.samplerPairs) {
+        const auto type = textureTypes.at(pair.textureName);
+        const auto samplerType = type == "utexture2D" ? "usampler2D" :
+            type == "itexture2D" ? "isampler2D" : "sampler2D";
+        samplerDeclarations += "uniform " + samplerType + " " + pair.uniformName + ";\\n";
+    }
+
     const auto versionEnd = source.find('\n', source.find("#version 320 es"));
     if (versionEnd == std::string::npos) {
         result.error = "GLSL version directive must end with a newline";
@@ -322,7 +414,9 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     source.insert(versionEnd + 1,
         "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
         "precision highp float;\nprecision highp int;\n"
-        "precision highp image2D;\n");
+        "precision highp image2D;\n"
+        "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" +
+        samplerDeclarations);
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
