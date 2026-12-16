@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include "../render/AngleVulkanDeviceBridge.hpp"
+#include "../render/AngleSharedResourceBridge.hpp"
 #include "../render/ArmAsrVulkanRuntime.hpp"
 #include <Geode/utils/AndroidEvent.hpp>
 #include <Geode/modify/CCDirector.hpp>
