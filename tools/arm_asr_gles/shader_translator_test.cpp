@@ -52,6 +52,7 @@ void main() {
     auto computeTranslated = ArmAsrGlesShaderTranslator::translateCompute(compute);
     assert(static_cast<bool>(computeTranslated));
     assert(computeTranslated.source.find("#version 320 es") != std::string::npos);
+    assert(computeTranslated.source.find("#define FFXM_FSR2_OPTION_INVERTED_DEPTH 0") != std::string::npos);
     assert(computeTranslated.source.find("layout(local_size_x = 8)") != std::string::npos);
     assert(computeTranslated.source.find("precision highp image2D;") != std::string::npos);
     assert(computeTranslated.source.find("precision highp uimage2D;") != std::string::npos);
