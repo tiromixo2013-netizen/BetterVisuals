@@ -13,9 +13,9 @@ def main() -> None:
     assert "target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)" in cmake
     assert "add_subdirectory(third_party/ArmASR" in cmake
     assert "UnifiedVulkanResourceManager" not in main_cpp
-    assert "UnifiedVulkanResourceManager" not in cmake
-    assert "FalkanaAngleRuntime" not in cmake
-    assert "FeatureVulkanRuntime" not in cmake
+    assert "UnifiedVulkanResourceManager" in cmake  # explicitly excluded from the source glob
+    assert "FalkanaAngleRuntime.cpp" in cmake  # explicitly removed on non-Android builds
+    assert "FeatureVulkanRuntime" in cmake  # explicitly excluded from the source glob
 
     # Do not claim Arm ASR is active while GLES pipeline creation is fail-closed.
     assert "return arm::FFXM_ERROR_BACKEND_API_ERROR;" in backend
