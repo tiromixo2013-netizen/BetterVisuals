@@ -63,20 +63,20 @@ void main() {}
     auto includeRejected = ArmAsrGlesShaderTranslator::translateFragment(unexpanded);
     assert(!static_cast<bool>(includeRejected));
     assert(includeRejected.error.find("include-expanded") != std::string::npos);
-    if (argc == 3) {
-        std::ifstream input(argv[1], std::ios::binary);
+    if (argc == 4 && std::string(argv[1]) == "--compute") {
+        std::ifstream input(argv[2], std::ios::binary);
         assert(input.good());
         std::string source((std::istreambuf_iterator<char>(input)),
             std::istreambuf_iterator<char>());
-        auto realShader = ArmAsrGlesShaderTranslator::translateFragment(source);
-        if (!realShader) {
-            std::fprintf(stderr, "real Arm depth-clip translation failed: %s\\n",
-                realShader.error.c_str());
+        auto translatedCompute = ArmAsrGlesShaderTranslator::translateCompute(source);
+        if (!translatedCompute) {
+            std::fprintf(stderr, "compute shader translation failed: %s\\n",
+                translatedCompute.error.c_str());
             return 2;
         }
-        std::ofstream output(argv[2], std::ios::binary);
+        std::ofstream output(argv[3], std::ios::binary);
         assert(output.good());
-        output << realShader.source;
+        output << translatedCompute.source;
         assert(output.good());
     }
     return 0;
