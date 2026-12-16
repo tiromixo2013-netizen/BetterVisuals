@@ -141,6 +141,8 @@ jobs:
               raise SystemExit("Arm FSR2 GLES render-size float conversion is missing")
           if "fUv * FfxFloat32x2(iSize)" not in source:
               raise SystemExit("Arm FSR2 GLES bilinear-size float conversion is missing")
+          if "data.fWeights[0] = (1.0f - fPxFrac.x) * (1.0f - fPxFrac.y);" not in source:
+              raise SystemExit("Arm FSR2 GLES bilinear weight float literals are missing")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
