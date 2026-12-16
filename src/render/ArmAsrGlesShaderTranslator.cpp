@@ -425,6 +425,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
         "precision highp float;\nprecision highp int;\n"
         "precision highp image2D;\n"
+        "precision highp uimage2D;\nprecision highp iimage2D;\n"
         "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" +
         samplerDeclarations);
 
