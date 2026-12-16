@@ -115,14 +115,18 @@ jobs:
           if "FfxUInt32 ffxmBitfieldInsert(" not in source:
               raise SystemExit("upstream bitfieldInsert helper not found")
           # Arm's FSR2 context substitutes R16F and R8 UAV resources with
-          # R32F on GLES 3.2. The 1x1 auto-exposure UAV is patched to RG32F
-          # to match the upstream rg32f read/write image qualifier exactly.
+          # R32F on GLES 3.2. Auto exposure stores its two scalar values in
+          # adjacent R32F texels so GLES can read/write the image legally.
           if ", r16f)" not in source or ", r8)" not in source:
               raise SystemExit("expected GLES fallback image formats not found")
           source = source.replace(", r16f)", ", r32f)")
           source = source.replace(", r8)", ", r32f)")
-          if "#define FFXM_UAV_RG_QUALIFIER rg32f" not in source:
-              raise SystemExit("Arm FSR2 GLES RG32F image qualifier is missing")
+          if "#define FFXM_UAV_AUTO_EXPOSURE_QUALIFIER r32f" not in source:
+              raise SystemExit("Arm FSR2 GLES R32F auto-exposure qualifier is missing")
+          if "imageLoad(rw_auto_exposure, ivec2(1, 0)).x" not in source:
+              raise SystemExit("Arm FSR2 GLES second exposure texel load is missing")
+          if "imageStore(rw_auto_exposure, ivec2(1, 0)" not in source:
+              raise SystemExit("Arm FSR2 GLES second exposure texel store is missing")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
