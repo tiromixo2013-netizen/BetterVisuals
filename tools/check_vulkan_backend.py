@@ -35,7 +35,7 @@ def main() -> None:
     assert "registerTechnology" in manager_h and "getAuxiliaryFrame" in manager_h
     assert "vkCreateInstance" not in manager_cpp and "vkCreateDevice" not in manager_cpp
     assert "vkDestroyDevice" not in manager_cpp and "vkDestroyInstance" not in manager_cpp
-    assert "ValidApproximate" in manager_cpp and "requiresCompleteMotion" in manager_cpp
+    assert "ValidApproximate" in manager_h and "requiresCompleteMotion" in manager_cpp
     assert "requiresGeometricDepth" in manager_cpp
     assert "updateBufferState" in manager_cpp
     assert "addFramePass" in manager_cpp and "buildExecutionOrder" in manager_cpp
