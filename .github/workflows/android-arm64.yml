@@ -43,6 +43,14 @@ jobs:
             -o /tmp/arm-asr-gles-translator-test
           /tmp/arm-asr-gles-translator-test
 
+      - name: Test Arm ASR GLES shader catalog
+        run: |
+          c++ -std=c++23 -I. -Ithird_party/ArmASR/include \
+            src/render/ArmAsrGlesShaderCatalog.cpp \
+            tools/arm_asr_gles/shader_catalog_test.cpp \
+            -o /tmp/arm-asr-gles-shader-catalog-test
+          /tmp/arm-asr-gles-shader-catalog-test
+
       - name: Validate Arm ASR GLES shader preparation
         run: |
           python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
