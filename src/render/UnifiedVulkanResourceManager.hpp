@@ -100,7 +100,10 @@ public:
     bool acquireRead(ResourceId id, ResourceSnapshot& out, std::string& error);
     bool releaseRead(ResourceId id, std::string& error);
 
-    bool registerTechnology(TechnologyRequirements const& requirements, std::string& error);\n    bool addFramePass(FramePass const& pass, std::string& error);\n    bool buildExecutionOrder(std::vector<std::uint32_t>& orderedPassIds, std::string& error) const;\n    void clearFramePasses();
+    bool registerTechnology(TechnologyRequirements const& requirements, std::string& error);
+    bool addFramePass(FramePass const& pass, std::string& error);
+    bool buildExecutionOrder(std::vector<std::uint32_t>& orderedPassIds, std::string& error) const;
+    void clearFramePasses();
     bool publishAuxiliaryFrame(AuxiliaryFrame const& frame, std::string& error);
     bool getAuxiliaryFrame(TechnologyId consumer, AuxiliaryFrame& out, std::string& error) const;
 
@@ -118,7 +121,8 @@ private:
     bool m_historyValid = false;
     ResourceId m_nextId = 1;
     std::unordered_map<ResourceId, Entry> m_resources;
-    std::unordered_map<TechnologyId, TechnologyRequirements> m_technologies;\n    std::vector<FramePass> m_passes;
+    std::unordered_map<TechnologyId, TechnologyRequirements> m_technologies;
+    std::vector<FramePass> m_passes;
     AuxiliaryFrame m_auxiliary{};
 };
 
