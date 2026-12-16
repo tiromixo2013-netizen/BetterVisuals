@@ -31,7 +31,7 @@ def validate_es_shader(source: str, label: str = "<shader>") -> None:
     if not version or version.group(1) != "320":
         raise ShaderValidationError(f"{label}: expected #version 320 es")
     # Ignore comments so explanatory mentions of Vulkan-only tokens do not fail validation.
-    code = re.sub(r"/\\*.*?\\*/|//[^\\n]*", "", source, flags=re.S)
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S)
     for pattern, description in FORBIDDEN:
         if pattern.search(code):
             raise ShaderValidationError(f"{label}: forbidden GLES-incompatible construct: {description}")
