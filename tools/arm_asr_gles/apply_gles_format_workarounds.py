@@ -103,6 +103,11 @@ def main() -> int:
         "const FfxFloat32x2 fSampleLocation = fUv * iTextureSize;",
         "const FfxFloat32x2 fSampleLocation = fUv * FfxFloat32x2(iTextureSize);",
     )
+    replace_exact(
+        fsr2_common,
+        "return 1 / Lmax;",
+        "return 1.0f / Lmax;",
+    )
 
     replace_exact(
         fsr2_cpp,
