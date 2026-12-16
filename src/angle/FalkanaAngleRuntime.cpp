@@ -1810,6 +1810,37 @@ void endAndroidPresentationProbe(EGLuint64KHR frameId, EGLBoolean swapResult) {
 } // namespace
 #endif
 
+#if defined(GEODE_IS_ANDROID64)
+namespace {
+void logAndroidWindowHandoff(EGLDisplay display, EGLSurface surface, const char* phase,
+                             std::uint64_t swapDurationNs, EGLBoolean swapResult) {
+    const auto rawWindow = gAngleNativeWindow.load();
+    auto* window = reinterpret_cast<ANativeWindow*>(rawWindow);
+    EGLint renderBuffer = 0, swapBehavior = 0, width = 0, height = 0;
+    const bool renderBufferOk = gAngle_eglQuerySurface &&
+        gAngle_eglQuerySurface(display, surface, EGL_RENDER_BUFFER, &renderBuffer) == EGL_TRUE;
+    const bool swapBehaviorOk = gAngle_eglQuerySurface &&
+        gAngle_eglQuerySurface(display, surface, EGL_SWAP_BEHAVIOR, &swapBehavior) == EGL_TRUE;
+    const bool widthOk = gAngle_eglQuerySurface &&
+        gAngle_eglQuerySurface(display, surface, EGL_WIDTH, &width) == EGL_TRUE;
+    const bool heightOk = gAngle_eglQuerySurface &&
+        gAngle_eglQuerySurface(display, surface, EGL_HEIGHT, &height) == EGL_TRUE;
+    const int nativeWidth = window ? ANativeWindow_getWidth(window) : -1;
+    const int nativeHeight = window ? ANativeWindow_getHeight(window) : -1;
+    const int nativeFormat = window ? ANativeWindow_getFormat(window) : -1;
+    log::info("FALKANA_ANDROID_WINDOW_HANDOFF phase={} swap={} duration_us={} window={} native={}x{} format={} egl={}x{} render_buffer={} render_query={} swap_behavior={} behavior_query={} swap_result={} display={} surface={}",
+        phase, gAngleEglSwapCalls.load() + 1,
+        static_cast<unsigned long long>(swapDurationNs / 1000ull),
+        reinterpret_cast<void*>(rawWindow), nativeWidth, nativeHeight, nativeFormat,
+        widthOk ? width : -1, heightOk ? height : -1,
+        renderBuffer, renderBufferOk ? "ok" : "unavailable",
+        swapBehavior, swapBehaviorOk ? "ok" : "unavailable",
+        swapResult == EGL_TRUE ? "success" : "failed",
+        static_cast<void*>(display), static_cast<void*>(surface));
+}
+} // namespace
+#endif
+
 EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     const bool gameThreadRoute = isAngleGameThread();
     const bool trackedSurfaceRoute = isAngleTrackedGameSurface(d, s);
@@ -1818,21 +1849,26 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     }
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
     // Keep the first-present path free of deep GL readback/finish diagnostics.
-    // These diagnostics are query/read-only, but glFinish + default-FBO readback
-    // can stall presentation on mobile; run them only in a dedicated diagnostic build.
     logAngleRuntimeCapabilities(d);
     inspectAnglePresentationState(d, s);
-    // Correlate ANGLE swaps with Android's compositor-side frame timestamps.
-    // This is query-only and does not alter the native window or swap behavior.
 #if defined(GEODE_IS_ANDROID64)
     const EGLuint64KHR androidFrameId = beginAndroidPresentationProbe(d, s);
+    const auto swapStartNs = nowNs();
+    if (gAngleEglSwapCalls.load() == 0) {
+        logAndroidWindowHandoff(d, s, "before", 0, EGL_FALSE);
+    }
 #endif
-    // Diagnostic-only branch: sample the window framebuffer and flash red
-    // for 120 presents. The original ANGLE eglSwapBuffers call remains intact.
-    // Red-screen pixel probe intentionally disabled in release routing: it mutates the game's default framebuffer.
+    // Preserve ANGLE's existing swap path; only measure its completion and query
+    // stable NDK/EGL metadata. This does not dequeue, queue, lock, or mutate buffers.
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
 #if defined(GEODE_IS_ANDROID64)
+    const auto swapEndNs = nowNs();
+    const auto swapDurationNs = swapEndNs >= swapStartNs ? swapEndNs - swapStartNs : 0;
     endAndroidPresentationProbe(androidFrameId, r);
+    const unsigned nextSwap = gAngleEglSwapCalls.load() + 1;
+    if (nextSwap == 1 || nextSwap % 120 == 0) {
+        logAndroidWindowHandoff(d, s, "after", swapDurationNs, r);
+    }
 #endif
     unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
     if (n == 1 || n % 120 == 0) {
