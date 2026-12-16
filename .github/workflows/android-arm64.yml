@@ -149,6 +149,9 @@ jobs:
               raise SystemExit("Arm SPD GLES mip-level signedness conversion is missing")
           if "index == 5u" not in source or "MipCount() - 1u" not in source:
               raise SystemExit("Arm SPD GLES unsigned mip-index literals are missing")
+          spd = Path("third_party/ArmASR/include/gpu/spd/ffxm_spd.h").read_text()
+          if "if (localInvocationIndex == 0u)" not in spd:
+              raise SystemExit("Arm SPD GLES unsigned invocation-index comparison is missing")
           if "(1.0f - exp(-DeltaTime() * rate))" not in source:
               raise SystemExit("Arm SPD GLES float auto-exposure smoothing is missing")
           path.write_text(source)
@@ -161,6 +164,7 @@ jobs:
             nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '10788,10802p'
             nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '11660,11676p'
             nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '12088,12100p'
+            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '12365,12378p'
             grep -nE 'bitfieldExtract|^[[:space:]]*#(if|elif|else|endif)' /tmp/arm-asr-luma-fp32-es320.glsl | tail -80
             echo "::endgroup::"
             exit 1
