@@ -37,6 +37,10 @@ def main() -> None:
     assert "vkDestroyDevice" not in manager_cpp and "vkDestroyInstance" not in manager_cpp
     assert "ValidApproximate" in manager_cpp and "requiresCompleteMotion" in manager_cpp
     assert "requiresGeometricDepth" in manager_cpp
+    assert "updateBufferState" in manager_cpp
+    assert "addFramePass" in manager_cpp and "buildExecutionOrder" in manager_cpp
+    assert "Frame graph contains a dependency cycle" in manager_cpp
+    assert "m_passes.clear()" in manager_cpp
 
     # ANGLE receives an explicit Vulkan backend selection for the game GL thread.
     assert "FALKANA_EGL_PLATFORM_ANGLE_TYPE_VULKAN" in angle
