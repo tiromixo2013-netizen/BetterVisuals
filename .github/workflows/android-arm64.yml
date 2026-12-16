@@ -113,15 +113,22 @@ jobs:
           )
           if "FfxUInt32 ffxmBitfieldInsert(" not in source:
               raise SystemExit("upstream bitfieldInsert helper not found")
-          # Arm's FSR2 context explicitly substitutes R16F and R8 UAV
-          # resources with R32F on GLES 3.2 (see ffxm_fsr2.cpp).
-          # Keep shader image qualifiers consistent with those allocations.
+          # Arm's FSR2 context substitutes R16F and R8 UAV resources with
+          # R32F on GLES 3.2. Its two-channel exposure UAV is allocated as
+          # RGBA16F (formatRG16FWorkaround), so use the matching ES image
+          # qualifier rather than the upstream rg32f qualifier rejected by
+          # the GLES profile validator.
           if ", r16f)" not in source or ", r8)" not in source:
               raise SystemExit("expected GLES fallback image formats not found")
-          # The upstream declarations spell formats after the binding list,
-          # e.g. "layout (set=..., binding=..., r16f)".
           source = source.replace(", r16f)", ", r32f)")
           source = source.replace(", r8)", ", r32f)")
+          if "#define FFXM_UAV_RG_QUALIFIER rg32f" not in source:
+              raise SystemExit("expected upstream exposure image qualifier not found")
+          source = source.replace(
+              "#define FFXM_UAV_RG_QUALIFIER rg32f",
+              "#define FFXM_UAV_RG_QUALIFIER rgba16f",
+              1,
+          )
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
@@ -129,7 +136,7 @@ jobs:
             /tmp/arm-asr-luma-fp32-es320.glsl
           if ! glslangValidator -S comp /tmp/arm-asr-luma-fp32-es320.glsl; then
             echo "::group::SPD GLSL failure context"
-            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '10768,10792p'
+            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '10788,10802p'
             grep -nE 'bitfieldExtract|^[[:space:]]*#(if|elif|else|endif)' /tmp/arm-asr-luma-fp32-es320.glsl | tail -80
             echo "::endgroup::"
             exit 1
