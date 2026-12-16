@@ -97,6 +97,8 @@ public:
     bool updateResourceState(ResourceId id, VkImageLayout layout, VkAccessFlags access,
         VkPipelineStageFlags stage, std::uint32_t queueFamily, std::uint64_t frameId,
         std::string& error);
+    bool updateBufferState(ResourceId id, VkAccessFlags access, VkPipelineStageFlags stage,
+        std::uint32_t queueFamily, std::uint64_t frameId, std::string& error);
     bool acquireRead(ResourceId id, ResourceSnapshot& out, std::string& error);
     bool releaseRead(ResourceId id, std::string& error);
 
