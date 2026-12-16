@@ -764,9 +764,82 @@ EGLDisplay EGLAPIENTRY falkana_eglGetDisplay(EGLNativeDisplayType d) {
 FWD(EGLBoolean,eglInitialize,(EGLDisplay d,EGLint* a,EGLint* b),(d,a,b),EGL_FALSE)
 FWD(EGLBoolean,eglTerminate,(EGLDisplay d),(d),EGL_FALSE)
 FWD(EGLBoolean,eglGetConfigs,(EGLDisplay d,EGLConfig* c,EGLint n,EGLint* count),(d,c,n,count),EGL_FALSE)
-FWD(EGLBoolean,eglChooseConfig,(EGLDisplay d,const EGLint* a,EGLConfig* c,EGLint n,EGLint* count),(d,a,c,n,count),EGL_FALSE)
+EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(EGLDisplay d, const EGLint* attrs, EGLConfig* configs, EGLint capacity, EGLint* count) {
+    const bool angleThread = gAngleHandoffEnabled.load() && isAngleGameThread();
+    auto fn = angleThread ? gAngle_eglChooseConfig : gSystem_eglChooseConfig;
+    if (!fn) return EGL_FALSE;
+    EGLint localCount = 0;
+    EGLint* outCount = count ? count : &localCount;
+    const EGLBoolean result = fn(d, attrs, configs, capacity, outCount);
+    if (angleThread) {
+        static std::atomic<unsigned> logged{0};
+        const unsigned event = logged.fetch_add(1) + 1;
+        if (event <= 8) {
+            log::info("FALKANA_ANGLE_GAME_CONFIG event={} success={} requested_capacity={} returned_count={} display={} thread={}",
+                event, result == EGL_TRUE ? "yes" : "no", capacity, *outCount,
+                static_cast<void*>(d), static_cast<long long>(syscall(SYS_gettid)));
+            const EGLint keys[] = {EGL_CONFIG_ID, EGL_RED_SIZE, EGL_GREEN_SIZE, EGL_BLUE_SIZE,
+                EGL_ALPHA_SIZE, EGL_DEPTH_SIZE, EGL_STENCIL_SIZE, EGL_SURFACE_TYPE,
+                EGL_RENDERABLE_TYPE, EGL_NATIVE_VISUAL_ID, EGL_CONFORMANT};
+            const EGLint available = std::min<EGLint>(std::max<EGLint>(*outCount, 0), std::min<EGLint>(capacity, 4));
+            for (EGLint i = 0; i < available; ++i) {
+                EGLint values[11]{};
+                for (unsigned k = 0; k < 11; ++k) {
+                    if (!gAngle_eglGetConfigAttrib || !gAngle_eglGetConfigAttrib(d, configs[i], keys[k], &values[k])) values[k] = -1;
+                }
+                log::info("FALKANA_ANGLE_GAME_CONFIG_ITEM event={} index={} config={} id={} rgba={}/{}/{}/{} depth={} stencil={} surface=0x{:x} renderable=0x{:x} native_visual={} conformant=0x{:x}",
+                    event, i, static_cast<void*>(configs[i]), values[0], values[1], values[2], values[3],
+                    values[4], values[5], values[6], values[7], values[8], values[9], values[10]);
+            }
+        }
+    }
+    return result;
+}
 FWD(EGLBoolean,eglGetConfigAttrib,(EGLDisplay d,EGLConfig c,EGLint a,EGLint* v),(d,c,a,v),EGL_FALSE)
-FWD(EGLSurface,eglCreateWindowSurface,(EGLDisplay d,EGLConfig c,EGLNativeWindowType w,const EGLint* a),(d,c,w,a),EGL_NO_SURFACE)
+EGLSurface EGLAPIENTRY falkana_eglCreateWindowSurface(
+    EGLDisplay d, EGLConfig c, EGLNativeWindowType w, const EGLint* attrs
+) {
+    const bool angleThread = gAngleHandoffEnabled.load() && isAngleGameThread();
+    auto fn = angleThread ? gAngle_eglCreateWindowSurface : gSystem_eglCreateWindowSurface;
+    if (!fn) return EGL_NO_SURFACE;
+    int width = 0, height = 0, nativeFormat = 0;
+#if defined(GEODE_IS_ANDROID64)
+    if (w) {
+        auto* nativeWindow = reinterpret_cast<ANativeWindow*>(w);
+        width = ANativeWindow_getWidth(nativeWindow);
+        height = ANativeWindow_getHeight(nativeWindow);
+        nativeFormat = ANativeWindow_getFormat(nativeWindow);
+    }
+#endif
+    EGLint configId = -1, nativeVisual = -1, red = -1, green = -1, blue = -1, alpha = -1;
+    EGLint depth = -1, stencil = -1, surfaceBits = -1, renderable = -1;
+    if (angleThread && gAngle_eglGetConfigAttrib) {
+        const EGLint keys[] = {EGL_CONFIG_ID, EGL_NATIVE_VISUAL_ID, EGL_RED_SIZE, EGL_GREEN_SIZE,
+            EGL_BLUE_SIZE, EGL_ALPHA_SIZE, EGL_DEPTH_SIZE, EGL_STENCIL_SIZE, EGL_SURFACE_TYPE, EGL_RENDERABLE_TYPE};
+        EGLint* values[] = {&configId, &nativeVisual, &red, &green, &blue, &alpha,
+            &depth, &stencil, &surfaceBits, &renderable};
+        for (unsigned i = 0; i < 10; ++i) (void)gAngle_eglGetConfigAttrib(d, c, keys[i], values[i]);
+    }
+    const EGLSurface surface = fn(d, c, w, attrs);
+    EGLint error = EGL_SUCCESS;
+    if (angleThread && surface == EGL_NO_SURFACE && gAngle_eglGetError) error = gAngle_eglGetError();
+    EGLint surfaceWidth = -1, surfaceHeight = -1;
+    if (angleThread && surface != EGL_NO_SURFACE && gAngle_eglQuerySurface) {
+        (void)gAngle_eglQuerySurface(d, surface, EGL_WIDTH, &surfaceWidth);
+        (void)gAngle_eglQuerySurface(d, surface, EGL_HEIGHT, &surfaceHeight);
+    }
+    if (angleThread) {
+        static std::atomic<unsigned> logged{0};
+        const unsigned event = logged.fetch_add(1) + 1;
+        log::info("FALKANA_ANGLE_GAME_WINDOW_SURFACE event={} result={} egl_error=0x{:x} display={} config={} window={} native={}x{} format={} config_id={} native_visual={} rgba={}/{}/{}/{} depth={} stencil={} surface_bits=0x{:x} renderable=0x{:x} egl_surface={} surface_size={}x{} tid={}",
+            event, surface != EGL_NO_SURFACE ? "PASS" : "FAIL", error, static_cast<void*>(d),
+            static_cast<void*>(c), static_cast<void*>(w), width, height, nativeFormat, configId,
+            nativeVisual, red, green, blue, alpha, depth, stencil, surfaceBits, renderable,
+            static_cast<void*>(surface), surfaceWidth, surfaceHeight,
+            static_cast<long long>(syscall(SYS_gettid)));
+    }
+    return surface;
+}
 FWD(EGLSurface,eglCreatePbufferSurface,(EGLDisplay d,EGLConfig c,const EGLint* a),(d,c,a),EGL_NO_SURFACE)
 FWD(EGLBoolean,eglDestroySurface,(EGLDisplay d,EGLSurface s),(d,s),EGL_FALSE)
 FWD(EGLBoolean,eglQuerySurface,(EGLDisplay d,EGLSurface s,EGLint a,EGLint* v),(d,s,a,v),EGL_FALSE)FWD(EGLContext,eglCreateContext,(EGLDisplay d,EGLConfig c,EGLContext share,const EGLint* a),(d,c,share,a),EGL_NO_CONTEXT)
@@ -800,7 +873,11 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     if (!gAngle_eglMakeCurrent) return EGL_FALSE;
     EGLBoolean r = gAngle_eglMakeCurrent(d, draw, read, c);
     unsigned n = gAngleEglMakeCurrentCalls.fetch_add(1) + 1;
-    if (n <= 4) log::info("FALKANA_ANGLE_EGL_CALL eglMakeCurrent call={} success={} display={} draw={} context={}", n, r == EGL_TRUE ? "yes" : "no", static_cast<void*>(d), static_cast<void*>(draw), static_cast<void*>(c));
+    EGLint error = EGL_SUCCESS;
+    if (r != EGL_TRUE && gAngle_eglGetError) error = gAngle_eglGetError();
+    if (n <= 8) log::info("FALKANA_ANGLE_EGL_CALL eglMakeCurrent call={} success={} egl_error=0x{:x} display={} draw={} read={} context={} tid={}",
+        n, r == EGL_TRUE ? "yes" : "no", error, static_cast<void*>(d), static_cast<void*>(draw),
+        static_cast<void*>(read), static_cast<void*>(c), static_cast<long long>(syscall(SYS_gettid)));
     if (r == EGL_TRUE && c != EGL_NO_CONTEXT) {
         gCocosCurrentContext.store(reinterpret_cast<std::uintptr_t>(c));
         gCocosCurrentSurface.store(reinterpret_cast<std::uintptr_t>(draw));
@@ -821,7 +898,11 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     if (!gAngle_eglSwapBuffers) return EGL_FALSE;
     EGLBoolean r = gAngle_eglSwapBuffers(d, s);
     unsigned n = gAngleEglSwapCalls.fetch_add(1) + 1;
-    if (n == 1 || n % 600 == 0) log::info("FALKANA_ANGLE_EGL_PRESENT swaps={} success={} egl_owner=ANGLE", n, r == EGL_TRUE ? "yes" : "no");
+    EGLint error = EGL_SUCCESS;
+    if (r != EGL_TRUE && gAngle_eglGetError) error = gAngle_eglGetError();
+    if (r != EGL_TRUE || n == 1 || n % 300 == 0) log::info("FALKANA_ANGLE_EGL_PRESENT swaps={} success={} egl_error=0x{:x} display={} surface={} egl_owner=ANGLE tid={}",
+        n, r == EGL_TRUE ? "yes" : "no", error, static_cast<void*>(d), static_cast<void*>(s),
+        static_cast<long long>(syscall(SYS_gettid)));
     return r;
 }
 template<class Fn, class Detour>
