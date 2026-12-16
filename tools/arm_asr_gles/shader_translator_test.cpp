@@ -43,7 +43,11 @@ void main() {
     constexpr char compute[] = R"glsl(#version 450
 layout(local_size_x = 8) in;
 layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D rw_output;
-void main() { imageStore(rw_output, ivec2(0), vec4(1.0)); }
+const float kGlobalValue = 2.0;
+void main() {
+    const float runtimeValue = float(gl_GlobalInvocationID.x);
+    imageStore(rw_output, ivec2(0), vec4(runtimeValue + kGlobalValue));
+}
 )glsl";
     auto computeTranslated = ArmAsrGlesShaderTranslator::translateCompute(compute);
     assert(static_cast<bool>(computeTranslated));
@@ -53,6 +57,9 @@ void main() { imageStore(rw_output, ivec2(0), vec4(1.0)); }
     assert(computeTranslated.source.find("precision highp uimage2D;") != std::string::npos);
     assert(computeTranslated.source.find("precision highp iimage2D;") != std::string::npos);
     assert(computeTranslated.source.find("layout(rgba16f)") != std::string::npos);
+    assert(computeTranslated.source.find("const float kGlobalValue = 2.0;") != std::string::npos);
+    assert(computeTranslated.source.find("const float runtimeValue") == std::string::npos);
+    assert(computeTranslated.source.find("float runtimeValue = float(gl_GlobalInvocationID.x);") != std::string::npos);
     assert(computeTranslated.source.find("imageStore") != std::string::npos);
 
     constexpr char computeWithTexture[] = R"glsl(#version 450
