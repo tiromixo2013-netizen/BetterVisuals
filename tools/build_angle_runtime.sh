@@ -47,6 +47,22 @@ elif "android" not in s:
     s = s.replace("target_os = [", "target_os = ['android', ")
 p.write_text(s)
 PY
+
+# ANGLE's upstream DEPS currently uses the non-unique CIPD tag version:24.0.0
+# for Linux cmdline-tools. Pin the immutable Linux instance used by Chromium's
+# Android SDK DEPS so gclient cannot fail on an ambiguous tag resolution.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("DEPS")
+s = p.read_text()
+old = "'version': 'version:24.0.0'"
+new = "'version': 'wHWB9RnuqfRvgikpCf-UwlPHuGRuBzvxzVBMQI0tHtEC'"
+count = s.count(old)
+if count != 1:
+    raise SystemExit(f"Expected exactly one ANGLE cmdline-tools CIPD tag, found {count}")
+p.write_text(s.replace(old, new, 1))
+print("FALKANA_ANGLE_CMDLINE_TOOLS_CIPD_PIN=Chromium-Linux-instance")
+PY
 gclient sync --no-history
 
 # Install ANGLE's documented Linux build prerequisites.
