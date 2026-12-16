@@ -6,12 +6,30 @@ on:
     branches:
       - "**"
 
-# Keep only the newest build for a branch; older queued matrix runs waste CI time.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  diagnostic:
+    name: Original GLES Diagnostic Android64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build diagnostic Geode mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          android-min-sdk: 24
+      - name: Upload diagnostic artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-gles-diagnostic-android64
+          path: ${{ steps.build.outputs.build-output }}/*.geode
+
   validate:
     name: Shader and portability self-checks
     runs-on: ubuntu-latest
@@ -34,42 +52,33 @@ jobs:
         config:
         - name: Windows
           os: windows-2022
-
         - name: macOS
           os: macos-latest
-
         - name: Android32
           os: ubuntu-latest
           target: Android32
-
         - name: Android64
           os: ubuntu-latest
           target: Android64
-
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
-
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-
       - name: Patch pinned Arm ASR Vulkan loader for ANGLE
         if: matrix.config.target == 'Android64'
         shell: bash
         run: python3 tools/patch_arm_asr_angle_vulkan.py
-
       - name: Select Python 3.13 for ANGLE depot_tools and gsutil
         if: matrix.config.target == 'Android64'
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-
       - name: Build ANGLE Vulkan runtime with shared-device EGL extensions (ARM64)
         if: matrix.config.target == 'Android64'
         shell: bash
         run: bash tools/build_angle_runtime.sh
-
       - name: Run Arm ASR shader compiler through Wine
         if: matrix.config.target == 'Android64'
         shell: bash
@@ -87,7 +96,6 @@ jobs:
           EOF
           chmod +x "$compiler"
           test -x "$compiler"
-
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
         with:
@@ -99,11 +107,9 @@ jobs:
     name: Package builds
     runs-on: ubuntu-latest
     needs: ['build']
-
     steps:
       - uses: geode-sdk/build-geode-mod/combine@main
         id: build
-
       - uses: actions/upload-artifact@v4
         with:
           name: Build Output
