@@ -98,6 +98,11 @@ def main() -> int:
         "return fRgb / ffxMax(FFXM_MIN16_F(FSR2_TONEMAP_EPSILON), FFXM_MIN16_F(1.f) - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))).xxx;",
         "return fRgb / FFXM_MIN16_F3(ffxMax(FFXM_MIN16_F(FSR2_TONEMAP_EPSILON), FFXM_MIN16_F(1.f) - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))));",
     )
+    replace_exact(
+        fsr2_common,
+        "const FfxFloat32x2 fSampleLocation = fUv * iTextureSize;",
+        "const FfxFloat32x2 fSampleLocation = fUv * FfxFloat32x2(iTextureSize);",
+    )
 
     replace_exact(
         fsr2_cpp,
