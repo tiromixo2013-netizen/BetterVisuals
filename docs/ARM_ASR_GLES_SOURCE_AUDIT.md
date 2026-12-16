@@ -67,3 +67,31 @@ The official Generic Library GLES instructions are the direct implementation con
 6. Compile every selected shader permutation and validate render-target layouts, sampling, temporal history, and output on Adreno 610 before enabling the feature.
 
 Important distinction: the official plugin's GLES support proves a feasible route, but it does not prove this repository's custom backend works yet. The current branch's existing capability probe and executor still need to be reconciled with the official GLES variant; no device validation or working .geode artifact is claimed.
+
+
+## Pinned-revision verification against the Generic Library (2026-12-16)
+
+The current BetterVisuals submodule gitlink `0501f490bd9946a2e1806b5363d7ab8a9a6a5e0a` was queried directly. This exact pinned revision already contains the official GLES 3.2 implementation switches; this is not merely a feature described by the latest README.
+
+Verified in that exact revision:
+
+- `include/host/ffxm_fsr2.h`: `FFXM_FSR2_OPENGL_ES_3_2 = (1 << 9)`.
+- `src/components/fsr2/ffxm_fsr2_private.h`: `FSR2_SHADER_PERMUTATION_PLATFORM_GLES_3_2 = (1 << 11)`.
+- `src/components/fsr2/ffxm_fsr2.cpp`: `getPipelinePermutationFlags` propagates the context flag into the GLES permutation for each pass; pipeline creation includes compute pipelines for luminance-pyramid and lock, plus graphics pipelines for RCAS, reactive generation, depth clip, previous-depth reconstruction, accumulation, and accumulate+sharpen.
+- `include/gpu/fsr2/ffxm_fsr2_callbacks_glsl.h`: the GLES branch changes the exposure UAV qualifier to `rg32f`; the non-GLES branch uses `rgba32f`. The shader interface uses explicit descriptor-set/binding declarations and separate sampler objects.
+- `include/gpu/fsr2/ffxm_fsr2_callbacks_hlsl.h`: the GLES branch changes the RG UAV qualifier to a four-component type and changes auto-exposure output handling.
+- `include/gpu/fsr2/ffxm_fsr2_compute_luminance_pyramid.h`: disables the smooth exposure transition path under GLES 3.2.
+
+This changes the immediate implementation strategy: do **not** build a broad source-to-source Vulkan GLSL translator as the first step. First wire the exact official context flag and permutation into the existing FFXM pipeline creation path, then implement the GLES shader variant's binding and resource-format contract. The existing shader files are still not automatically GLES-ready merely because the permutation exists: the custom pipeline compiler must compile the correct GLES variant and bind its descriptor-set/sampler/constant-buffer semantics correctly.
+
+The compute passes are not absent: the official runtime explicitly requests compute pipelines for luminance pyramid and lock. Therefore the GLES backend must support both compute and graphics jobs. The current fragment executor alone cannot complete the port. Verify ES 3.1/3.2 compute/image load-store requirements, per-format image support, workgroup limits, and barriers against the target device before choosing a capability gate. In particular, the existing blanket four-image-unit/four-MRT requirement should be checked against each actual pass rather than assumed to be universally necessary.
+
+Unreal-specific adaptation lessons confirmed from source:
+
+- OpenGL/GLES selects `PF_R32_FLOAT` for the reactive/lock mask storage format, while the Vulkan path uses `PF_R8`.
+- The Unreal plugin keeps temporal history textures alive across frames and validates them by quality preset; camera cuts invalidate history.
+- The Unreal renderer supplies scene velocity, depth, color, view/jitter data, and engine-generated reactive-mask contributions. Geometry Dash does not have Unreal's GBuffer/reflection pipeline, so only the algorithm's generic inputs can be reused directly. Any missing reflection/translucency-derived mask contribution must be replaced with a game-appropriate mask or disabled explicitly, never silently fabricated.
+
+Source evidence:
+- Generic Library pinned revision: `https://github.com/arm/accuracy-super-resolution-generic-library/tree/0501f490bd9946a2e1806b5363d7ab8a9a6a5e0a`
+- Unreal plugin: `https://github.com/arm/accuracy-super-resolution-for-unreal`
