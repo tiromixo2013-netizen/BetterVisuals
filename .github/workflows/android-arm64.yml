@@ -129,6 +129,8 @@ jobs:
               raise SystemExit("Arm FSR2 GLES second exposure texel store is missing")
           if "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u)" not in source:
               raise SystemExit("Arm FSR2 GLES unsigned SPD image atomic increment is missing")
+          if "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;" not in source:
+              raise SystemExit("Arm FSR2 GLES float literal normalization is missing")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
