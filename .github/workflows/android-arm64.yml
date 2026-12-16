@@ -149,6 +149,8 @@ jobs:
               raise SystemExit("Arm SPD GLES mip-level signedness conversion is missing")
           if "index == 5u" not in source or "MipCount() - 1u" not in source:
               raise SystemExit("Arm SPD GLES unsigned mip-index literals are missing")
+          if "(1.0f - exp(-DeltaTime() * rate))" not in source:
+              raise SystemExit("Arm SPD GLES float auto-exposure smoothing is missing")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
