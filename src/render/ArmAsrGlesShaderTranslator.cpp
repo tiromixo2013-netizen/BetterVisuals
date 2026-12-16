@@ -266,4 +266,70 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     return result;
 }
 
+ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
+    std::string_view vulkanGlsl) {
+    ArmAsrGlesShaderTranslation result;
+    if (vulkanGlsl.empty()) {
+        result.error = "empty shader source";
+        return result;
+    }
+
+    result.source.assign(vulkanGlsl);
+    auto& source = result.source;
+    if (source.find("#version 450") == std::string::npos) {
+        result.error = "expected Arm Vulkan GLSL 450 source";
+        return result;
+    }
+    if (hasToken(source, "#include")) {
+        result.error = "compute shader must be include-expanded before GLES translation";
+        return result;
+    }
+    // This first compute adapter intentionally supports image resources only.
+    // Buffer objects and separate texture/sampler pairs need dedicated binding
+    // and format handling and must not be silently rewritten.
+    if (hasToken(source, "uniform texture") || hasToken(source, "uniform sampler ") ||
+        hasToken(source, "sampler2D(") || hasToken(source, "buffer ") ||
+        hasToken(source, "GL_EXT_samplerless_texture_functions")) {
+        result.error = "compute shader uses unsupported separate sampler or storage-buffer resources";
+        return result;
+    }
+    if (!hasToken(source, "layout") || !hasToken(source, "local_size_")) {
+        result.error = "compute shader is missing an explicit local workgroup layout";
+        return result;
+    }
+    if (!hasToken(source, "void main")) {
+        result.error = "compute shader has no main entrypoint";
+        return result;
+    }
+
+    const auto version = source.find("#version 450");
+    source.replace(version, std::string("#version 450").size(), "#version 320 es");
+    if (!stripDescriptorLayouts(source)) {
+        result.error = "malformed compute layout qualifier";
+        return result;
+    }
+
+    const std::regex removableExtensions(
+        R"(^[ \\t]*#extension[ \\t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \\t]*:[ \\t]*require[ \\t]*$)",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, removableExtensions, "");
+
+    const auto versionEnd = source.find('\\n', source.find("#version 320 es"));
+    if (versionEnd == std::string::npos) {
+        result.error = "GLSL version directive must end with a newline";
+        return result;
+    }
+    source.insert(versionEnd + 1,
+        "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\\n"
+        "precision highp float;\\nprecision highp int;\\n"
+        "precision highp image2D;\\n");
+
+    if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
+        hasToken(source, "GL_GOOGLE_include_directive")) {
+        result.error = "Vulkan descriptor or include syntax remains after compute translation";
+        return result;
+    }
+    return result;
+}
+ 
 } // namespace bv::render
