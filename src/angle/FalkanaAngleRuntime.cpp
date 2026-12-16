@@ -847,12 +847,63 @@ EGLBoolean EGLAPIENTRY falkana_eglChooseConfig(
     auto fn = angleRoute ? gAngle_eglChooseConfig : gSystem_eglChooseConfig;
     if (!fn) return EGL_FALSE;
     EGLint found = 0;
-    EGLBoolean ok = fn(d, attrs, configs, capacity, &found);
+    EGLBoolean ok = EGL_FALSE;
+    bool strictDepthStencil = false;
+    if (angleRoute && attrs && configs && capacity > 0) {
+        // Match the original Cocos GLES framebuffer format where possible:
+        // RGBA8 + at least 24-bit depth + 8-bit stencil. Keep the caller's
+        // other constraints intact and fall back to the untouched request
+        // if ANGLE cannot provide a compatible config.
+        std::vector<EGLint> strictAttrs;
+        bool hasDepth = false, hasStencil = false;
+        for (unsigned i = 0; i < 128 && attrs[i] != EGL_NONE; i += 2) {
+            if (attrs[i] == EGL_DEPTH_SIZE) {
+                strictAttrs.push_back(EGL_DEPTH_SIZE);
+                strictAttrs.push_back(24);
+                hasDepth = true;
+            } else if (attrs[i] == EGL_STENCIL_SIZE) {
+                strictAttrs.push_back(EGL_STENCIL_SIZE);
+                strictAttrs.push_back(8);
+                hasStencil = true;
+            } else {
+                strictAttrs.push_back(attrs[i]);
+                strictAttrs.push_back(attrs[i + 1]);
+            }
+        }
+        if (!hasDepth) {
+            strictAttrs.push_back(EGL_DEPTH_SIZE);
+            strictAttrs.push_back(24);
+        }
+        if (!hasStencil) {
+            strictAttrs.push_back(EGL_STENCIL_SIZE);
+            strictAttrs.push_back(8);
+        }
+        strictAttrs.push_back(EGL_NONE);
+        EGLint strictFound = 0;
+        const EGLBoolean strictOk = fn(d, strictAttrs.data(), configs, capacity, &strictFound);
+        if (strictOk == EGL_TRUE && strictFound > 0) {
+            ok = strictOk;
+            found = strictFound;
+            strictDepthStencil = true;
+        } else {
+            log::warn("FALKANA_ANGLE_EGL_CONFIG strict_depth_stencil=UNAVAILABLE depth=24 stencil=8 fallback=ORIGINAL_REQUEST");
+        }
+    }
+    if (!strictDepthStencil) {
+        found = 0;
+        ok = fn(d, attrs, configs, capacity, &found);
+    }
     if (count) *count = found;
     if (angleRoute) {
-        log::info("FALKANA_ANGLE_EGL_CONFIG choose success={} capacity={} returned={} first_config={}",
+        EGLint selectedDepth = -1, selectedStencil = -1;
+        if (ok == EGL_TRUE && found > 0 && configs && gAngle_eglGetConfigAttrib) {
+            (void)gAngle_eglGetConfigAttrib(d, configs[0], EGL_DEPTH_SIZE, &selectedDepth);
+            (void)gAngle_eglGetConfigAttrib(d, configs[0], EGL_STENCIL_SIZE, &selectedStencil);
+        }
+        log::info("FALKANA_ANGLE_EGL_CONFIG choose success={} capacity={} returned={} first_config={} strict_depth_stencil={} selected_depth={} selected_stencil={}",
             ok == EGL_TRUE ? "yes" : "no", capacity, found,
-            (ok == EGL_TRUE && found > 0 && configs) ? "present" : "none");
+            (ok == EGL_TRUE && found > 0 && configs) ? "present" : "none",
+            strictDepthStencil ? "yes" : "no", selectedDepth, selectedStencil);
     }
     return ok;
 }
