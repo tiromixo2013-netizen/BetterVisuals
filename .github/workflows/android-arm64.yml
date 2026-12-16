@@ -34,6 +34,11 @@ jobs:
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
 
+      - name: Validate Arm ASR GLES shader preparation
+        run: |
+          python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
+          python3 tools/arm_asr_gles/validate_es_shader.py src/render/shaders/arm_asr_gles/fullscreen.vert
+
       - name: Build Android64 Geode mod
         id: build
         uses: geode-sdk/build-geode-mod@main
