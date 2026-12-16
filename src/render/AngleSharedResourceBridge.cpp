@@ -50,6 +50,10 @@ AngleSharedResourceBridge::~AngleSharedResourceBridge() {
     reset();
 }
 
+bool AngleSharedResourceBridge::supportsEglImageTargetTexture() {
+    return eglProc<ImageTargetTextureFn>("glEGLImageTargetTexture2DOES") != nullptr;
+}
+
 bool AngleSharedResourceBridge::createRgba8(EGLDisplay display, uint32_t width, uint32_t height) {
     return create(display, width, height, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, false);
 }
