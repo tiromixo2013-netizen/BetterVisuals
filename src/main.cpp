@@ -14,7 +14,6 @@
 #include "render/MotionVectorSidecar.hpp"
 #include "render/DepthProxyHistory.hpp"
 #include "render/DepthProxyRenderer.hpp"
-#include "render/UnifiedVulkanResourceManager.hpp"
 #include "shaders/PostProcessShaders.hpp"
 #include "shaders/aa/SmaaShader.hpp"
 
@@ -175,7 +174,6 @@ namespace {
     // Retain capacity across frames; SGSR2 batch traversal can contain many sprites.
     std::vector<CCSprite*> g_depthSpritesScratch;
     bv::render::DepthProxyRenderer g_depthProxyRenderer;
-    bv::render::UnifiedVulkanResourceManager g_unifiedVulkanResources;
     // Keep CPU motion capture dormant until SGSR2 or Android frame generation consumes it.
     // This avoids per-sprite map/projection work in ordinary spatial-only rendering.
     bool g_motionHistoryFrameActive = false;
@@ -2402,26 +2400,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
                 g_motionHistoryFrameActive = false;
                 g_depthProxyFrameActive = false;
 
-                // Publish the existing CPU-side histories once per frame.
-                // These are explicitly approximate providers, not Vulkan images.
-                bv::render::UnifiedVulkanResourceManager::AuxiliaryFrame shared{};
-                shared.frameId = g_motionVectorHistory.frame();
-                shared.motionHistory = &g_motionVectorHistory;
-                shared.motionValidity =
-                    bv::render::UnifiedVulkanResourceManager::AuxiliaryValidity::ValidApproximate;
-                shared.motionIsPerPixel = false;
-                if (captureDepthFrame) {
-                    shared.proxyDepthHistory = &g_depthProxyHistory;
-                    shared.depthValidity =
-                        bv::render::UnifiedVulkanResourceManager::AuxiliaryValidity::ValidApproximate;
-                }
-                shared.depthIsGeometric = false;
-                std::string publishError;
-                if (!g_unifiedVulkanResources.publishAuxiliaryFrame(shared, publishError)) {
-                    log::warn("[Unified resources] Auxiliary frame publish rejected: {}", publishError);
-                }
-            } else {
-                g_unifiedVulkanResources.invalidateHistory();
+
             }
         };
 
