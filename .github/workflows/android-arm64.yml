@@ -55,6 +55,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y glslang-tools
+          python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
           python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
           python3 tools/arm_asr_gles/audit_upstream_glsl.py
           python3 tools/arm_asr_gles/expand_shader_includes.py \
@@ -114,21 +115,15 @@ jobs:
           if "FfxUInt32 ffxmBitfieldInsert(" not in source:
               raise SystemExit("upstream bitfieldInsert helper not found")
           # Arm's FSR2 context substitutes R16F and R8 UAV resources with
-          # R32F on GLES 3.2. Its two-channel exposure UAV is allocated as
-          # RGBA16F (formatRG16FWorkaround), so use the matching ES image
-          # qualifier rather than the upstream rg32f qualifier rejected by
-          # the GLES profile validator.
+          # R32F on GLES 3.2. The 1x1 auto-exposure UAV is patched to RGBA32F
+          # in both the FFXM resource description and shader qualifier because
+          # this shader reads and writes the same image variable.
           if ", r16f)" not in source or ", r8)" not in source:
               raise SystemExit("expected GLES fallback image formats not found")
           source = source.replace(", r16f)", ", r32f)")
           source = source.replace(", r8)", ", r32f)")
-          if "#define FFXM_UAV_RG_QUALIFIER rg32f" not in source:
-              raise SystemExit("expected upstream exposure image qualifier not found")
-          source = source.replace(
-              "#define FFXM_UAV_RG_QUALIFIER rg32f",
-              "#define FFXM_UAV_RG_QUALIFIER rgba16f",
-              1,
-          )
+          if "#define FFXM_UAV_RG_QUALIFIER rgba32f" not in source:
+              raise SystemExit("Arm FSR2 GLES RGBA32F image workaround was not applied")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
