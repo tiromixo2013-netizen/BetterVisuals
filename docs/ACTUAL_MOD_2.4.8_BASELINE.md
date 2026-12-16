@@ -44,3 +44,10 @@ The source tree has the ANGLE runtime staging script at `tools/stage_angle_runti
 ## Branch purpose
 
 All subsequent resource-manager, Vulkan interop, and technology migrations should be committed after this baseline, in small independently buildable commits. The original source commit remains the parent of this branch's first audit commit.
+
+
+## Build artifact preservation warning
+
+The source workflow on this branch currently runs `tools/stage_angle_runtime.sh` for Android64. That script downloads a different pinned AOSP ANGLE runtime revision (`5357b786820c7024f1a157c949b27c4d862e1087`) into `resources/angle`. It does **not** reproduce the four ANGLE binary hashes recorded from the inspected actual mod package above.
+
+Therefore, although the Android64 CI build at commit `75500b4f9564a8c10a17d173e837f08a3109a647` completed successfully, its artifact is **not approved for installation** and must not be represented as preserving the user's actual ANGLE runtime. The next packaging correction must package the exact audited runtime binaries, or otherwise prove byte-identical preservation, before a Geode artifact is delivered.
