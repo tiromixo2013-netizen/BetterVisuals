@@ -38,6 +38,7 @@ echo "FALKANA_ANGLE_SOURCE_COMMIT=$ANGLE_SHA"
 
 python3 scripts/bootstrap.py
 
+# Deterministic Android SDK dependency resolution for reproducible ARM64 builds.
 # ANGLE DEPS currently refers to cmdline-tools via the non-unique tag
 # version:24.0.0. Resolve all matching CIPD instances and pin the newest
 # immutable instance ID before gclient sync. This avoids CIPD's ambiguous-tag
