@@ -139,6 +139,8 @@ jobs:
               raise SystemExit("Arm FSR2 GLES float reciprocal normalization is missing")
           if "fSrcJitteredPos / FfxFloat32x2(RenderSize())" not in source:
               raise SystemExit("Arm FSR2 GLES render-size float conversion is missing")
+          if "fUv * FfxFloat32x2(iSize)" not in source:
+              raise SystemExit("Arm FSR2 GLES bilinear-size float conversion is missing")
           path.write_text(source)
           PY
           /tmp/arm-asr-gles-translator-test --compute \
