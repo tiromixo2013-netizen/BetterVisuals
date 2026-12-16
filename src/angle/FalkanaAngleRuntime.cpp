@@ -2950,6 +2950,7 @@ class $modify(FalkanaProbeDirector, CCDirector) {
             }
             const auto earlyTid = gFirstGlThreadTid.load();
             const auto lockedTid = gGlThreadTid.load();
+            const bool sameLockedTid = lockedTid != 0 && lockedTid == firstDrawTid;
             const auto trackedContext = reinterpret_cast<EGLContext>(gCocosCurrentContext.load());
             const auto trackedSurface = reinterpret_cast<EGLSurface>(gCocosCurrentSurface.load());
             const bool drawThreadHasCurrentGameContext =
