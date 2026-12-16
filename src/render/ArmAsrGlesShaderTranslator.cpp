@@ -322,7 +322,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     source.insert(versionEnd + 1,
         "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
         "precision highp float;\nprecision highp int;\n"
-        "precision highp image2D;\\n");
+        "precision highp image2D;\n");
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
