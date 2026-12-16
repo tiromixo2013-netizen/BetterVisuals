@@ -116,3 +116,42 @@ A technology is migrated only when all are true:
 7. runs on the target Android device with output correctness and no presentation regression.
 
 Until the actual ANGLE resource-sharing API is proven, the Vulkan resource manager must remain fail-closed and must not pretend that technologies are connected.
+
+
+## Shared motion-vector and proxy-depth services
+
+Motion vectors and proxy depth are first-class shared inputs owned and versioned by the unified manager. They are not private sidecars recreated independently by each upscaler or frame-generation feature.
+
+### Motion-vector service
+
+- Publish the best motion data available for each frame as a manager resource, with frame ID, extent, coordinate convention, scale, format, producer, and validity/provenance metadata.
+- The initial source is the existing sprite-transform/history data. The service may derive per-object or per-region motion from current and previous transforms; it must explicitly mark coverage and confidence because this is not complete per-pixel motion.
+- Preserve previous-frame transform/history data through the manager's lifetime and resize/reset rules. Invalidate history on scene changes, camera discontinuities, resolution changes, missing transforms, or other detected breaks.
+- Consumers request the shared motion resource through declared frame-graph dependencies. Frame generation/interpolation and temporal reconstruction may consume it when its validity and coverage meet their requirements; upscalers and temporal/post effects may opt in where useful.
+- A consumer must be able to reject, mask, or down-weight invalid/uncovered regions. Never silently treat absent motion as zero motion or claim full optical-flow quality.
+
+### Proxy-depth service
+
+- Publish the existing approximate 2D painter-order/alpha-aware depth proxy as a manager resource, with frame ID, extent, encoding/range, producer, and validity/provenance metadata.
+- Keep its semantics explicit: it is a relative ordering/approximation derived from available 2D draw information, not reconstructed 3D scene depth, geometric depth, or a per-pixel depth buffer from the game.
+- Consumers such as temporal reconstruction, frame interpolation, disocclusion handling, reactive-mask generation, and depth-aware post-processing may request it through the frame graph, but must check its approximation flag and only use it for operations whose quality tolerates that limitation.
+- If an effect requires true scene depth, it must report that input as unavailable rather than reinterpret proxy depth as true depth.
+
+### Shared access, synchronization, and lifecycle
+
+- Motion and proxy-depth resources use the same manager IDs/generations, ownership rules, barriers, queue synchronization, resize handling, and retirement rules as color/history resources.
+- Produce or update each shared resource once per frame where possible; fan it out read-only to all declared consumers. Do not create duplicate per-technology copies unless a documented format/extent conversion is required by the frame graph.
+- Record producer/consumer dependencies so the manager can schedule writes before reads and insert the required Vulkan transitions and synchronization.
+- Keep previous-frame motion/history distinct from the current-frame resource and retire it only after all dependent passes have completed.
+- Missing, stale, mismatched, or unsupported data must be represented by explicit validity states and diagnostics. No silent GLES readback or CPU copy is permitted to manufacture a missing Vulkan resource.
+
+### Initial consumer registration
+
+The manager interface must allow these consumers to declare optional shared inputs:
+- Arm ASR / temporal reconstruction: motion, proxy depth, and history when supported by the selected native Vulkan backend.
+- SGSR family and other temporal/spatial upscalers: motion and history only where the algorithm actually consumes them; proxy depth only where supported.
+- Frame generation/interpolation: motion and proxy depth for motion-aware interpolation and occlusion handling, subject to each algorithm's actual input contract.
+- Reactive-mask and depth-aware post-processing passes: proxy depth and motion where their algorithms require them.
+- Spatial-only filters such as CAS or simple nearest/bilinear scaling: no forced dependency on motion or depth.
+
+Registration as a possible consumer does not mean the algorithm already supports these inputs. Each adapter must declare its real shader/backend bindings, and the manager must not invent unsupported inputs or claim an algorithm benefits from data it does not read.
