@@ -1051,6 +1051,58 @@ EGLBoolean EGLAPIENTRY falkana_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSu
     }
     return r;
 }
+// Read-only capability probe on the actual ANGLE game-swap path.
+// This deliberately runs after the game context is current and before swap;
+// it does not allocate GL objects, change state, or install any GL hooks.
+void logAngleRuntimeCapabilities(EGLDisplay display) {
+#if defined(GEODE_IS_ANDROID64)
+    static std::atomic<bool> logged{false};
+    if (logged.exchange(true) || display == EGL_NO_DISPLAY) return;
+    const char* eglVendor = gAngle_eglQueryString ? gAngle_eglQueryString(display, EGL_VENDOR) : nullptr;
+    const char* eglVersion = gAngle_eglQueryString ? gAngle_eglQueryString(display, EGL_VERSION) : nullptr;
+    const char* eglExtensions = gAngle_eglQueryString ? gAngle_eglQueryString(display, EGL_EXTENSIONS) : nullptr;
+    const auto hasExtension = [eglExtensions](const char* name) {
+        if (!eglExtensions || !name || !*name) return false;
+        const std::string all(eglExtensions);
+        const std::string needle(name);
+        std::size_t pos = 0;
+        while ((pos = all.find(needle, pos)) != std::string::npos) {
+            const bool left = pos == 0 || all[pos - 1] == ' ';
+            const auto end = pos + needle.size();
+            const bool right = end == all.size() || all[end] == ' ';
+            if (left && right) return true;
+            pos = end;
+        }
+        return false;
+    };
+    const auto hasProc = [](const char* name) {
+        return gAngle_eglGetProcAddress && gAngle_eglGetProcAddress(name) != nullptr;
+    };
+    const char* glVendor = gAngleGlGetString ? reinterpret_cast<const char*>(gAngleGlGetString(0x1F00u)) : nullptr;
+    const char* glRenderer = gAngleGlGetString ? reinterpret_cast<const char*>(gAngleGlGetString(0x1F01u)) : nullptr;
+    const char* glVersion = gAngleGlGetString ? reinterpret_cast<const char*>(gAngleGlGetString(0x1F02u)) : nullptr;
+    const bool ahbAllocate = dlsym(RTLD_DEFAULT, "AHardwareBuffer_allocate") != nullptr;
+    log::info("FALKANA_ANGLE_RUNTIME_CAPABILITIES egl_vendor='{}' egl_version='{}' gl_vendor='{}' gl_renderer='{}' gl_version='{}'",
+        eglVendor ? eglVendor : "unknown", eglVersion ? eglVersion : "unknown",
+        glVendor ? glVendor : "unknown", glRenderer ? glRenderer : "unknown",
+        glVersion ? glVersion : "unknown");
+    log::info("FALKANA_ANGLE_RUNTIME_CAPABILITIES extensions native_fence={} image_base={} native_buffer={} ahardwarebuffer_allocate={}",
+        hasExtension("EGL_ANDROID_native_fence_sync") ? "yes" : "no",
+        hasExtension("EGL_KHR_image_base") ? "yes" : "no",
+        hasExtension("EGL_ANDROID_image_native_buffer") ? "yes" : "no",
+        ahbAllocate ? "yes" : "no");
+    log::info("FALKANA_ANGLE_RUNTIME_CAPABILITIES procs create_sync={} destroy_sync={} dup_native_fence={} wait_sync={} get_native_client_buffer={} create_image={} destroy_image={} image_target_texture={}",
+        hasProc("eglCreateSyncKHR") ? "yes" : "no",
+        hasProc("eglDestroySyncKHR") ? "yes" : "no",
+        hasProc("eglDupNativeFenceFDANDROID") ? "yes" : "no",
+        hasProc("eglWaitSyncKHR") ? "yes" : "no",
+        hasProc("eglGetNativeClientBufferANDROID") ? "yes" : "no",
+        hasProc("eglCreateImageKHR") ? "yes" : "no",
+        hasProc("eglDestroyImageKHR") ? "yes" : "no",
+        hasProc("glEGLImageTargetTexture2DOES") ? "yes" : "no");
+#endif
+}
+
 // Snapshot ANGLE's active draw state immediately before presentation.
 // Query-only: no framebuffer readback, resource mutation, or GL state changes.
 void inspectAnglePresentationState(EGLDisplay display, EGLSurface surface) {
@@ -1767,7 +1819,7 @@ EGLBoolean EGLAPIENTRY falkana_eglSwapBuffers(EGLDisplay d,EGLSurface s) {
     // Keep the first-present path free of deep GL readback/finish diagnostics.
     // These diagnostics are query/read-only, but glFinish + default-FBO readback
     // can stall presentation on mobile; run them only in a dedicated diagnostic build.
-    inspectAnglePresentationState(d, s);
+    logAngleRuntimeCapabilities(d);\n    inspectAnglePresentationState(d, s);
     // Correlate ANGLE swaps with Android's compositor-side frame timestamps.
     // This is query-only and does not alter the native window or swap behavior.
 #if defined(GEODE_IS_ANDROID64)
