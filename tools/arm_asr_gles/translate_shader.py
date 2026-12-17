@@ -71,11 +71,11 @@ def translate(source: str) -> tuple[str, dict]:
     # Give this wrapper a unique name while retaining its call to the GLSL
     # built-in, which uses signed offset/width parameters.
     uint_bitfield_wrapper = re.compile(
-        r"(?:FfxUInt32|uint)\\s+bitfieldExtract\\s*\\(\\s*(?:FfxUInt32|uint)\\s+src\\s*,"
-        r"\\s*(?:FfxUInt32|uint)\\s+off\\s*,\\s*(?:FfxUInt32|uint)\\s+bits\\s*\\)"
-        r"\\s*\\{\\s*return\\s+bitfieldExtract\\s*\\(\\s*src\\s*,"
-        r"\\s*(?:FfxInt32|int)\\s*\\(\\s*off\\s*\\)\\s*,"
-        r"\\s*(?:FfxInt32|int)\\s*\\(\\s*bits\\s*\\)\\s*\\)\\s*;\\s*\\}",
+        r"(?:FfxUInt32|uint)\s+bitfieldExtract\s*\(\s*(?:FfxUInt32|uint)\s+src\s*,"
+        r"\s*(?:FfxUInt32|uint)\s+off\s*,\s*(?:FfxUInt32|uint)\s+bits\s*\)"
+        r"\s*\{\s*return\s+bitfieldExtract\s*\(\s*src\s*,"
+        r"\s*(?:FfxInt32|int)\s*\(\s*off\s*\)\s*,"
+        r"\s*(?:FfxInt32|int)\s*\(\s*bits\s*\)\s*\)\s*;\s*\}",
         re.S,
     )
     if uint_bitfield_wrapper.search(src):
