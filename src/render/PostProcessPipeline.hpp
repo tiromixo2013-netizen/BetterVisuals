@@ -22,7 +22,7 @@ namespace bv::render {
         PostProcessPipeline(PostProcessPipeline const&) = delete;
         PostProcessPipeline& operator=(PostProcessPipeline const&) = delete;
 
-        bool prepare(GLsizei width, GLsizei height);
+        bool prepare(GLsizei width, GLsizei height, bool needsPingPong);
         void beginSceneCapture();
         void bindQuad() const;
         RenderTarget nextTarget() const;
@@ -32,7 +32,7 @@ namespace bv::render {
         GLuint currentTexture() const;
 
     private:
-        bool initialize();
+        bool initialize(bool needsPingPong);
         bool resizeTargets(GLsizei width, GLsizei height);
         void destroyResources();
 
@@ -43,6 +43,7 @@ namespace bv::render {
         GLsizei m_width = 0;
         GLsizei m_height = 0;
         std::size_t m_currentIndex = 0;
+        bool m_needsPingPong = false;
     };
 
 } // namespace bv::render
