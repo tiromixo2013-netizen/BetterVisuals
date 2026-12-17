@@ -950,10 +950,10 @@ namespace {
         auto const effectCount = config.effectCount();
         auto const configuredScale = g_renderScale.load(std::memory_order_relaxed);
         auto const presetScale = g_upscaleQualityScale.load(std::memory_order_relaxed);
-        // A named quality preset is an exact shared input-resolution choice.
-        // Render Scale is only used for Custom, so every algorithm receives the
-        // same source dimensions when the same preset is selected.
-        auto const requestedScale = presetScale > 0.f ? presetScale : configuredScale;
+        // Quality presets belong to the upscaler only. With upscaling disabled,
+        // Render Scale is fully manual and remains independent of the saved preset.
+        auto const requestedScale =
+            config.upscalingEnabled && presetScale > 0.f ? presetScale : configuredScale;
         auto const usesSpatialUpscaler = config.upscalingEnabled && (
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
             config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
@@ -961,9 +961,10 @@ namespace {
             config.upscaling == UpscaleMethod::Mwsr);
         auto const renderScale =
             std::clamp(requestedScale, 0.25f, usesSpatialUpscaler ? 1.f : 1.2f);
-        // A selected spatial-upscaler quality preset owns the base resolution.
-        // SSAA must not override its input size or route it through downsampling.
-        auto const aaScale = presetScale > 0.f ? 1.f : ssaaFactor(config.aa);
+        // A quality preset owns the base resolution only while reconstruction
+        // is enabled. With it disabled, manual Render Scale and SSAA stay active.
+        auto const aaScale =
+            config.upscalingEnabled && presetScale > 0.f ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
         GLint maxTextureSize = 0;
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
@@ -983,7 +984,7 @@ namespace {
         auto const internalHeight = scaledDimension(height, boundedScale);
         auto const needsPresentation = internalWidth != width || internalHeight != height;
         auto const needsDownsample = internalWidth > width || internalHeight > height;
-        if (config.upscaling == UpscaleMethod::UltraScaleUer && !needsPresentation &&
+        if (config.upscalingEnabled && config.upscaling == UpscaleMethod::UltraScaleUer && !needsPresentation &&
             !g_uerBypassLogged.exchange(true, std::memory_order_relaxed)) {
             log::warn("[UltraScale UER] Selected but bypassed: source and output sizes are equal. Choose a preset below Native or Render Scale below 1.0.");
         }
@@ -1082,7 +1083,8 @@ namespace {
                 glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, &previousMagFilter);
 
                 auto const linearSampling =
-                    needsDownsample || config.upscaling == UpscaleMethod::Bilinear ||
+                    !config.upscalingEnabled || needsDownsample ||
+                    config.upscaling == UpscaleMethod::Bilinear ||
                     config.upscaling == UpscaleMethod::FsrLite ||
                     config.upscaling == UpscaleMethod::UltraScaleUer ||
                     config.upscaling == UpscaleMethod::Nis ||
