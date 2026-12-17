@@ -122,6 +122,15 @@ def translate(source: str) -> tuple[str, dict]:
     src = re.sub(r"\bunpackFloat2x16\b", "unpackHalf2x16", src)
     src = re.sub(r"\bpackFloat2x16\b", "packHalf2x16", src)
 
+    # GLSL ES forbids const locals initialized from runtime expressions.
+    # Arm helpers sometimes mark values const even when their initializer
+    # calls an ffx* function that depends on function parameters.
+    src = re.sub(
+        r"\\bconst\\s+((?:float|int|uint|vec[234]|ivec[234]|uvec[234]))\\s+(\\w+)\\s*=\\s*(?=ffx[A-Za-z0-9_]*\\s*\\()",
+        r"\\1 \\2 = ",
+        src,
+    )
+
     # Arm ASR lock helpers assign integer zero to a float-vector component.
     # GLSL ES rejects the implicit int-to-float assignment accepted by some desktop compilers.
     src = re.sub(r"(\bfLockStatus\s*\[\s*[01]\s*\]\s*=\s*)0(\s*;)", r"\g<1>0.0\g<2>", src)
