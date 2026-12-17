@@ -27,7 +27,7 @@ class GenerateShaderSourcesTests(unittest.TestCase):
                 "kGenerateReactive", "kFullscreenVertex",
             ):
                 self.assertIn(f"std::string_view {symbol}", source)
-            self.assertNotRegex(source, r"(?m)^\\s*#\\s*include\\b")
+            self.assertNotRegex(source, r"(?m)^\s*#\s*include\b")
             self.assertIn("Pinned upstream revision", source)
             self.assertIn("void main", source)
 
