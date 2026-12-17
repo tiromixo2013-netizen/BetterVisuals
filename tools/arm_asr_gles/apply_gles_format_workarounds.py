@@ -189,7 +189,7 @@ def main() -> int:
             "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;"
         )
         new_format = old_format + (
-            "\\n    const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
+            "\n    const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
             "FFXM_SURFACE_FORMAT_R32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;"
         )
         if fsr2_source.count(old_format) != 1:
