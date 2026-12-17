@@ -22,6 +22,42 @@ bool hasToken(std::string_view source, std::string_view token) {
     return source.find(token) != std::string_view::npos;
 }
 
+// GLSL ES does not implement token-pasting. Expanded Arm headers can carry
+// HLSL-only typedef macros whose bodies span backslash-continued lines.
+// Treat the entire logical #define as one unit so continuation lines are
+// handled as well as the first physical line.
+std::string neutralizeMacroTokenPasting(std::string source) {
+    std::string output;
+    output.reserve(source.size());
+    std::size_t cursor = 0;
+    bool inMacro = false;
+    while (cursor < source.size()) {
+        auto const end = source.find('\\n', cursor);
+        auto const length = end == std::string::npos
+            ? source.size() - cursor : end - cursor;
+        std::string line = source.substr(cursor, length);
+        auto const first = line.find_first_not_of(" \\t");
+        bool const startsMacro = first != std::string::npos &&
+            line.compare(first, 7, "#define") == 0;
+        if (startsMacro) inMacro = true;
+        if (inMacro) {
+            std::size_t paste = 0;
+            while ((paste = line.find("##", paste)) != std::string::npos) {
+                line.replace(paste, 2, "__");
+                paste += 2;
+            }
+        }
+        auto const last = line.find_last_not_of(" \\t\\r");
+        bool const continued = last != std::string::npos && line[last] == '\\\\';
+        output += line;
+        if (end != std::string::npos) output += '\\n';
+        inMacro = inMacro && continued;
+        if (end == std::string::npos) break;
+        cursor = end + 1;
+    }
+    return output;
+}
+
 // Remove Vulkan descriptor-set and binding qualifiers while retaining GLSL
 // qualifiers such as location, std140, and image format qualifiers.
 bool stripDescriptorLayouts(std::string& source) {
@@ -192,10 +228,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // inactive for GLES. glslang still rejects ## in an inactive macro body,
     // so neutralize only the remaining #define lines after lowering the one
     // active FSR2 Lanczos selector above.
-    const std::regex remainingMacroPaste(
-        R"(^([ \t]*#define[^\n]*)##([^\n]*)$)",
-        std::regex_constants::multiline);
-    source = std::regex_replace(source, remainingMacroPaste, "$1__$2");
+    source = neutralizeMacroTokenPasting(std::move(source));
     const auto remainingPaste = source.find("##");
     if (remainingPaste != std::string::npos) {
         const auto lineStart = source.rfind(static_cast<char>(10), remainingPaste);
