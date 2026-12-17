@@ -81,7 +81,7 @@ jobs:
             printf '%s\\n' "$shader_log"
             if [ "$shader_status" -ne 0 ]; then
               echo "::group::Exact fragment GLSL compiler context ($shader)"
-              shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\\1/p' | head -n 1)"
+              shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\1/p' | head -n 1)"
               if [ -n "$shader_line" ]; then
                 first_line=$((shader_line > 8 ? shader_line - 8 : 1))
                 last_line=$((shader_line + 8))
@@ -198,7 +198,7 @@ jobs:
           printf '%s\\n' "$shader_log"
           if [ "$shader_status" -ne 0 ]; then
             echo "::group::Exact SPD GLSL compiler context"
-            shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\\1/p' | head -n 1)"
+            shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\1/p' | head -n 1)"
             if [ -n "$shader_line" ]; then
               first_line=$((shader_line > 8 ? shader_line - 8 : 1))
               last_line=$((shader_line + 8))
