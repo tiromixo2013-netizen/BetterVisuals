@@ -76,7 +76,7 @@ jobs:
             python3 tools/arm_asr_gles/expand_shader_includes.py \
               --shader "third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/$shader" \
               --output "/tmp/arm-asr-$shader.expanded.glsl"
-            if [ "$shader" = "ffxm_fsr2_depth_clip_pass_fs.glsl" ]; then
+            if [ "$shader" = "ffxm_fsr2_depth_clip_pass_fs.glsl" ] || [ "$shader" = "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl" ]; then
               python3 - "/tmp/arm-asr-$shader.expanded.glsl" <<'PY'
           from pathlib import Path
           import sys
