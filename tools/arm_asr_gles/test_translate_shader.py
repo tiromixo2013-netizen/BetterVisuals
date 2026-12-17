@@ -21,6 +21,21 @@ void main() {
         self.assertIn("texelFetch(colorTex__point", out)
         self.assertEqual(meta["sampler_uniform_count"], 2)
 
+    def test_arm_uint_bitfield_wrapper_avoids_builtin_overload_collision(self):
+        source = """#version 450
+FfxUInt32 bitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)
+{
+    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));
+}
+void main() {
+    uint value = bitfieldExtract(7u, 1u, 2u);
+}
+"""
+        out, _ = translate(source)
+        self.assertIn("FfxUInt32 ffxBitfieldExtractU32(", out)
+        self.assertIn("return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));", out)
+        self.assertIn("uint value = ffxBitfieldExtractU32(7u, 1u, 2u);", out)
+
     def test_ubo_binding_arithmetic_expression(self):
         source = """#version 450
 layout(set = 0, binding = 0 + 2, std140) uniform Params { vec4 p; } cb;
