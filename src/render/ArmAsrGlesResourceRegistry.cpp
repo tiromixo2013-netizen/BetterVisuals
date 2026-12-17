@@ -3,6 +3,7 @@
 
 #include <limits>
 #include <algorithm>
+#include <cstddef>
 
 #ifndef GL_UNIFORM_BUFFER_BINDING
 #define GL_UNIFORM_BUFFER_BINDING 0x8A28
@@ -29,12 +30,42 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::nextHandle() {
     return 0;
 }
 
+namespace {
+std::size_t textureBytesPerPixel(GLenum format, GLenum type) {
+    if (type == 0x8C3B /* GL_UNSIGNED_INT_10F_11F_11F_REV */) return 4;
+    std::size_t channels = 0;
+    switch (format) {
+        case GL_RED:
+        case GL_RED_INTEGER: channels = 1; break;
+        case GL_RG: channels = 2; break;
+        case GL_RGB: channels = 3; break;
+        case GL_RGBA: channels = 4; break;
+        default: return 0;
+    }
+    if (type == GL_UNSIGNED_BYTE) return channels;
+    if (type == GL_SHORT || type == GL_HALF_FLOAT) return channels * 2;
+    if (type == GL_UNSIGNED_INT || type == GL_FLOAT) return channels * 4;
+    return 0;
+}
+}
+
 ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
-    const ArmAsrGlesResourceDesc& desc
+    const ArmAsrGlesResourceDesc& desc,
+    const void* initialData,
+    std::size_t initialDataSize
 ) {
+    if ((initialData == nullptr) != (initialDataSize == 0)) return 0;
     if (desc.kind == ArmAsrResourceKind::Texture2D) {
         if (desc.width <= 0 || desc.height <= 0 || desc.mipLevels <= 0 || desc.mipLevels > 16) return 0;
-    } else if (desc.bufferSize <= 0) {
+        if (initialData) {
+            auto const pixelBytes = textureBytesPerPixel(desc.format, desc.type);
+            if (!pixelBytes) return 0;
+            auto const required = static_cast<std::uint64_t>(desc.width) *
+                static_cast<std::uint64_t>(desc.height) * pixelBytes;
+            if (required > initialDataSize) return 0;
+        }
+    } else if (desc.bufferSize <= 0 ||
+               (initialData && initialDataSize < static_cast<std::size_t>(desc.bufferSize))) {
         return 0;
     }
 
@@ -58,8 +89,9 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
         for (GLint level = 0; level < desc.mipLevels; ++level) {
             auto const levelWidth = std::max<GLsizei>(1, desc.width >> level);
             auto const levelHeight = std::max<GLsizei>(1, desc.height >> level);
+            auto const* levelData = level == 0 ? initialData : nullptr;
             glTexImage2D(GL_TEXTURE_2D, level, static_cast<GLint>(desc.internalFormat),
-                levelWidth, levelHeight, 0, desc.format, desc.type, nullptr);
+                levelWidth, levelHeight, 0, desc.format, desc.type, levelData);
             if (glGetError() != GL_NO_ERROR) { allocationSucceeded = false; break; }
         }
     } else {
@@ -73,7 +105,7 @@ ArmAsrResourceHandle ArmAsrGlesResourceRegistry::create(
         glGenBuffers(1, &object);
         if (!object) return 0;
         glBindBuffer(desc.bufferTarget, object);
-        glBufferData(desc.bufferTarget, desc.bufferSize, nullptr, desc.usage);
+        glBufferData(desc.bufferTarget, desc.bufferSize, initialData, desc.usage);
         glBindBuffer(desc.bufferTarget, static_cast<GLuint>(previousBinding));
     }
 
