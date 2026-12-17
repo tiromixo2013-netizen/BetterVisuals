@@ -1,0 +1,46 @@
+import unittest
+from translate_shader import TranslationError, translate
+
+class TranslateShaderTests(unittest.TestCase):
+    def test_texture_sampler_and_ubo_conversion(self):
+        source = """#version 450
+layout(set = 0, binding = 2, std140) uniform Params { vec4 p; } cb;
+layout(set = 0, binding = 0) uniform sampler s_PointClamp;
+layout(set = 0, binding = 1) uniform sampler s_LinearClamp;
+layout(set = 1, binding = 3) uniform texture2D colorTex;
+void main() {
+ vec4 a = textureLod(sampler2D(colorTex, s_LinearClamp), vec2(0.5), 0.0);
+ vec4 b = texelFetch(colorTex, ivec2(0), 0);
+}
+"""
+        out, meta = translate(source)
+        self.assertIn("#version 320 es", out)
+        self.assertIn("layout(std140, binding = 2)", out)
+        self.assertIn("uniform sampler2D colorTex__linear", out)
+        self.assertIn("uniform sampler2D colorTex__point", out)
+        self.assertIn("texelFetch(colorTex__point", out)
+        self.assertEqual(meta["sampler_uniform_count"], 2)
+
+    def test_integer_texture_uses_unsigned_sampler(self):
+        source = """#version 450
+layout(set = 1, binding = 0) uniform utexture2D depthTex;
+void main() { uvec4 v = texelFetch(depthTex, ivec2(0), 0); }
+"""
+        out, meta = translate(source)
+        self.assertIn("uniform usampler2D depthTex__point", out)
+        self.assertEqual(meta["textures"]["depthTex"]["point"]["texture_unit"], 0)
+
+    def test_unexpanded_include_fails_closed(self):
+        with self.assertRaisesRegex(TranslationError, "unexpanded"):
+            translate('#version 450\\n#include "x.glsl"\\n')
+
+    def test_unprocessed_conditionals_fail_closed(self):
+        with self.assertRaisesRegex(TranslationError, "preprocess"):
+            translate("#version 450\\n#if FEATURE\\nvoid main(){}\\n#endif\\n")
+
+    def test_unknown_descriptor_layout_fails_closed(self):
+        with self.assertRaisesRegex(TranslationError, "descriptor-set"):
+            translate("#version 450\\nlayout(set = 2, binding = 0) uniform sampler2D x;\\n")
+
+if __name__ == "__main__":
+    unittest.main()
