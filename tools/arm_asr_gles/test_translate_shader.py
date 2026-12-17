@@ -2,6 +2,13 @@ import unittest
 from translate_shader import TranslationError, translate
 
 class TranslateShaderTests(unittest.TestCase):
+    def test_float16_vectors_lower_to_gles_float_vectors(self):
+        source = """#version 450\nf16vec2 a; f16vec4 b;\nvoid main() { vec2 c = vec2(a); }\n"""
+        out, _ = translate(source)
+        self.assertIn("vec2 a", out)
+        self.assertIn("vec4 b", out)
+        self.assertNotIn("f16vec", out)
+
     def test_texture_sampler_and_ubo_conversion(self):
         source = """#version 450
 layout(set = 0, binding = 2, std140) uniform Params { vec4 p; } cb;
