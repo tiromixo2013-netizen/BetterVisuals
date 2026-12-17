@@ -70,26 +70,33 @@ def translate(source: str) -> tuple[str, dict]:
     # GLES 3.2 does not guarantee explicit float16 arithmetic types. Keep
     # Arm FSR2 half-pack/unpack semantics through packHalf2x16/unpackHalf2x16,
     # but use native float vectors for intermediate arithmetic on GLES.
-    # The upstream half header defines ffxFract overloads for 16-bit types.
-    # After widening those types to float, they collide with the existing
-    # 32-bit overloads. Remove only the redundant half overload definitions.
-    src = re.sub(
-        r"(?m)^\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\s+ffxFract\s*\([^)]*\)\s*\{\s*return\s+fract\s*\([^;]*;\s*\}\s*",
-        "", src,
-    )
-    # The half header also supplies ffxLerp overloads. Once half types are
-    # widened, these duplicate the 32-bit core overloads; remove only the
-    # half-typed helper definitions before widening.
-    src = re.sub(
-        r"(?m)^\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\s+ffxLerp\s*\([^)]*\)\s*\{[^{}]*\}\s*",
-        "", src,
-    )
-    # The half header's ffxSaturate overloads become duplicate float
-    # signatures after widening, just like ffxFract and ffxLerp.
-    src = re.sub(
-        r"(?m)^\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\s+ffxSaturate\s*\([^)]*\)\s*\{[^{}]*\}\s*",
-        "", src,
-    )
+    # Widening half arithmetic types can collapse overloads onto existing
+    # 32-bit helpers. Remove every FFX helper whose parameter list uses a
+    # half type, retaining its full-precision equivalent.
+    def remove_half_helper_overloads(text):
+        pattern = re.compile(r"\b(ffx[A-Za-z0-9_]+)\s*\(([^)]*)\)\s*\{", re.S)
+        removals = []
+        half_type = re.compile(
+            r"\b(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234]|f16mat[234](?:x[234])?)\b"
+        )
+        for match in pattern.finditer(text):
+            if not half_type.search(match.group(2)):
+                continue
+            depth, cursor = 1, match.end()
+            while cursor < len(text) and depth:
+                if text[cursor] == "{":
+                    depth += 1
+                elif text[cursor] == "}":
+                    depth -= 1
+                cursor += 1
+            if depth:
+                raise TranslationError(f"unbalanced half helper body: {match.group(1)}")
+            removals.append((match.start(), cursor))
+        for first, last in reversed(removals):
+            text = text[:first] + text[last:]
+        return text
+
+    src = remove_half_helper_overloads(src)
     src = re.sub(r"\bfloat16_t\b", "float", src)
     # GLES 3.2 has no core 16-bit integer arithmetic types. Widen these
     # arithmetic types to 32-bit equivalents; packed storage is handled
