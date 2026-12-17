@@ -124,6 +124,11 @@ def main() -> int:
         "const FfxFloat32x3 fCenter = GetViewSpacePosition(FfxInt32x2(FfxFloat32x2(RenderSize()) * 0.5f), RenderSize(), fPlaneDepth);",
     )
     replace_exact(
+        fsr2_depth_clip,
+        "return (fWeightSum > 0) ? ffxSaturate(1.0f - fDepth / fWeightSum) : 0.0f;",
+        "return (fWeightSum > 0.0f) ? ffxSaturate(1.0f - fDepth / fWeightSum) : 0.0f;",
+    )
+    replace_exact(
         fsr2_common,
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
         "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;",
