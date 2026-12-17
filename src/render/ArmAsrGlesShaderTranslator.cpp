@@ -23,6 +23,22 @@ bool hasToken(std::string_view source, std::string_view token) {
     return source.find(token) != std::string_view::npos;
 }
 
+bool lowerUnsignedBitfieldInsertWrapper(std::string& source) {
+    const std::regex wrapperDeclaration(
+        R"(\bFfxUInt32\s+bitfieldInsert\s*\()");
+    if (!std::regex_search(source, wrapperDeclaration)) return true;
+
+    const std::regex call(R"(\bbitfieldInsert\s*\()");
+    auto const count = static_cast<std::size_t>(
+        std::distance(
+            std::sregex_iterator(source.begin(), source.end(), call),
+            std::sregex_iterator()));
+    if (count < 1) return false;
+    source = std::regex_replace(source, call, "ffxmBitfieldInsert(");
+    return source.find("FfxUInt32 ffxmBitfieldInsert(") != std::string::npos &&
+        source.find("FfxUInt32 bitfieldInsert(") == std::string::npos;
+}
+
 bool lowerUnsignedBitfieldExtractWrapper(std::string& source) {
     const std::regex wrapperDeclaration(
         R"(\bFfxUInt32\s+bitfieldExtract\s*\()");
@@ -252,6 +268,10 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     source = neutralizeMacroTokenPasting(std::move(source));
     if (!lowerUnsignedBitfieldExtractWrapper(source)) {
         result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
+        return result;
+    }
+    if (!lowerUnsignedBitfieldInsertWrapper(source)) {
+        result.error = "unable to lower Arm unsigned bitfieldInsert wrapper for GLES";
         return result;
     }
     const auto remainingPaste = source.find("##");
