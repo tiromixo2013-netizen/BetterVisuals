@@ -70,6 +70,13 @@ def translate(source: str) -> tuple[str, dict]:
     # GLES 3.2 does not guarantee explicit float16 arithmetic types. Keep
     # Arm FSR2 half-pack/unpack semantics through packHalf2x16/unpackHalf2x16,
     # but use native float vectors for intermediate arithmetic on GLES.
+    # The upstream half header defines ffxFract overloads for 16-bit types.
+    # After widening those types to float, they collide with the existing
+    # 32-bit overloads. Remove only the redundant half overload definitions.
+    src = re.sub(
+        r"(?m)^\\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\\s+ffxFract\\s*\\([^)]*\\)\\s*\\{\\s*return\\s+fract\\s*\\([^;]*;\\s*\\}\\s*",
+        "", src,
+    )
     src = re.sub(r"\bfloat16_t\b", "float", src)
     # GLES 3.2 has no core 16-bit integer arithmetic types. Widen these
     # arithmetic types to 32-bit equivalents; packed storage is handled
