@@ -80,8 +80,14 @@ def translate(source: str) -> tuple[str, dict]:
             r"\b(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234]|f16mat[234](?:x[234])?)\b"
         )
         for match in pattern.finditer(text):
-            if not half_type.search(match.group(2)):
+            # Half-return helpers also collide after widening, even when their
+            # arguments are full-width (for example ffxUnpackF16(uint)).
+            prefix = text[:match.start()]
+            return_type = re.search(r"([A-Za-z_]\w*)\s+$", prefix)
+            return_is_half = bool(return_type and half_type.fullmatch(return_type.group(1)))
+            if not return_is_half and not half_type.search(match.group(2)):
                 continue
+            start = return_type.start(1) if return_is_half else match.start()
             depth, cursor = 1, match.end()
             while cursor < len(text) and depth:
                 if text[cursor] == "{":
@@ -91,7 +97,7 @@ def translate(source: str) -> tuple[str, dict]:
                 cursor += 1
             if depth:
                 raise TranslationError(f"unbalanced half helper body: {match.group(1)}")
-            removals.append((match.start(), cursor))
+            removals.append((start, cursor))
         for first, last in reversed(removals):
             text = text[:first] + text[last:]
         return text
