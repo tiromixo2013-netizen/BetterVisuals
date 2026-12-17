@@ -40,6 +40,23 @@ void main() {
     assert(translated.samplerPairs[0].textureName == "r_color");
     assert(translated.samplerPairs[0].samplerName == "s_PointClamp");
 
+    constexpr char floatLiteralFixture[] = R"glsl(#version 450
+#define FfxFloat32 float
+layout(location = 0) out vec4 o_color;
+void main() {
+    FfxFloat32 x2 = 0.5;
+    FfxFloat32 a = (2.0f / 5.0f) * x2 - 1;
+    int keepInteger = 1;
+    o_color = vec4(a + float(keepInteger));
+}
+)glsl";
+    auto floatLiteralTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(floatLiteralFixture);
+    assert(static_cast<bool>(floatLiteralTranslated));
+    assert(floatLiteralTranslated.source.find(
+        "FfxFloat32 a = (2.0f / 5.0f) * x2 - 1.0;") != std::string::npos);
+    assert(floatLiteralTranslated.source.find("int keepInteger = 1;") != std::string::npos);
+
     constexpr char fragmentTokenPaste[] = R"glsl(#version 450
 #define FFXM_HALF 1
 #define FFXM_FSR2_CONCAT_ID(x, y) x ## y
