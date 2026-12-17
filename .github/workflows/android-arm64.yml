@@ -87,7 +87,11 @@ jobs:
                   "fMotionVector * FfxFloat32x2(DisplaySize())",
           }
           if "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl" in path.name:
-              replacements = motion_cast
+              replacements = {
+                  "(iPxPos + FfxFloat32(0.5)) / iPxDepthSize":
+                      "(FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5)) / FfxFloat32x2(iPxDepthSize)",
+                  **motion_cast,
+              }
           else:
               replacements = {
                   "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();":
