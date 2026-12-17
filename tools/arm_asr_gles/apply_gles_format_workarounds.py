@@ -159,6 +159,11 @@ def main() -> int:
         "if (localInvocationIndex == 0)",
         "if (localInvocationIndex == 0u)",
     )
+    replace_exact(
+        spd_header,
+        "(numWorkGroups - 1)",
+        "(numWorkGroups - 1u)",
+    )
 
     replace_exact(
         fsr2_cpp,
