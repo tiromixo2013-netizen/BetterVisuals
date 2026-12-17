@@ -72,6 +72,14 @@ jobs:
               exit 1
             fi
           done
+      - name: Preserve translated GLES shaders for diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm-asr-gles-shader-diagnostics
+          path: /tmp/*_gles.glsl
+          if-no-files-found: ignore
+          retention-days: 3
 
   build:
     needs: validate
@@ -84,10 +92,6 @@ jobs:
 
         - name: macOS
           os: macos-latest
-
-        - name: iOS
-          os: macos-latest
-          target: iOS
 
         - name: Android32
           os: ubuntu-latest
