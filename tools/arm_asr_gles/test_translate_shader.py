@@ -9,6 +9,20 @@ class TranslateShaderTests(unittest.TestCase):
         self.assertIn("vec4 b", out)
         self.assertNotIn("f16vec", out)
 
+    def test_float16_scalar_and_matrix_types_lower_for_gles(self):
+        source = """#version 450
+float16_t a;
+f16mat3 b;
+f16mat2x4 c;
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("float a", out)
+        self.assertIn("mat3 b", out)
+        self.assertIn("mat2x4 c", out)
+        self.assertNotIn("float16_t", out)
+        self.assertNotIn("f16mat", out)
+
     def test_texture_sampler_and_ubo_conversion(self):
         source = """#version 450
 layout(set = 0, binding = 2, std140) uniform Params { vec4 p; } cb;
