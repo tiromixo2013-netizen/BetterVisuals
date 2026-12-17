@@ -71,7 +71,8 @@ FfxUInt32 bitfieldInsert(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 mask) {
 layout(location = 0) out vec4 o_color;
 void main() {
     uint v = bitfieldInsert(15u, 3u, 7u);
-    o_color = vec4(float(v));
+    uint builtin = bitfieldInsert(15u, 3u, 0u, 2u);
+    o_color = vec4(float(v + builtin));
 }
 )glsl";
     auto bitfieldInsertTranslated =
@@ -80,6 +81,7 @@ void main() {
     assert(bitfieldInsertTranslated.source.find("FfxUInt32 ffxmBitfieldInsert(") != std::string::npos);
     assert(bitfieldInsertTranslated.source.find("FfxUInt32 bitfieldInsert(") == std::string::npos);
     assert(bitfieldInsertTranslated.source.find("uint v = ffxmBitfieldInsert(15u, 3u, 7u);") != std::string::npos);
+    assert(bitfieldInsertTranslated.source.find("uint builtin = bitfieldInsert(15u, 3u, 0u, 2u);") != std::string::npos);
 
     constexpr char bitfieldWrapper[] = R"glsl(#version 450
 #define FfxUInt32 uint
