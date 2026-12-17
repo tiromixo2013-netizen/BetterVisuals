@@ -60,9 +60,15 @@ jobs:
             if [[ "$shader" == *_vs ]]; then stage=vert; fi
             echo "Compiling $shader as GLES 3.20 ($stage)"
             nl -ba "/tmp/${shader}_gles.glsl" | sed -n "308,322p"
-            if ! glslangValidator -S "$stage" --glsl-version 320es "/tmp/${shader}_gles.glsl"; then
-              echo "---- failing shader context ----"
-              nl -ba "/tmp/${shader}_gles.glsl" | sed -n "1578,1594p"
+            if ! glslangValidator -S "$stage" --glsl-version 320es "/tmp/${shader}_gles.glsl" 2> /tmp/${shader}_errors.txt; then
+              cat /tmp/${shader}_errors.txt
+              line=$(sed -nE 's/.*ERROR: 0:([0-9]+):.*/\1/p' /tmp/${shader}_errors.txt | head -n1)
+              if [[ -n "$line" ]]; then
+                start=$((line > 8 ? line - 8 : 1))
+                end=$((line + 8))
+                echo "---- failing shader context ($start-$end) ----"
+                nl -ba "/tmp/${shader}_gles.glsl" | sed -n "${start},${end}p"
+              fi
               exit 1
             fi
           done
