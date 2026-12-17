@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+import re
 import unittest
 from pathlib import Path
 
@@ -27,7 +28,10 @@ class GenerateShaderSourcesTests(unittest.TestCase):
                 "kGenerateReactive", "kFullscreenVertex",
             ):
                 self.assertIn(f"inline constexpr char {symbol}[]", source)
-            self.assertNotRegex(source, r"(?m)^\s*#\s*include\b")
+            shader_payloads = re.findall(r'R"BVASR[0-9]+\((.*?)\)BVASR[0-9]+";', source, re.S)
+            self.assertEqual(len(shader_payloads), 8)
+            for payload in shader_payloads:
+                self.assertNotRegex(payload, r"(?m)^\s*#\s*include\b")
             self.assertIn("Pinned upstream revision", source)
             self.assertIn("void main", source)
 
