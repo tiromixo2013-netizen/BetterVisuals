@@ -35,6 +35,7 @@
 #ifdef GEODE_IS_ANDROID
     #include <EGL/egl.h>
     #include <EGL/eglext.h>
+    #include <android/native_window.h>
 #endif
 #ifdef GEODE_IS_WINDOWS
     #include <Geode/modify/CCEGLView.hpp>
@@ -214,6 +215,11 @@ namespace {
     GLsizei g_captureHeight = 0;
     GLsizei g_captureFullWidth = 0;
     GLsizei g_captureFullHeight = 0;
+#ifdef GEODE_IS_ANDROID
+    // Test-only path: lower the Android native-window buffer and let SurfaceFlinger
+    // scale it to the physical display. This deliberately bypasses the FBO upscaler.
+    std::atomic<bool> g_androidNativeBufferScaleTest = false;
+#endif
 
     void recordCpuAtlasBatchSample(CCSpriteBatchNode* batch,
         std::chrono::steady_clock::time_point started) {
@@ -918,6 +924,18 @@ namespace {
 #endif
 
     void renderSceneWithPostProcessing(auto&& visitNext) {
+#ifdef GEODE_IS_ANDROID
+        if (g_androidNativeBufferScaleTest.load(std::memory_order_relaxed)) {
+            // Measure the direct scene path at the reduced EGL buffer size.
+            // No post-process FBO or shader upscaler is used in this mode.
+            g_renderGpuProfiler.beginFrame();
+            g_renderGpuProfiler.beginCapture();
+            visitNext();
+            g_renderGpuProfiler.endCapture();
+            g_renderGpuProfiler.finishWithoutUpscale();
+            return;
+        }
+#endif
         auto const config = selectedPostProcessConfig();
         GLint callerFramebuffer = 0;
         std::array<GLint, 4> callerViewport = {};
@@ -2037,6 +2055,75 @@ namespace {
         return result;
     }
 
+    EGLSurface EGLAPIENTRY betterVisualsEglCreateWindowSurface(
+        EGLDisplay display, EGLConfig config, EGLNativeWindowType window,
+        EGLint const* attributes
+    ) {
+        if (g_androidNativeBufferScaleTest.load(std::memory_order_relaxed) && window) {
+            EGLint nativeFormat = 0;
+            auto const formatResult = eglGetConfigAttrib(
+                display, config, EGL_NATIVE_VISUAL_ID, &nativeFormat
+            );
+            auto const nativeWidth = ANativeWindow_getWidth(window);
+            auto const nativeHeight = ANativeWindow_getHeight(window);
+            auto const presetScale = g_upscaleQualityScale.load(std::memory_order_relaxed);
+            auto const configuredScale = g_renderScale.load(std::memory_order_relaxed);
+            auto const requestedScale = presetScale > 0.f ? presetScale : configuredScale;
+            auto const scale = std::clamp(requestedScale, 0.25f, 1.f);
+            auto const bufferWidth = scaledDimension(nativeWidth, scale);
+            auto const bufferHeight = scaledDimension(nativeHeight, scale);
+
+            if (formatResult == EGL_TRUE && nativeWidth > 0 && nativeHeight > 0) {
+                auto const result = ANativeWindow_setBuffersGeometry(
+                    window, bufferWidth, bufferHeight, nativeFormat
+                );
+                if (result == 0) {
+                    log::info(
+                        "[NativeBufferScale] Requested {}x{} -> {}x{} ({:.0f}%), "
+                        "physical window remains {}x{}; Android compositor scaling is used",
+                        nativeWidth, nativeHeight, bufferWidth, bufferHeight,
+                        scale * 100.f, nativeWidth, nativeHeight
+                    );
+                }
+                else {
+                    log::warn(
+                        "[NativeBufferScale] ANativeWindow_setBuffersGeometry failed: {}",
+                        result
+                    );
+                }
+            }
+            else {
+                log::warn(
+                    "[NativeBufferScale] Could not read EGL native format or window dimensions"
+                );
+            }
+        }
+
+        return eglCreateWindowSurface(display, config, window, attributes);
+    }
+
+    void installAndroidEglCreateWindowSurfaceHook() {
+        auto const address = reinterpret_cast<void*>(eglCreateWindowSurface);
+        if (!address) {
+            log::warn("[NativeBufferScale] eglCreateWindowSurface symbol unavailable");
+            return;
+        }
+
+        auto result = Mod::get()->hook(
+            address,
+            &betterVisualsEglCreateWindowSurface,
+            "Android EGL native-buffer resolution test",
+            tulip::hook::TulipConvention::Cdecl
+        );
+        if (result.isErr()) {
+            log::warn("[NativeBufferScale] Unable to install EGL surface hook: {}", result.unwrapErr());
+            return;
+        }
+        log::info(
+            "[NativeBufferScale] EGL surface hook installed; it applies on the next surface creation"
+        );
+    }
+
     void installAndroidEglSwapHook() {
         auto const address = reinterpret_cast<void*>(eglSwapBuffers);
         if (!address) {
@@ -2062,11 +2149,13 @@ namespace {
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
     installAndroidEglSwapHook();
+    installAndroidEglCreateWindowSurfaceHook();
 #endif
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
     bindBoolSetting("cpu-low-overhead-diagnostics", g_cpuAtlasDiagnosticsEnabled);
 #ifdef GEODE_IS_ANDROID
+    bindBoolSetting("android-native-buffer-scale-test", g_androidNativeBufferScaleTest);
     bindBoolSetting("afme-1-enabled", g_afmeEnabled);
     bindBoolSetting("gles-fg-3-enabled", g_glesFg3Enabled);
     bindStringSetting("gles-multi-fg", [](std::string_view value) {
