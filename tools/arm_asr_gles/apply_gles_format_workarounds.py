@@ -142,6 +142,27 @@ def main() -> int:
         "FFXM_MIN16_F2 fSrcSampleOffsetBiased = fSrcSampleOffset * FFXM_MIN16_F2(fKernelWeight);",
     )
 
+    # RenderSize() is an integer vector in the pinned FSR2 source. GLES
+    # rejects integer-vector / float-scalar arithmetic, so convert before
+    # dividing and retain the integer mip dimensions afterward.
+    mip_size_old = "FfxInt32x2 iMipRenderSize = FfxInt32x2(RenderSize() / fDiv);"
+    mip_size_new = "FfxInt32x2 iMipRenderSize = FfxInt32x2(FfxFloat32x2(RenderSize()) / fDiv);"
+    mip_size_old_count = 0
+    mip_size_new_count = 0
+    for header in (root / "include/gpu/fsr2").glob("*.h"):
+        header_source = header.read_text(encoding="utf-8")
+        old_count = header_source.count(mip_size_old)
+        new_count = header_source.count(mip_size_new)
+        mip_size_old_count += old_count
+        mip_size_new_count += new_count
+        if old_count:
+            header.write_text(header_source.replace(mip_size_old, mip_size_new), encoding="utf-8")
+    if mip_size_old_count not in (0, 1) or (mip_size_old_count == 0 and mip_size_new_count != 1):
+        raise RuntimeError(
+            "Expected exactly one FSR2 mip render-size division; "
+            f"found old={mip_size_old_count}, new={mip_size_new_count}"
+        )
+
     sample_source = fsr2_sample.read_text(encoding="utf-8")
     for sample_type in ("FfxFloat32x4", "FFXM_MIN16_F4"):
         deringing_marker = f"const {sample_type} fDeringingSamples[4] = {{"
