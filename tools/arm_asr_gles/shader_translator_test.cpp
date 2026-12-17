@@ -64,7 +64,7 @@ void main() {
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2") != std::string::npos);
 
     constexpr char continuedMacroPaste[] = R"glsl(#version 450
-#define FFXM_HLSL_TYPE_ALIAS(Prefix) \\
+#define FFXM_HLSL_TYPE_ALIAS(Prefix) \
     typedef FFXM_MIN16_F Prefix##_F;
 layout(location = 0) out vec4 o_color;
 void main() {
