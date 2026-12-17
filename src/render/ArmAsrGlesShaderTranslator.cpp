@@ -32,11 +32,11 @@ std::string neutralizeMacroTokenPasting(std::string source) {
     std::size_t cursor = 0;
     bool inMacro = false;
     while (cursor < source.size()) {
-        auto const end = source.find('\\n', cursor);
+        auto const end = source.find('\n', cursor);
         auto const length = end == std::string::npos
             ? source.size() - cursor : end - cursor;
         std::string line = source.substr(cursor, length);
-        auto const first = line.find_first_not_of(" \\t");
+        auto const first = line.find_first_not_of(" \t");
         bool const startsMacro = first != std::string::npos &&
             line.compare(first, 7, "#define") == 0;
         if (startsMacro) inMacro = true;
@@ -47,10 +47,10 @@ std::string neutralizeMacroTokenPasting(std::string source) {
                 paste += 2;
             }
         }
-        auto const last = line.find_last_not_of(" \\t\\r");
-        bool const continued = last != std::string::npos && line[last] == '\\\\';
+        auto const last = line.find_last_not_of(" \t\r");
+        bool const continued = last != std::string::npos && line[last] == '\\';
         output += line;
-        if (end != std::string::npos) output += '\\n';
+        if (end != std::string::npos) output += '\n';
         inMacro = inMacro && continued;
         if (end == std::string::npos) break;
         cursor = end + 1;
