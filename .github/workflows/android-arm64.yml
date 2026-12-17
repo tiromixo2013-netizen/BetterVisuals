@@ -45,7 +45,10 @@ jobs:
 
       - name: Test Arm ASR GLES shader catalog
         run: |
-          c++ -std=c++23 -I. -Isrc/render -Ithird_party/ArmASR/include \
+          python3 tools/arm_asr_gles/generate_shader_sources.py \
+            --repo-root . \
+            --output /tmp/arm-asr-generated/ArmAsrGlesShaderSources.generated.hpp
+          c++ -std=c++23 -I/tmp/arm-asr-generated -I. -Isrc/render -Ithird_party/ArmASR/include \
             src/render/ArmAsrGlesShaderCatalog.cpp \
             tools/arm_asr_gles/shader_catalog_test.cpp \
             -o /tmp/arm-asr-gles-shader-catalog-test
