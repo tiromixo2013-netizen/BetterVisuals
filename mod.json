@@ -381,6 +381,12 @@
       "name": "MWSR 4:4:4 Edge Detection",
       "description": "Uses the steepest RGB channel instead of luma to detect coloured edges. Off matches the upstream MWSR default; enable to compare RGB edge detection in Geometry Dash.",
       "default": false
+    },
+    "upscaling-enabled": {
+      "type": "bool",
+      "name": "Enable Upscaling",
+      "description": "Turns reconstruction shaders on or off. When off, Render Scale still changes the game's captured internal render resolution and uses a lightweight linear presentation fallback.",
+      "default": true
     }
   }
 }
