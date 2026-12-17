@@ -170,8 +170,14 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
 
     // Convert only the known source dialect. Do not attempt broad textual
     // Vulkan-to-GLES substitutions that could silently change shader meaning.
-    auto const version = source.find("#version 450");
-    source.replace(version, std::string("#version 450").size(), "#version 320 es");
+    // Included upstream files may put comments or additional desktop
+    // version directives before/after the entrypoint directive. GLES requires
+    // exactly one #version at byte zero.
+    std::regex const anyVersionDirective(
+        R"(^[ \\t]*#\\s*version\\b[^\\n]*(?:\\n|$))",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, anyVersionDirective, "");
+    source.insert(0, "#version 320 es\\n");
 
     if (!stripDescriptorLayouts(source)) {
         result.error = "malformed layout qualifier";
