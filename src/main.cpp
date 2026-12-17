@@ -926,7 +926,7 @@ namespace {
 
     void renderSceneWithPostProcessing(auto&& visitNext) {
 #ifdef GEODE_IS_ANDROID
-        if (g_androidNativeBufferScaleTest.load(std::memory_order_relaxed)) {
+        if (g_androidNativeBufferScaleApplied.load(std::memory_order_relaxed)) {
             // Measure the direct scene path at the reduced EGL buffer size.
             // No post-process FBO or shader upscaler is used in this mode.
             g_renderGpuProfiler.beginFrame();
@@ -2136,7 +2136,7 @@ namespace {
 
         auto const surface = eglCreateWindowSurface(display, config, window, attributes);
         if (surface != EGL_NO_SURFACE &&
-            g_androidNativeBufferScaleTest.load(std::memory_order_relaxed)) {
+            g_androidNativeBufferScaleApplied.load(std::memory_order_relaxed)) {
             EGLint actualWidth = 0;
             EGLint actualHeight = 0;
             if (eglQuerySurface(display, surface, EGL_WIDTH, &actualWidth) == EGL_TRUE &&
