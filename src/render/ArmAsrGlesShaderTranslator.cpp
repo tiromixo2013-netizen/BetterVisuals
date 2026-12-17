@@ -174,10 +174,10 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // version directives before/after the entrypoint directive. GLES requires
     // exactly one #version at byte zero.
     std::regex const anyVersionDirective(
-        R"(^[ \\t]*#\\s*version\\b[^\\n]*(?:\\n|$))",
+        R"(^[ \t]*#\s*version\b[^\n]*(?:\n|$))",
         std::regex_constants::multiline);
     source = std::regex_replace(source, anyVersionDirective, "");
-    source.insert(0, "#version 320 es\\n");
+    source.insert(0, "#version 320 es\n");
 
     if (!stripDescriptorLayouts(source)) {
         result.error = "malformed layout qualifier";
