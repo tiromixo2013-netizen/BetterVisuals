@@ -136,6 +136,14 @@ void main() {}
         self.assertIn("return m != 0.0 ?", out)
         self.assertRegex(out, r":\s+0\.0;")
 
+    def test_float_local_integer_initializer_is_typed_for_gles(self):
+        source = """#version 450
+float RGBToPerceivedLuma(float x) { float perceived = 0; return perceived + x; }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("float perceived = 0.0;", out)
+
     def test_runtime_ffx_initializer_is_not_const_in_gles(self):
         source = """#version 450
 float ffxMax(float a, float b) { return max(a, b); }
