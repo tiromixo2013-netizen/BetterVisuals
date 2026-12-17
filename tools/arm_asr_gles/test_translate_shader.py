@@ -124,6 +124,17 @@ void main() {}
         self.assertNotIn("unpackFloat2x16", out)
         self.assertNotIn("packFloat2x16", out)
 
+    def test_float_zero_comparison_is_typed_for_gles(self):
+        source = """#version 450
+float MinDividedByMax(const float v0, const float v1) {
+    float m = ffxMax(v0, v1);
+    return m != 0 ? min(v0, v1) / m : 0;
+}
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("return m != 0.0 ?", out)
+
     def test_runtime_ffx_initializer_is_not_const_in_gles(self):
         source = """#version 450
 float ffxMax(float a, float b) { return max(a, b); }
