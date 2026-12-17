@@ -67,6 +67,27 @@ def translate(source: str) -> tuple[str, dict]:
         raise TranslationError("expected exactly one #version 450 or #version 320 es directive")
     src = re.sub(r"^\s*#extension\s+GL_GOOGLE_include_directive\s*:\s*(?:require|enable|warn|disable)\s*$", "", src, flags=re.M)
 
+    # Arm's GLSL core header adds a uint overload named bitfieldExtract.
+    # Give this wrapper a unique name while retaining its call to the GLSL
+    # built-in, which uses signed offset/width parameters.
+    uint_bitfield_wrapper = re.compile(
+        r"FfxUInt32\s+bitfieldExtract\s*\(\s*FfxUInt32\s+src\s*,"
+        r"\s*FfxUInt32\s+off\s*,\s*FfxUInt32\s+bits\s*\)"
+        r"\s*\{\s*return\s+bitfieldExtract\s*\(\s*src\s*,"
+        r"\s*FfxInt32\s*\(\s*off\s*\)\s*,"
+        r"\s*FfxInt32\s*\(\s*bits\s*\)\s*\)\s*;\s*\}",
+        re.S,
+    )
+    if uint_bitfield_wrapper.search(src):
+        src = uint_bitfield_wrapper.sub(
+            lambda m: m.group(0).replace("bitfieldExtract", "ffxBitfieldExtractU32", 1)
+                .replace("bitfieldExtract(src,", "__GLSL_BITFIELD_EXTRACT__(src,"),
+            src,
+            count=1,
+        )
+        src = re.sub(r"\bbitfieldExtract\s*\(", "ffxBitfieldExtractU32(", src)
+        src = src.replace("__GLSL_BITFIELD_EXTRACT__(", "bitfieldExtract(")
+
     textures = {}
     def texture_decl(match):
         layout, kind, name = match.groups()
