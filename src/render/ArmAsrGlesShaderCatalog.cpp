@@ -9,7 +9,12 @@ namespace {
 using Pass = arm::FfxmFsr2Pass;
 using Stage = ArmAsrGlesProgramStage;
 
-template <std::size_t N>\nconstexpr std::string_view sourceView(const char (&source)[N]) {\n    return {source, N - 1};\n}\n\nconstexpr std::array<ArmAsrGlesShaderEntry, 8> kEntries{{
+template <std::size_t N>
+constexpr std::string_view sourceView(const char (&source)[N]) {
+    return {source, N - 1};
+}
+
+constexpr std::array<ArmAsrGlesShaderEntry, 8> kEntries{{
     {Pass::FFXM_FSR2_PASS_DEPTH_CLIP, Stage::Fragment,
      "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_depth_clip_pass_fs.glsl", "depth-clip"},
     {Pass::FFXM_FSR2_PASS_RECONSTRUCT_PREVIOUS_DEPTH, Stage::Fragment,
