@@ -41,6 +41,7 @@ void main() {
     assert(translated.samplerPairs[0].samplerName == "s_PointClamp");
 
     constexpr char fragmentTokenPaste[] = R"glsl(#version 450
+#define FFXM_HALF 1
 #define FFXM_FSR2_CONCAT_ID(x, y) x ## y
 #define FFXM_FSR2_CONCAT(x, y) FFXM_FSR2_CONCAT_ID(x, y)
 #define FFXM_FSR2_SAMPLER_1D_0 Lanczos2
@@ -60,6 +61,8 @@ void main() {
     }
     assert(static_cast<bool>(tokenPasteTranslated));
     assert(tokenPasteTranslated.source.find("##") == std::string::npos);
+    assert(tokenPasteTranslated.source.find("#define FFXM_HALF 0") != std::string::npos);
+    assert(tokenPasteTranslated.source.find("#define FFXM_HALF 1") == std::string::npos);
     assert(tokenPasteTranslated.source.find(
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2") != std::string::npos);
 
@@ -118,6 +121,7 @@ void main() {
     assert(continuedMacroTranslated.source.find("Prefix___F") != std::string::npos);
 
     constexpr char compute[] = R"glsl(#version 450
+#define FFXM_HALF 1
 layout(local_size_x = 8) in;
 layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D rw_output;
 const float kGlobalValue = 2.0;
@@ -129,6 +133,8 @@ void main() {
     auto computeTranslated = ArmAsrGlesShaderTranslator::translateCompute(compute);
     assert(static_cast<bool>(computeTranslated));
     assert(computeTranslated.source.find("#version 320 es") != std::string::npos);
+    assert(computeTranslated.source.find("#define FFXM_HALF 0") != std::string::npos);
+    assert(computeTranslated.source.find("#define FFXM_HALF 1") == std::string::npos);
     assert(computeTranslated.source.find("#define FFXM_FSR2_OPTION_INVERTED_DEPTH 0") != std::string::npos);
     assert(computeTranslated.source.find("layout(local_size_x = 8)") != std::string::npos);
     assert(computeTranslated.source.find("precision highp image2D;") != std::string::npos);
