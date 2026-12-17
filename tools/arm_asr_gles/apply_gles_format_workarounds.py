@@ -144,6 +144,11 @@ def main() -> int:
         "float fPxDistance = length(fMotionVector * FfxFloat32x2(DisplaySize()));",
     )
     replace_exact(
+        fsr2_depth_clip,
+        "return fPxDistance > 1.0f ? ffxLerp(0.0f, 1.0f - ffxSaturate(length(fPrevMotionVector) / length(fMotionVector)), ffxSaturate(ffxPow(fPxDistance / 20.0f, 3.0f))) : 0;",
+        "return fPxDistance > 1.0f ? ffxLerp(0.0f, 1.0f - ffxSaturate(length(fPrevMotionVector) / length(fMotionVector)), ffxSaturate(ffxPow(fPxDistance / 20.0f, 3.0f))) : 0.0f;",
+    )
+    replace_exact(
         fsr2_common,
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
         "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;",
