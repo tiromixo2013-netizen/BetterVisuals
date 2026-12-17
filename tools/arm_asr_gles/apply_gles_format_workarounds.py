@@ -47,8 +47,9 @@ def main() -> int:
     spd_header = root / "include/gpu/spd/ffxm_spd.h"
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
     fsr2_sample = root / "include/gpu/fsr2/ffxm_fsr2_sample.h"
+    upsample_header = root / "include/gpu/fsr2/ffxm_fsr2_upsample.h"
     fsr2_depth_clip = root / "include/gpu/fsr2/ffxm_fsr2_depth_clip.h"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not fsr2_depth_clip.is_file():
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not fsr2_depth_clip.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -122,6 +123,13 @@ def main() -> int:
          "binding = FSR2_BIND_UAV_DILATED_REACTIVE_MASKS, rgba8"),
     ):
         replace_exact(callbacks, old, new)
+
+    # Both Lanczos permutations share this count with signed GLSL loop indices.
+    replace_exact(
+        upsample_header,
+        "FFXM_STATIC const FfxUInt32 iLanczos2SampleCount = 16;",
+        "FFXM_STATIC const FfxInt32 iLanczos2SampleCount = 16;",
+    )
 
     sample_source = fsr2_sample.read_text(encoding="utf-8")
     for sample_type in ("FfxFloat32x4", "FFXM_MIN16_F4"):
