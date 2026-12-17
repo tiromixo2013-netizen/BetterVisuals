@@ -97,6 +97,32 @@ def main() -> int:
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1);",
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u);",
     )
+    # GLES 3.2 image load/store only accepts the portable image formats
+    # selected below. Keep the image qualifiers and FSR2 internal texture
+    # formats in lockstep; changing only the shader qualifier would make
+    # glBindImageTexture incompatible with the underlying texture storage.
+    for old, new in (
+        ("binding = FSR2_BIND_UAV_DILATED_MOTION_VECTORS, rg16f",
+         "binding = FSR2_BIND_UAV_DILATED_MOTION_VECTORS, rgba16f"),
+        ("binding = FSR2_BIND_UAV_DILATED_DEPTH, r16f",
+         "binding = FSR2_BIND_UAV_DILATED_DEPTH, r32f"),
+        ("binding = FSR2_BIND_UAV_LOCK_STATUS, rg16f",
+         "binding = FSR2_BIND_UAV_LOCK_STATUS, rgba16f"),
+        ("binding = FSR2_BIND_UAV_LOCK_INPUT_LUMA, r16f",
+         "binding = FSR2_BIND_UAV_LOCK_INPUT_LUMA, r32f"),
+        ("binding = FSR2_BIND_UAV_NEW_LOCKS, r8)",
+         "binding = FSR2_BIND_UAV_NEW_LOCKS, r32f)"),
+        ("binding = FSR2_BIND_UAV_PREPARED_INPUT_COLOR, rgba16)",
+         "binding = FSR2_BIND_UAV_PREPARED_INPUT_COLOR, rgba16f)"),
+        ("binding = FSR2_BIND_UAV_EXPOSURE_MIP_LUMA_CHANGE, r16f",
+         "binding = FSR2_BIND_UAV_EXPOSURE_MIP_LUMA_CHANGE, r32f"),
+        ("binding = FSR2_BIND_UAV_EXPOSURE_MIP_5, r16f",
+         "binding = FSR2_BIND_UAV_EXPOSURE_MIP_5, r32f"),
+        ("binding = FSR2_BIND_UAV_DILATED_REACTIVE_MASKS, rg8",
+         "binding = FSR2_BIND_UAV_DILATED_REACTIVE_MASKS, rgba8"),
+    ):
+        replace_exact(callbacks, old, new)
+
     sample_source = fsr2_sample.read_text(encoding="utf-8")
     for sample_type in ("FfxFloat32x4", "FFXM_MIN16_F4"):
         deringing_marker = f"const {sample_type} fDeringingSamples[4] = {{"
@@ -246,6 +272,40 @@ def main() -> int:
     )
     patched_multipliers = patch_unsigned_workgroup_vector_multipliers(spd_header)
     print(f"Normalized {patched_multipliers} SPD uint-vector multiplier literal(s)")
+
+    # Match the portable GLES image formats used by the callback shader
+    # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
+    # R32F; the two-channel reactive mask uses RGBA8 storage.
+    replace_exact(
+        fsr2_cpp,
+        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
+        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\\n"
+        "    const FfxmSurfaceFormat formatRG8Workaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM : FFXM_SURFACE_FORMAT_R8G8_UNORM;",
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R16G16_FLOAT",
+        "formatRG16FWorkaround",
+        expected=4,
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R16_FLOAT",
+        "formatR16FWorkaround",
+        expected=1,
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R8G8_UNORM",
+        "formatRG8Workaround",
+        expected=2,
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R8_UNORM, contextDescription->maxRenderSize.width",
+        "formatR8Workaround, contextDescription->maxRenderSize.width",
+        expected=2,
+    )
 
     fsr2_source = fsr2_cpp.read_text(encoding="utf-8")
     declaration = "const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
