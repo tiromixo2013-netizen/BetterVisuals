@@ -157,11 +157,14 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         result.error = "shader must be include-expanded before GLES translation";
         return result;
     }
-    if (hasToken(source, "image2D") || hasToken(source, "uimage2D") ||
-        hasToken(source, "iimage2D") || hasToken(source, "imageStore") ||
-        hasToken(source, "imageLoad") || hasToken(source, "gl_GlobalInvocationID") ||
+    // GLES 3.2 supports fragment-stage image load/store. Keep those
+    // declarations intact after stripping Vulkan set/binding qualifiers;
+    // the backend image binder supplies units and reflected format/access.
+    // Compute invocation IDs and SSBOs remain outside this fragment path.
+    if (hasToken(source, "gl_GlobalInvocationID") ||
+        hasToken(source, "gl_LocalInvocationID") ||
         hasToken(source, "buffer ")) {
-        result.error = "fragment translator does not accept image, storage-buffer, or compute resources";
+        result.error = "fragment translator does not accept compute-stage resources or storage buffers";
         return result;
     }
 
@@ -313,7 +316,9 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     source.insert(versionEnd + 1,
         "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
         "#ifndef FFXM_FSR2_OPTION_INVERTED_DEPTH\n#define FFXM_FSR2_OPTION_INVERTED_DEPTH 0\n#endif\n"
-        "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" + declarations);
+        "precision highp float;\nprecision highp int;\n"
+        "precision highp image2D;\nprecision highp uimage2D;\nprecision highp iimage2D;\n"
+        "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" + declarations);
     source = removeLocalConstInitializers(std::move(source));
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
