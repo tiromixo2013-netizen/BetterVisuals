@@ -89,20 +89,33 @@ def main() -> int:
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1);",
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u);",
     )
-    replace_exact(
-        fsr2_sample,
-        "    const FfxFloat32x4 fDeringingSamples[4] = {\\n"
-        "        Samples.fColor11,\\n"
-        "        Samples.fColor21,\\n"
-        "        Samples.fColor12,\\n"
-        "        Samples.fColor22,\\n"
-        "    };",
-        "    FfxFloat32x4 fDeringingSamples[4];\\n"
-        "    fDeringingSamples[0] = Samples.fColor11;\\n"
-        "    fDeringingSamples[1] = Samples.fColor21;\\n"
-        "    fDeringingSamples[2] = Samples.fColor12;\\n"
-        "    fDeringingSamples[3] = Samples.fColor22;",
+    sample_source = fsr2_sample.read_text(encoding="utf-8")
+    deringing_pattern = re.compile(
+        r"(?m)^(?P<indent>[ \\t]*)const FfxFloat32x4 fDeringingSamples\\[4\\] = \\{\\r?\\n"
+        r"[ \\t]*Samples\\.fColor11,\\r?\\n"
+        r"[ \\t]*Samples\\.fColor21,\\r?\\n"
+        r"[ \\t]*Samples\\.fColor12,\\r?\\n"
+        r"[ \\t]*Samples\\.fColor22,\\r?\\n"
+        r"[ \\t]*\\};"
     )
+    deringing_replacement = (
+        r"\\g<indent>FfxFloat32x4 fDeringingSamples[4];\\n"
+        r"\\g<indent>fDeringingSamples[0] = Samples.fColor11;\\n"
+        r"\\g<indent>fDeringingSamples[1] = Samples.fColor21;\\n"
+        r"\\g<indent>fDeringingSamples[2] = Samples.fColor12;\\n"
+        r"\\g<indent>fDeringingSamples[3] = Samples.fColor22;"
+    )
+    sample_patched, deringing_count = deringing_pattern.subn(
+        deringing_replacement, sample_source
+    )
+    if deringing_count == 1:
+        fsr2_sample.write_text(sample_patched, encoding="utf-8")
+    elif deringing_count == 0 and "FfxFloat32x4 fDeringingSamples[4];" in sample_source:
+        pass
+    else:
+        raise RuntimeError(
+            f"{fsr2_sample}: expected one deringing initializer; found {deringing_count}"
+        )
     replace_exact(
         fsr2_common,
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
