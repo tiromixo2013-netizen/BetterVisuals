@@ -124,6 +124,19 @@ void main() {}
         self.assertNotIn("unpackFloat2x16", out)
         self.assertNotIn("packFloat2x16", out)
 
+    def test_runtime_ffx_initializer_is_not_const_in_gles(self):
+        source = """#version 450
+float ffxMax(float a, float b) { return max(a, b); }
+float MinDividedByMax(const float v0, const float v1) {
+    const float m = ffxMax(v0, v1);
+    return m != 0.0 ? min(v0, v1) / m : 0.0;
+}
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("float m = ffxMax(v0, v1);", out)
+        self.assertNotIn("const float m =", out)
+
     def test_texture_sampler_and_ubo_conversion(self):
         source = """#version 450
 layout(set = 0, binding = 2, std140) uniform Params { vec4 p; } cb;
