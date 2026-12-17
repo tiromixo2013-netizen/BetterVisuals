@@ -2099,7 +2099,23 @@ namespace {
             }
         }
 
-        return eglCreateWindowSurface(display, config, window, attributes);
+        auto const surface = eglCreateWindowSurface(display, config, window, attributes);
+        if (surface != EGL_NO_SURFACE &&
+            g_androidNativeBufferScaleTest.load(std::memory_order_relaxed)) {
+            EGLint actualWidth = 0;
+            EGLint actualHeight = 0;
+            if (eglQuerySurface(display, surface, EGL_WIDTH, &actualWidth) == EGL_TRUE &&
+                eglQuerySurface(display, surface, EGL_HEIGHT, &actualHeight) == EGL_TRUE) {
+                log::info(
+                    "[NativeBufferScale] EGL surface reports {}x{} after creation",
+                    actualWidth, actualHeight
+                );
+            }
+            else {
+                log::warn("[NativeBufferScale] Could not query the created EGL surface dimensions");
+            }
+        }
+        return surface;
     }
 
     void installAndroidEglCreateWindowSurfaceHook() {
