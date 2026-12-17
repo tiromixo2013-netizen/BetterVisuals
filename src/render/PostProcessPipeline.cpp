@@ -9,33 +9,34 @@ using namespace geode::prelude;
 
 namespace bv::render {
 
-    bool PostProcessPipeline::prepare(GLsizei width, GLsizei height) {
-        if (width <= 0 || height <= 0) {
-            return false;
+    bool PostProcessPipeline::prepare(GLsizei width, GLsizei height, bool needsPingPong) {
+        if (width <= 0 || height <= 0) return false;
+        if (m_framebuffers[0] != 0 && m_needsPingPong != needsPingPong) {
+            destroyResources();
         }
+        m_needsPingPong = needsPingPong;
         glActiveTexture(GL_TEXTURE0);
-        return initialize() && resizeTargets(width, height);
+        return initialize(needsPingPong) && resizeTargets(width, height);
     }
 
-    bool PostProcessPipeline::initialize() {
-        if (m_framebuffers[0] != 0) {
-            return true;
-        }
+    bool PostProcessPipeline::initialize(bool needsPingPong) {
+        if (m_framebuffers[0] != 0) return true;
 
-        glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
-        glGenFramebuffers(static_cast<GLsizei>(m_framebuffers.size()), m_framebuffers.data());
+        GLsizei const targetCount = needsPingPong ? 2 : 1;
+        glGenTextures(targetCount, m_textures.data());
+        glGenFramebuffers(targetCount, m_framebuffers.data());
         glGenRenderbuffers(1, &m_depthStencilRenderbuffer);
-        if (m_textures[0] == 0 || m_textures[1] == 0 || m_framebuffers[0] == 0 ||
-            m_framebuffers[1] == 0 || m_depthStencilRenderbuffer == 0 ||
+        if (m_textures[0] == 0 || m_framebuffers[0] == 0 ||
+            (needsPingPong && (m_textures[1] == 0 || m_framebuffers[1] == 0)) ||
+            m_depthStencilRenderbuffer == 0 ||
             !m_quad.initialize("post-process pipeline")) {
             log::error("Unable to allocate post-process pipeline OpenGL objects");
             destroyResources();
             return false;
         }
 
-        for (auto texture : m_textures) {
-            gl::configureTexture(texture);
-        }
+        gl::configureTexture(m_textures[0]);
+        if (needsPingPong) gl::configureTexture(m_textures[1]);
         return true;
     }
 
@@ -45,7 +46,7 @@ namespace bv::render {
         }
 
         if (!gl::allocateTexture(m_textures[0], width, height) ||
-            !gl::allocateTexture(m_textures[1], width, height)) {
+            (m_needsPingPong && !gl::allocateTexture(m_textures[1], width, height))) {
             log::error("Unable to allocate {}x{} post-process textures", width, height);
             destroyResources();
             return false;
@@ -54,7 +55,8 @@ namespace bv::render {
         glBindRenderbuffer(GL_RENDERBUFFER, m_depthStencilRenderbuffer);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
 
-        for (std::size_t index = 0; index < m_framebuffers.size(); ++index) {
+        auto const targetCount = m_needsPingPong ? m_framebuffers.size() : std::size_t{1};
+        for (std::size_t index = 0; index < targetCount; ++index) {
             glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffers[index]);
             glFramebufferTexture2D(
                 GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_textures[index], 0
@@ -130,6 +132,7 @@ namespace bv::render {
     }
 
     RenderTarget PostProcessPipeline::nextTarget() const {
+        assert(m_needsPingPong && "Ping-pong target requested without a second target");
         assert(m_textures[m_currentIndex] != m_textures[1 - m_currentIndex]);
         return {m_framebuffers[1 - m_currentIndex], 0, 0, m_width, m_height};
     }
@@ -157,6 +160,7 @@ namespace bv::render {
         m_width = 0;
         m_height = 0;
         m_currentIndex = 0;
+        m_needsPingPong = false;
     }
 
 } // namespace bv::render
