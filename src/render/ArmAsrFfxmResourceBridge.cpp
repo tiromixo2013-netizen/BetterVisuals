@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <vector>
 
 #ifndef GL_RGBA32F
 #define GL_RGBA32F 0x8814
@@ -26,6 +27,24 @@
 #endif
 #ifndef GL_RED_INTEGER
 #define GL_RED_INTEGER 0x8D94
+#endif
+#ifndef GL_R16_SNORM
+#define GL_R16_SNORM 0x8F98
+#endif
+#ifndef GL_RG8
+#define GL_RG8 0x822B
+#endif
+#ifndef GL_R11F_G11F_B10F
+#define GL_R11F_G11F_B10F 0x8C3A
+#endif
+#ifndef GL_UNSIGNED_INT_10F_11F_11F_REV
+#define GL_UNSIGNED_INT_10F_11F_11F_REV 0x8C3B
+#endif
+#ifndef GL_SHORT
+#define GL_SHORT 0x1402
+#endif
+#ifndef GL_RGB
+#define GL_RGB 0x1907
 #endif
 
 namespace bv::render {
@@ -66,6 +85,13 @@ bool ArmAsrFfxmResourceBridge::convertFormat(
             return true;
         case arm::FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM:
             out.internalFormat = 0x8058; out.format = GL_RGBA; out.type = GL_UNSIGNED_BYTE; return true;
+        case arm::FFXM_SURFACE_FORMAT_R11G11B10_FLOAT:
+            out.internalFormat = GL_R11F_G11F_B10F; out.format = GL_RGB;
+            out.type = GL_UNSIGNED_INT_10F_11F_11F_REV; return true;
+        case arm::FFXM_SURFACE_FORMAT_R16_SNORM:
+            out.internalFormat = GL_R16_SNORM; out.format = GL_RED; out.type = GL_SHORT; return true;
+        case arm::FFXM_SURFACE_FORMAT_R8G8_UNORM:
+            out.internalFormat = GL_RG8; out.format = GL_RG; out.type = GL_UNSIGNED_BYTE; return true;
         case arm::FFXM_SURFACE_FORMAT_R32_UINT:
             out.internalFormat = GL_R32UI; out.format = GL_RED_INTEGER; out.type = GL_UNSIGNED_INT; return true;
         case arm::FFXM_SURFACE_FORMAT_R8_UINT:
@@ -116,7 +142,30 @@ bool ArmAsrFfxmResourceBridge::createResource(
     // Apply Arm's GLES storage-format fallbacks only to textures allocated by
     // this backend. Imported game textures must retain their actual GL format.
     if (!convertDescription(description.resourceDescription, desc, true)) return false;
-    auto const handle = m_registry.create(desc);
+    const void* initialData = description.initData;
+    std::size_t initialDataSize = description.initDataSize;
+    std::vector<float> convertedR8;
+    if ((initialData == nullptr) != (initialDataSize == 0)) return false;
+
+    // Arm's GLES 3.2 workaround stores R8_UNORM as R32F. Convert the optional
+    // one-byte normalized LUT payload to float instead of uploading it with a
+    // mismatched pixel type. Imported textures are never rewritten here.
+    if (description.resourceDescription.type == arm::FFXM_RESOURCE_TYPE_TEXTURE2D &&
+        description.resourceDescription.format == arm::FFXM_SURFACE_FORMAT_R8_UNORM &&
+        initialData && desc.internalFormat == GL_R32F) {
+        auto const pixelCount = static_cast<std::size_t>(desc.width) *
+            static_cast<std::size_t>(desc.height);
+        if (initialDataSize < pixelCount) return false;
+        auto const* source = static_cast<const std::uint8_t*>(initialData);
+        convertedR8.resize(pixelCount);
+        for (std::size_t i = 0; i < pixelCount; ++i) {
+            convertedR8[i] = static_cast<float>(source[i]) * (1.f / 255.f);
+        }
+        initialData = convertedR8.data();
+        initialDataSize = convertedR8.size() * sizeof(float);
+    }
+
+    auto const handle = m_registry.create(desc, initialData, initialDataSize);
     if (!handle || handle > static_cast<ArmAsrResourceHandle>(
             std::numeric_limits<int32_t>::max())) return false;
     m_descriptions.emplace(handle, description.resourceDescription);
