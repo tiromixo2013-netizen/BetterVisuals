@@ -82,14 +82,20 @@ jobs:
           import sys
           path = Path(sys.argv[1])
           source = path.read_text()
-          replacements = {
-              "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();":
-                  "FfxFloat32x2 fUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
-              "FfxFloat32x2 fDepthUv = (iPxPos + 0.5f) / RenderSize();":
-                  "FfxFloat32x2 fDepthUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+          motion_cast = {
               "fMotionVector * DisplaySize()":
                   "fMotionVector * FfxFloat32x2(DisplaySize())",
           }
+          if path.name == "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl.expanded.glsl":
+              replacements = motion_cast
+          else:
+              replacements = {
+                  "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();":
+                      "FfxFloat32x2 fUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+                  "FfxFloat32x2 fDepthUv = (iPxPos + 0.5f) / RenderSize();":
+                      "FfxFloat32x2 fDepthUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+                  **motion_cast,
+              }
           for old, new in replacements.items():
               if source.count(old) == 1:
                   source = source.replace(old, new)
