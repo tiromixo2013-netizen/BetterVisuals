@@ -63,6 +63,20 @@ void main() {
     assert(tokenPasteTranslated.source.find(
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2") != std::string::npos);
 
+    constexpr char continuedMacroPaste[] = R"glsl(#version 450
+#define FFXM_HLSL_TYPE_ALIAS(Prefix) \\
+    typedef FFXM_MIN16_F Prefix##_F;
+layout(location = 0) out vec4 o_color;
+void main() {
+    o_color = vec4(1.0);
+}
+)glsl";
+    auto continuedMacroTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(continuedMacroPaste);
+    assert(static_cast<bool>(continuedMacroTranslated));
+    assert(continuedMacroTranslated.source.find("##") == std::string::npos);
+    assert(continuedMacroTranslated.source.find("Prefix__F") != std::string::npos);
+
     constexpr char compute[] = R"glsl(#version 450
 layout(local_size_x = 8) in;
 layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D rw_output;
