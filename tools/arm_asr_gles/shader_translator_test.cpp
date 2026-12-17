@@ -46,6 +46,7 @@ layout(location = 0) out vec4 o_color;
 void main() {
     FfxFloat32 x2 = 0.5;
     FfxFloat32 a = (2.0f / 5.0f) * x2 - 1;
+    FfxFloat32 lanczos = ((25.0f / 16.0f) * a * a - (25.0f / 16.0f - 1)) * (x2 * x2);
     int keepInteger = 1;
     o_color = vec4(a + float(keepInteger));
 }
@@ -55,6 +56,8 @@ void main() {
     assert(static_cast<bool>(floatLiteralTranslated));
     assert(floatLiteralTranslated.source.find(
         "FfxFloat32 a = (2.0f / 5.0f) * x2 - 1.0;") != std::string::npos);
+    assert(floatLiteralTranslated.source.find(
+        "(25.0f / 16.0f - 1.0)") != std::string::npos);
     assert(floatLiteralTranslated.source.find("int keepInteger = 1;") != std::string::npos);
 
     constexpr char fragmentTokenPaste[] = R"glsl(#version 450
