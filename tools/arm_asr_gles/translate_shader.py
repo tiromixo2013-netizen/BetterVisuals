@@ -103,6 +103,13 @@ def translate(source: str) -> tuple[str, dict]:
         helper = match.group(1).replace("bitfieldInsert", "ffxBitfieldInsertU32", 1)
         src = src[:match.start()] + "__FFXM_BITFIELD_INSERT_HELPER__" + src[match.end():]
         src = re.sub(r"\bbitfieldInsert\s*\(", "ffxBitfieldInsertU32(", src)
+        # The native GLSL built-in has four arguments; only the Arm wrapper
+        # has three. Restore four-argument calls inside the renamed helper.
+        src = re.sub(
+            r"ffxBitfieldInsertU32\(([^(),]+),\s*([^(),]+),\s*([^(),]+),\s*([^(),]+)\)",
+            r"bitfieldInsert(\1, \2, \3, \4)",
+            src,
+        )
         src = src.replace("__FFXM_BITFIELD_INSERT_HELPER__", helper)
 
     textures = {}
