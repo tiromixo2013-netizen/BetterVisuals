@@ -44,6 +44,15 @@ void main() {}
         self.assertIn("uint ffxUnpackF16(uint x)", out)
         self.assertNotIn("vec2 ffxUnpackF16", out)
 
+    def test_half_argument_helper_removal_keeps_no_orphan_return_type(self):
+        source = """#version 450
+uvec2 ffxFloat16x4ToUint32x2(f16vec4 x) { return uvec2(0u); }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertNotIn("ffxFloat16x4ToUint32x2", out)
+        self.assertNotRegex(out, r"(?m)^\\s*uvec2\\s*$")
+
     def test_int16_arithmetic_types_lower_to_gles_32bit_types(self):
         source = """#version 450
 int16_t a; uint16_t b;
