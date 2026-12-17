@@ -170,25 +170,28 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
 
     // Convert only the known source dialect. Do not attempt broad textual
     // Vulkan-to-GLES substitutions that could silently change shader meaning.
-    // GLSL ES preprocessors do not support token-pasting (##). The pinned
-    // FSR2 source uses it only to select a Lanczos sampler by a compile-time
-    // option whose upstream default is zero. Materialize that default variant
-    // explicitly; non-default variants must be added as separate permutations.
-    const std::string concatId =
-        "#define FFXM_FSR2_CONCAT_ID(x, y) x ## y\n";
-    const std::string concat =
-        "#define FFXM_FSR2_CONCAT(x, y) FFXM_FSR2_CONCAT_ID(x, y)\n";
-    const std::string lanczos =
-        "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) FFXM_FSR2_CONCAT(FFXM_FSR2_SAMPLER_1D_, x)";
-    if (source.find(concatId) != std::string::npos &&
-        source.find(concat) != std::string::npos &&
-        source.find(lanczos) != std::string::npos) {
-        source.erase(source.find(concatId), concatId.size());
-        source.erase(source.find(concat), concat.size());
-        const auto position = source.find(lanczos);
-        source.replace(position, lanczos.size(),
-            "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2");
-    }
+    // GLSL ES preprocessors do not support token-pasting (##). Arm's FSR2
+    // sample helper uses it only for the default Lanczos sampler selection.
+    // Materialize that default permutation; non-default variants require a
+    // separate explicit shader permutation before they can be enabled.
+    const std::regex concatIdLine(
+        R"(^[ \\t]*#define[ \\t]+FFXM_FSR2_CONCAT_ID[ \\t]*\\([ \\t]*x[ \\t]*,[ \\t]*y[ \\t]*\\)[ \\t]*x[ \\t]*##[ \\t]*y[ \\t]*\\r?\\n?)",
+        std::regex_constants::multiline);
+    const std::regex concatLine(
+        R"(^[ \\t]*#define[ \\t]+FFXM_FSR2_CONCAT[ \\t]*\\([ \\t]*x[ \\t]*,[ \\t]*y[ \\t]*\\)[ \\t]*FFXM_FSR2_CONCAT_ID[ \\t]*\\([ \\t]*x[ \\t]*,[ \\t]*y[ \\t]*\\)[ \\t]*\\r?\\n?)",
+        std::regex_constants::multiline);
+    const std::regex lanczosLine(
+        R"(^[ \\t]*#define[ \\t]+FFXM_FSR2_GET_LANCZOS_SAMPLER1D[ \\t]*\\([ \\t]*x[ \\t]*\\)[ \\t]*FFXM_FSR2_CONCAT[ \\t]*\\([ \\t]*FFXM_FSR2_SAMPLER_1D_[ \\t]*,[ \\t]*x[ \\t]*\\)[ \\t]*$)",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, concatIdLine, "");
+    source = std::regex_replace(source, concatLine, "");
+    source = std::regex_replace(source, lanczosLine,
+        "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2");
+    // The expanded common-types header also carries unused HLSL-only
+    // Prefix##_TYPE typedef macros behind #if defined(FFXM_HLSL). Replace
+    // their paste operator with an inert token; FFXM_HLSL is never defined.
+    source = std::regex_replace(source,
+        std::regex(R"(Prefix##(_[A-Z0-9]+))"), "Prefix__$1");
     if (source.find("##") != std::string::npos) {
         result.error = "GLSL ES fragment source still contains unsupported token-pasting";
         return result;
