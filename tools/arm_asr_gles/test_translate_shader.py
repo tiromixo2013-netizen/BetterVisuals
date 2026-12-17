@@ -33,6 +33,17 @@ void main() {}
         self.assertEqual(out.count("ffxSaturate("), 1)
         self.assertIn("float ffxSaturate(float x)", out)
 
+    def test_half_return_overload_removed_even_when_arguments_are_full_width(self):
+        source = """#version 450
+uint ffxUnpackF16(uint x) { return x; }
+f16vec2 ffxUnpackF16(uint x) { return unpackFloat2x16(x); }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertEqual(out.count("ffxUnpackF16("), 1)
+        self.assertIn("uint ffxUnpackF16(uint x)", out)
+        self.assertNotIn("vec2 ffxUnpackF16", out)
+
     def test_int16_arithmetic_types_lower_to_gles_32bit_types(self):
         source = """#version 450
 int16_t a; uint16_t b;
