@@ -187,6 +187,65 @@ void removeGlesIncompatibleExtensionDirectives(std::string& source) {
     source.swap(output);
 }
 
+void lowerSimpleArrayBraceInitializers(std::string& source) {
+    const std::regex declaration(
+        R"((^[ \t]*)([A-Za-z_][A-Za-z0-9_]*)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\[[ \t]*([0-9]+)[ \t]*\][ \t]*=[ \t]*\{)",
+        std::regex_constants::multiline);
+    std::size_t cursor = 0;
+    while (cursor < source.size()) {
+        std::smatch match;
+        std::string remaining = source.substr(cursor);
+        if (!std::regex_search(remaining, match, declaration)) break;
+        const auto start = cursor + static_cast<std::size_t>(match.position());
+        const auto open = start + static_cast<std::size_t>(match.length()) - 1;
+        const auto close = source.find('}', open + 1);
+        if (close == std::string::npos) break;
+        auto semicolon = close + 1;
+        while (semicolon < source.size() &&
+               (source[semicolon] == ' ' || source[semicolon] == '\t' ||
+                source[semicolon] == '\r')) ++semicolon;
+        if (semicolon >= source.size() || source[semicolon] != ';') {
+            cursor = close + 1;
+            continue;
+        }
+
+        std::vector<std::string> values;
+        std::size_t valueStart = open + 1;
+        int parenDepth = 0;
+        int bracketDepth = 0;
+        for (std::size_t i = open + 1; i < close; ++i) {
+            if (source[i] == '(') ++parenDepth;
+            else if (source[i] == ')') --parenDepth;
+            else if (source[i] == '[') ++bracketDepth;
+            else if (source[i] == ']') --bracketDepth;
+            else if (source[i] == ',' && parenDepth == 0 && bracketDepth == 0) {
+                values.push_back(trim(source.substr(valueStart, i - valueStart)));
+                valueStart = i + 1;
+            }
+        }
+        auto lastValue = trim(source.substr(valueStart, close - valueStart));
+        if (!lastValue.empty()) values.push_back(std::move(lastValue));
+        const auto declaredSize = static_cast<std::size_t>(std::stoul(match[4].str()));
+        if (values.size() != declaredSize) {
+            cursor = semicolon + 1;
+            continue;
+        }
+
+        const auto indent = match[1].str();
+        const auto type = match[2].str();
+        const auto name = match[3].str();
+        std::string replacement = indent + type + " " + name + "[" +
+            std::to_string(declaredSize) + "];\n";
+        for (std::size_t i = 0; i < values.size(); ++i)
+            replacement += indent + name + "[" + std::to_string(i) +
+                "] = " + values[i] + ";\n";
+        auto end = semicolon + 1;
+        if (end < source.size() && source[end] == '\n') ++end;
+        source.replace(start, end - start, replacement);
+        cursor = start + replacement.size();
+    }
+}
+
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // GLSL ES does not implicitly convert an integer operand in a mixed
     // float expression. Arm's FfxFloat32 Lanczos helpers contain tails such
@@ -356,6 +415,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // separate texture/sampler expressions have been translated.
     removeGlesIncompatibleExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
+    lowerSimpleArrayBraceInitializers(source);
     if (!lowerUnsignedBitfieldExtractWrapper(source)) {
         result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
         return result;
@@ -566,6 +626,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
 
     removeGlesIncompatibleExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
+    lowerSimpleArrayBraceInitializers(source);
 
     std::unordered_map<std::string, std::string> textureTypes;
     std::regex const textureDeclaration(
