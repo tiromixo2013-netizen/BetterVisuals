@@ -196,6 +196,9 @@ void normalizeFfxFloat32IntegerLiterals(std::string& source) {
         R"((^[ \t]*FfxFloat32[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=.*?)([+\-][ \t]*)([0-9]+)([ \t]*;))",
         std::regex_constants::multiline);
     source = std::regex_replace(source, floatInitializerTail, "$1$2$3.0$4");
+    const std::regex floatExpressionTail(
+        R"(([0-9]+\.[0-9]+f?[^;\n]*?[+\-][ \t]*)([0-9]+)(?=[ \t)*;]))");
+    source = std::regex_replace(source, floatExpressionTail, "$1$2.0");
 }
 
 std::string makeUniformName(std::string_view texture, std::string_view sampler) {
