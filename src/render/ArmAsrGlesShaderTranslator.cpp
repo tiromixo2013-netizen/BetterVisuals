@@ -28,13 +28,13 @@ bool lowerUnsignedBitfieldInsertWrapper(std::string& source) {
     // provides a four-argument bitfieldInsert built-in; calls such as the one
     // inside bitfieldInsertMask must remain untouched.
     const std::regex threeArgumentCall(
-        R"(\bbitfieldInsert\s*\(\s*[^(),]+\s*,\s*[^(),]+\s*,\s*[^(),]+\s*\))");
+        R"((\b)bitfieldInsert(\s*\(\s*[^(),]+\s*,\s*[^(),]+\s*,\s*[^(),]+\s*\)))");
     auto const count = static_cast<std::size_t>(
         std::distance(
             std::sregex_iterator(source.begin(), source.end(), threeArgumentCall),
             std::sregex_iterator()));
     if (count == 0) return true;
-    source = std::regex_replace(source, threeArgumentCall, "ffxmBitfieldInsert(");
+    source = std::regex_replace(source, threeArgumentCall, "$1ffxmBitfieldInsert$2");
     return source.find("FfxUInt32 ffxmBitfieldInsert(") != std::string::npos &&
         source.find("FfxUInt32 bitfieldInsert(") == std::string::npos;
 }
