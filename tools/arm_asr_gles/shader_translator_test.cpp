@@ -54,6 +54,10 @@ void main() {
 )glsl";
     auto tokenPasteTranslated =
         ArmAsrGlesShaderTranslator::translateFragment(fragmentTokenPaste);
+    if (!tokenPasteTranslated) {
+        std::fprintf(stderr, "token-paste fixture translation failed: %s\\n",
+            tokenPasteTranslated.error.c_str());
+    }
     assert(static_cast<bool>(tokenPasteTranslated));
     assert(tokenPasteTranslated.source.find("##") == std::string::npos);
     assert(tokenPasteTranslated.source.find(
