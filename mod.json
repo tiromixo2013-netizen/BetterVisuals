@@ -74,6 +74,15 @@
       "type": "title",
       "name": "Rendering"
     },
+    "android-native-buffer-scale-test": {
+      "type": "bool",
+      "name": "Native EGL Buffer Scale Test (Android)",
+      "description": "Experimental test: applies Render Scale or the shared quality preset to the Android native-window buffer at the next EGL surface creation. Android compositor scales the reduced buffer to the physical display. Bypasses BetterVisuals FBO/shader upscaling while enabled; affects the whole game surface and may affect UI/touch mapping. Requires EGL surface recreation (usually restart/resume). Test only.",
+      "default": false,
+      "platforms": [
+        "android"
+      ]
+    },
     "cpu-low-overhead-diagnostics": {
       "type": "bool",
       "name": "CPU Atlas Diagnostics (Android)",
