@@ -120,20 +120,12 @@ jobs:
           python3 tools/arm_asr_gles/expand_shader_includes.py \
             --shader /tmp/arm-asr-luma-fp32.glsl \
             --output /tmp/arm-asr-luma-fp32-expanded.glsl
-          # The upstream GLSL compatibility header declares a three-argument
-          # unsigned bitfieldInsert helper, which collides with GLES' built-in.
-          # Rename the helper and all its call sites as one source-level shim.
+          # Use the same shared source translator for compute and fragment
+          # shaders so helper lowering preserves GLES' four-argument built-in.
           python3 - <<'PY'
           from pathlib import Path
           path = Path("/tmp/arm-asr-luma-fp32-expanded.glsl")
           source = path.read_text()
-          if "FfxUInt32 bitfieldInsert(" not in source:
-              raise SystemExit("upstream bitfieldInsert helper not found")
-          source = source.replace("bitfieldInsert(", "ffxmBitfieldInsert(")
-          if "FfxUInt32 ffxmBitfieldInsert(" not in source:
-              raise SystemExit("upstream bitfieldInsert helper was not renamed")
-          if "bitfieldInsert(" in source:
-              raise SystemExit("upstream bitfieldInsert call sites remain unlowered")
           # Arm's FSR2 context substitutes R16F and R8 UAV resources with
           # R32F on GLES 3.2. Auto exposure stores its two scalar values in
           # adjacent R32F texels so GLES can read/write the image legally.
