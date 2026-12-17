@@ -36,7 +36,7 @@ namespace bv::render::generated {
 
 def literal(name: str, source: str, index: int) -> str:
     delimiter = f"BVASR{index}"
-    while f"){delimiter}\\"" in source:
+    while f"){delimiter}" in source:
         delimiter += "X"
     return f'inline constexpr std::string_view {name} = R"{delimiter}({source}){delimiter}";\n'
 
