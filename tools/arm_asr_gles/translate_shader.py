@@ -90,6 +90,8 @@ def translate(source: str) -> tuple[str, dict]:
             # Replace raw texture argument in non-constructor fetch calls.
             src = re.sub(r"(\b(?:texelFetch|textureSize|imageSize)\s*\(\s*)" + re.escape(texture) + r"(\s*(?:,|\)))",
                          rf"\1{uniform}\2", src)
+            src = re.sub(r"\bimageSize\s*\(\s*" + re.escape(uniform) + r"\s*\)",
+                         f"textureSize({uniform}, 0)", src)
             next_unit += 1
 
     if declarations:
