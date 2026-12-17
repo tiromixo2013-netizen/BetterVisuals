@@ -53,8 +53,12 @@ def translate(source: str) -> tuple[str, dict]:
     # Uniform blocks retain their set-0 binding index; GLES has one binding namespace.
     src = UBO_RE.sub(lambda m: f"layout(std140, binding = {int(m.group(1))})", src)
     src = SAMPLER_DECL_RE.sub("", src)
-    if re.search(r"layout\s*\([^)]*\bset\s*=", src):
-        raise TranslationError("unhandled descriptor-set layout remains")
+    remaining_layout = re.search(r"layout\s*\([^)]*\bset\s*=[^)]*\)", src)
+    if remaining_layout:
+        raise TranslationError(
+            "unhandled descriptor-set layout remains: "
+            + remaining_layout.group(0)
+        )
 
     uses = {}
     def sampler_call(match):
