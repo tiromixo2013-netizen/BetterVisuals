@@ -290,8 +290,8 @@ def main() -> int:
     )
     replace_exact(
         fsr2_cpp,
-        "FFXM_SURFACE_FORMAT_R16_FLOAT",
-        "formatR16FWorkaround",
+        "FFXM_SURFACE_FORMAT_R16_FLOAT, contextDescription->maxRenderSize.width",
+        "formatR16FWorkaround, contextDescription->maxRenderSize.width",
         expected=1,
     )
     replace_exact(
