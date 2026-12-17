@@ -2,6 +2,20 @@ import unittest
 from translate_shader import TranslationError, translate
 
 class TranslateShaderTests(unittest.TestCase):
+    def test_int16_arithmetic_types_lower_to_gles_32bit_types(self):
+        source = """#version 450
+int16_t a; uint16_t b;
+i16vec2 c; u16vec4 d;
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("int a", out)
+        self.assertIn("uint b", out)
+        self.assertIn("ivec2 c", out)
+        self.assertIn("uvec4 d", out)
+        for token in ("int16_t", "uint16_t", "i16vec", "u16vec"):
+            self.assertNotIn(token, out)
+
     def test_float16_vectors_lower_to_gles_float_vectors(self):
         source = """#version 450\nf16vec2 a; f16vec4 b;\nvoid main() { vec2 c = vec2(a); }\n"""
         out, _ = translate(source)
