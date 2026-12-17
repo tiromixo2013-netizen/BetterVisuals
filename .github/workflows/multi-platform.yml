@@ -20,6 +20,8 @@ jobs:
             echo "Running $script"
             python3 "$script"
           done
+      - name: Test Arm ASR GLES shader preparation and translation
+        run: python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
 
   build:
     needs: validate
