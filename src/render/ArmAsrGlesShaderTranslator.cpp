@@ -309,6 +309,10 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
         return result;
     }
+    if (!lowerUnsignedBitfieldInsertWrapper(source)) {
+        result.error = "unable to lower Arm unsigned bitfieldInsert wrapper for GLES";
+        return result;
+    }
 
     std::unordered_map<std::string, std::string> textureTypes;
     std::regex const textureDeclaration(
