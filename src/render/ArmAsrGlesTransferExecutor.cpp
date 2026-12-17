@@ -1,18 +1,27 @@
 #include "ArmAsrGlesTransferExecutor.hpp"
 #include "GlStateGuard.hpp"
+#if defined(__ANDROID__)
 #include <EGL/egl.h>
+#endif
 #ifndef GL_COLOR
 #define GL_COLOR 0x1800
 #endif
 namespace {
-using ReadBufferProc = void (GL_APIENTRYP)(GLenum);
-using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
-using BlitFramebufferProc = void (GL_APIENTRYP)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
-using ClearBufferfvProc = void (GL_APIENTRYP)(GLenum, GLint, const GLfloat*);
+using ReadBufferProc = void (*)(GLenum);
+using DrawBuffersProc = void (*)(GLsizei, const GLenum*);
+using BlitFramebufferProc = void (*)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
+using ClearBufferfvProc = void (*)(GLenum, GLint, const GLfloat*);
+#if defined(__ANDROID__)
 ReadBufferProc resolveReadBuffer() { return reinterpret_cast<ReadBufferProc>(eglGetProcAddress("glReadBuffer")); }
 DrawBuffersProc resolveDrawBuffers() { return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers")); }
 BlitFramebufferProc resolveBlitFramebuffer() { return reinterpret_cast<BlitFramebufferProc>(eglGetProcAddress("glBlitFramebuffer")); }
 ClearBufferfvProc resolveClearBufferfv() { return reinterpret_cast<ClearBufferfvProc>(eglGetProcAddress("glClearBufferfv")); }
+#else
+ReadBufferProc resolveReadBuffer() { return nullptr; }
+DrawBuffersProc resolveDrawBuffers() { return nullptr; }
+BlitFramebufferProc resolveBlitFramebuffer() { return nullptr; }
+ClearBufferfvProc resolveClearBufferfv() { return nullptr; }
+#endif
 }
 
 #ifndef GL_READ_FRAMEBUFFER
