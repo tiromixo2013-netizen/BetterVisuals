@@ -87,7 +87,10 @@ def translate(source: str) -> tuple[str, dict]:
             return_is_half = bool(return_type and half_type.fullmatch(return_type.group(1)))
             if not return_is_half and not half_type.search(match.group(2)):
                 continue
-            start = return_type.start(1) if return_is_half else match.start()
+            // Remove the complete declaration, including its return type. A full-width
+            // return with half arguments (for example ffxFloat16x4ToUint32x2)
+            // would otherwise leave an orphan `uint`/`uvec2` token.
+            start = return_type.start(1) if return_type else match.start()
             depth, cursor = 1, match.end()
             while cursor < len(text) and depth:
                 if text[cursor] == "{":
