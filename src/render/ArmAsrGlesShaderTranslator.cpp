@@ -149,6 +149,21 @@ bool stripDescriptorLayouts(std::string& source) {
     return true;
 }
 
+// The GLES 3.2 fallback is deliberately FP32: float16_t is an optional
+// extension and must not leak into shaders selected for the baseline path.
+void forceFp32Gles(std::string& source) {
+    const std::regex halfDefine(
+        R"(^[ \\t]*#define[ \\t]+FFXM_HALF(?:[ \\t]+[01])?[ \\t]*$)",
+        std::regex_constants::multiline);
+    if (std::regex_search(source, halfDefine)) {
+        source = std::regex_replace(source, halfDefine, "#define FFXM_HALF 0");
+        return;
+    }
+    const auto versionEnd = source.find('\\n', source.find("#version 320 es"));
+    if (versionEnd != std::string::npos)
+        source.insert(versionEnd + 1, "#define FFXM_HALF 0\\n");
+}
+
 std::string makeUniformName(std::string_view texture, std::string_view sampler) {
     return "u_asr_" + std::string(texture) + "_" + std::string(sampler);
 }
@@ -293,6 +308,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         std::regex_constants::multiline);
     source = std::regex_replace(source, anyVersionDirective, "");
     source.insert(0, "#version 320 es\n");
+    forceFp32Gles(source);
 
     if (!stripDescriptorLayouts(source)) {
         result.error = "malformed layout qualifier";
@@ -507,6 +523,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         std::regex_constants::multiline);
     source = std::regex_replace(source, anyVersionDirective, "");
     source.insert(0, "#version 320 es\n");
+    forceFp32Gles(source);
     if (!stripDescriptorLayouts(source)) {
         result.error = "malformed compute layout qualifier";
         return result;
