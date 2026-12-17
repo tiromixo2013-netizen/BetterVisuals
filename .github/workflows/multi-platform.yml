@@ -22,9 +22,25 @@ jobs:
           done
       - name: Test Arm ASR GLES shader preparation and translation
         run: python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
-      - name: Preprocess and translate upstream Arm ASR Depth Clip shader
-        run: >-
-          python3 tools/arm_asr_gles/prepare_depth_clip.py third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_depth_clip_pass_fs.glsl --include-dir third_party/ArmASR/include/gpu --output /tmp/arm_asr_depth_clip_gles.frag --reflection /tmp/arm_asr_depth_clip_reflection.json
+      - name: Preprocess and translate all core upstream Arm ASR GLSL passes
+        run: |
+          set -euo pipefail
+          shader_dir=third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl
+          include_dir=third_party/ArmASR/include/gpu
+          for shader in \
+            ffxm_fsr2_reconstruct_previous_depth_pass_fs \
+            ffxm_fsr2_depth_clip_pass_fs \
+            ffxm_fsr2_lock_pass \
+            ffxm_fsr2_compute_luminance_pyramid_pass \
+            ffxm_fsr2_accumulate_pass_fs \
+            ffxm_fsr2_rcas_pass_fs \
+            ffxm_fsr2_vs
+          do
+            python3 tools/arm_asr_gles/prepare_shader.py "$shader_dir/$shader.glsl" \
+              --include-dir "$include_dir" \
+              --output "/tmp/${shader}_gles.glsl" \
+              --reflection "/tmp/${shader}_reflection.json"
+          done
 
   build:
     needs: validate
