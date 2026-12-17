@@ -218,9 +218,8 @@ namespace {
     GLsizei g_captureFullWidth = 0;
     GLsizei g_captureFullHeight = 0;
 #ifdef GEODE_IS_ANDROID
-    // Test-only path: lower the Android native-window buffer and let SurfaceFlinger
-    // scale it to the physical display. This deliberately bypasses the FBO upscaler.
-    std::atomic<bool> g_androidNativeBufferScaleTest = false;
+    // When the upscaler is OFF, lower the Android native-window buffer and let
+    // SurfaceFlinger scale it to the physical display without a post-process FBO.
     std::atomic<bool> g_upscalerEnabled = true;
     std::atomic<bool> g_androidNativeBufferScaleApplied = false;
 #endif
@@ -2072,9 +2071,7 @@ namespace {
                 log::warn("[NativeBufferScale] Could not read EGL_NATIVE_VISUAL_ID");
             }
             else {
-                bool const enabled =
-                    !g_upscalerEnabled.load(std::memory_order_relaxed) ||
-                    g_androidNativeBufferScaleTest.load(std::memory_order_relaxed);
+                bool const enabled = !g_upscalerEnabled.load(std::memory_order_relaxed);
                 if (enabled || g_androidNativeBufferScaleApplied.load(std::memory_order_relaxed)) {
                     // Reset first so repeated surface recreation never compounds
                     // the scale (for example 75% of an already-75% buffer).
@@ -2211,7 +2208,6 @@ $on_mod(Loaded) {
     bindBoolSetting("enable-fun", g_funEnabled);
     bindBoolSetting("cpu-low-overhead-diagnostics", g_cpuAtlasDiagnosticsEnabled);
 #ifdef GEODE_IS_ANDROID
-    bindBoolSetting("android-native-buffer-scale-test", g_androidNativeBufferScaleTest);
     bindBoolSetting("upscaler-enabled", g_upscalerEnabled);
     bindBoolSetting("afme-1-enabled", g_afmeEnabled);
     bindBoolSetting("gles-fg-3-enabled", g_glesFg3Enabled);
