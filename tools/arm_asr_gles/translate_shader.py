@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Strict first-pass Vulkan GLSL -> GLSL ES 3.20 resource-interface translator.
+
+Input must be a fully preprocessed, include-expanded single shader translation
+unit. Unsupported Vulkan constructs fail closed; this is not a general GLSL parser.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+class TranslationError(RuntimeError):
+    pass
+
+LAYOUT_RE = re.compile(r"layout\s*\(([^)]*)\)\s*uniform\s+(texture2D|utexture2D)\s+([A-Za-z_]\w*)\s*;")
+SAMPLER_CALL_RE = re.compile(r"\b(u?sampler2D)\s*\(\s*([A-Za-z_]\w*)\s*,\s*(s_PointClamp|s_LinearClamp)\s*\)")
+SAMPLER_DECL_RE = re.compile(r"layout\s*\(\s*set\s*=\s*0\s*,\s*binding\s*=\s*[01]\s*\)\s*uniform\s+sampler\s+s_(?:Point|Linear)Clamp\s*;")
+UBO_RE = re.compile(r"layout\s*\(\s*set\s*=\s*0\s*,\s*binding\s*=\s*([0-9]+)\s*,\s*std140\s*\)")
+IMAGE_LAYOUT_RE = re.compile(r"layout\s*\(\s*set\s*=\s*1\s*,\s*binding\s*=\s*([0-9]+)\s*,\s*([A-Za-z0-9_]+)\s*\)")
+SET_BINDING_RE = re.compile(r"layout\s*\(\s*set\s*=\s*1\s*,\s*binding\s*=\s*([0-9]+)\s*\)")
+
+def translate(source: str) -> tuple[str, dict]:
+    if re.search(r"^\s*#\s*include\b", source, re.M):
+        raise TranslationError("unexpanded #include remains; run expand_includes.py first")
+    if re.search(r"^\s*#\s*if(?:n?def)?\b", source, re.M):
+        raise TranslationError("conditional macros remain; preprocess the shader before translation")
+    if re.search(r"^\s*#\s*extension\s+GL_EXT_samplerless_texture_functions\b", source, re.M):
+        raise TranslationError("samplerless texture extension remains; source must be adapted explicitly")
+    if re.search(r"^\s*#\s*extension\s+GL_EXT_shader_image_load_formatted\b", source, re.M):
+        raise TranslationError("formatted image extension remains; source must be adapted explicitly")
+
+    src = re.sub(r"^\s*#version\s+450\s*$", "#version 320 es", source, count=1, flags=re.M)
+    if src == source and not re.search(r"^\s*#version\s+320\s+es\s*$", source, re.M):
+        raise TranslationError("expected exactly one #version 450 or #version 320 es directive")
+    src = re.sub(r"^\s*#extension\s+GL_GOOGLE_include_directive\s*:\s*(?:require|enable|warn|disable)\s*$", "", src, flags=re.M)
+
+    textures = {}
+    def texture_decl(match):
+        layout, kind, name = match.groups()
+        binding_match = re.search(r"\bbinding\s*=\s*([0-9]+)\b", layout)
+        if not binding_match:
+            raise TranslationError(f"{name}: descriptor binding must be a preprocessed integer")
+        textures[name] = {"kind": "uint" if kind == "utexture2D" else "float",
+                          "vk_binding": int(binding_match.group(1))}
+        return ""
+    src = LAYOUT_RE.sub(texture_decl, src)
+
+    # Descriptor-set syntax on storage images is flattened to GLES image binding.
+    src = IMAGE_LAYOUT_RE.sub(lambda m: f"layout(binding = {int(m.group(1))}, {m.group(2)})", src)
+    # Uniform blocks retain their set-0 binding index; GLES has one binding namespace.
+    src = UBO_RE.sub(lambda m: f"layout(std140, binding = {int(m.group(1))})", src)
+    if re.search(r"layout\s*\([^)]*\bset\s*=", src):
+        raise TranslationError("unhandled descriptor-set layout remains")
+
+    src = SAMPLER_DECL_RE.sub("", src)
+    uses = {}
+    def sampler_call(match):
+        sampler_type, texture, state = match.groups()
+        if texture not in textures:
+            raise TranslationError(f"sampler constructor references undeclared texture {texture}")
+        expected = "uint" if sampler_type.startswith("u") else "float"
+        if textures[texture]["kind"] != expected:
+            raise TranslationError(f"sampler numeric type mismatch for {texture}")
+        variant = "point" if state == "s_PointClamp" else "linear"
+        uses.setdefault(texture, set()).add(variant)
+        return f"{sampler_type}({texture}__{variant})"
+    src = SAMPLER_CALL_RE.sub(sampler_call, src)
+
+    # texelFetch/textureSize use the same image but do not depend on filtering.
+    for texture, info in textures.items():
+        direct = re.search(r"\b(?:texelFetch|textureSize|imageSize)\s*\(\s*" + re.escape(texture) + r"\s*,", src)
+        if direct:
+            uses.setdefault(texture, set()).add("point")
+
+    next_unit = 0
+    declarations = []
+    reflection = {"textures": {}, "images": [], "uniform_blocks": []}
+    for texture in sorted(uses):
+        info = textures[texture]
+        sampler_base = "usampler2D" if info["kind"] == "uint" else "sampler2D"
+        variants = sorted(uses[texture])
+        reflection["textures"][texture] = {}
+        for variant in variants:
+            uniform = f"{texture}__{variant}"
+            declarations.append(f"layout(binding = {next_unit}) uniform {sampler_base} {uniform};")
+            reflection["textures"][texture][variant] = {"uniform": uniform, "texture_unit": next_unit}
+            # Replace raw texture argument in non-constructor fetch calls.
+            src = re.sub(r"(\b(?:texelFetch|textureSize)\s*\(\s*)" + re.escape(texture) + r"(\s*,)",
+                         rf"\1{uniform}\2", src)
+            next_unit += 1
+
+    if declarations:
+        version_end = re.search(r"^\s*#version[^\n]*\n", src, re.M)
+        if not version_end:
+            raise TranslationError("missing version directive after translation")
+        src = src[:version_end.end()] + "precision highp float;\nprecision highp int;\n" + "\n".join(declarations) + "\n" + src[version_end.end():]
+    elif not re.search(r"precision\s+(?:lowp|mediump|highp)\s+float", src):
+        src = re.sub(r"(#version[^\n]*\n)", r"\1precision highp float;\nprecision highp int;\n", src, count=1)
+
+    if re.search(r"\bgl_VertexIndex\b", src):
+        src = re.sub(r"\bgl_VertexIndex\b", "gl_VertexID", src)
+    if re.search(r"\b(?:texture2D|utexture2D)\b", src):
+        raise TranslationError("untranslated separate texture type remains")
+    if re.search(r"\bset\s*=", src):
+        raise TranslationError("Vulkan descriptor-set qualifier remains")
+    if "GL_GOOGLE_include_directive" in src:
+        raise TranslationError("Google include extension remains")
+
+    reflection["sampler_uniform_count"] = next_unit
+    return src, reflection
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("-o", "--output", type=Path, required=True)
+    parser.add_argument("--reflection", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        translated, reflection = translate(args.input.read_text(encoding="utf-8"))
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(translated, encoding="utf-8", newline="\n")
+        args.reflection.write_text(json.dumps(reflection, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    except (OSError, UnicodeError, TranslationError) as error:
+        print(f"arm-asr-gles-translate: error: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
