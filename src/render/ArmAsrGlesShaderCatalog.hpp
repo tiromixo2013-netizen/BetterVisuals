@@ -29,6 +29,11 @@ public:
     static ArmAsrGlesShaderEntry const* find(
         arm::FfxmEffect effect, arm::FfxmPass pass);
     static std::size_t size();
+
+    // Returns the exact include-expanded upstream GLSL 450 source embedded at
+    // build time. It is not GLES-translated or runtime-compiled by this API.
+    static std::string_view source(ArmAsrGlesShaderEntry const& entry);
+    static std::string_view fullscreenVertexSource();
 };
 
 } // namespace bv::render
