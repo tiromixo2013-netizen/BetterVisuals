@@ -57,8 +57,11 @@ namespace {
         std::vector<GLint> sourceLengths;
         sourceData.reserve(sources.size() + 1);
         sourceLengths.reserve(sources.size() + 1);
+        auto const firstNonWhitespace = sources.empty() ? std::string_view::npos :
+            sources.front().find_first_not_of(" \t\r\n");
         bool const hasExplicitVersion =
-            !sources.empty() && sources.front().starts_with("#version");
+            firstNonWhitespace != std::string_view::npos &&
+            sources.front().substr(firstNonWhitespace).starts_with("#version");
         if (!hasExplicitVersion) {
             sourceData.push_back(kShaderPrelude.data());
             sourceLengths.push_back(static_cast<GLint>(kShaderPrelude.size()));
