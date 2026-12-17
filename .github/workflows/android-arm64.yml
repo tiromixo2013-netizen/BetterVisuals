@@ -109,6 +109,15 @@ jobs:
                   source = source.replace(old, new)
               elif source.count(new) != 1:
                   raise SystemExit(f"expected one depth-clip expression: {old}; old={source.count(old)} new={source.count(new)}")
+          if "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl" in path.name:
+              import re
+              array_pattern = re.compile(r"(FfxInt32x2 iSampleOffsets\\[9\\]\\s*=\\s*)\\{\\s*(.*?)\\s*\\};", re.S)
+              source, count = array_pattern.subn(
+                  lambda match: match.group(1) + "FfxInt32x2[9](\\n" + match.group(2) + "\\n);",
+                  source,
+              )
+              if count != 1:
+                  raise SystemExit(f"expected one nine-element sample-offset initializer, found {count}")
           path.write_text(source)
           PY
             fi
