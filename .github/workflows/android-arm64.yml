@@ -152,6 +152,8 @@ jobs:
           spd = Path("third_party/ArmASR/include/gpu/spd/ffxm_spd.h").read_text()
           if "if (localInvocationIndex == 0u)" not in spd:
               raise SystemExit("Arm SPD GLES unsigned invocation-index comparison is missing")
+          if "(numWorkGroups - 1u)" not in spd:
+              raise SystemExit("Arm SPD GLES unsigned workgroup-count subtraction is missing")
           if "(1.0f - exp(-DeltaTime() * rate))" not in source:
               raise SystemExit("Arm SPD GLES float auto-exposure smoothing is missing")
           path.write_text(source)
