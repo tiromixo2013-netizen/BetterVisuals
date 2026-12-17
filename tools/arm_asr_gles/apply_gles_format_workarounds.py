@@ -279,13 +279,13 @@ def main() -> int:
     replace_exact(
         fsr2_cpp,
         "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
-        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\\n"
+        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\n"
         "    const FfxmSurfaceFormat formatRG8Workaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM : FFXM_SURFACE_FORMAT_R8G8_UNORM;",
     )
     replace_exact(
         fsr2_cpp,
-        "FFXM_SURFACE_FORMAT_R16G16_FLOAT",
-        "formatRG16FWorkaround",
+        "FFXM_SURFACE_FORMAT_R16G16_FLOAT, contextDescription",
+        "formatRG16FWorkaround, contextDescription",
         expected=4,
     )
     replace_exact(
