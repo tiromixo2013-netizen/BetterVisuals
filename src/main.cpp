@@ -35,6 +35,8 @@
 #ifdef GEODE_IS_ANDROID
     #include <EGL/egl.h>
     #include <EGL/eglext.h>
+#endif
+#ifdef GEODE_IS_ANDROID
     #include <android/native_window.h>
 #endif
 #ifdef GEODE_IS_WINDOWS
