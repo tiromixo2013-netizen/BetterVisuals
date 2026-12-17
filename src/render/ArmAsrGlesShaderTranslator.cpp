@@ -175,13 +175,13 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // Materialize that default permutation; non-default variants require a
     // separate explicit shader permutation before they can be enabled.
     const std::regex concatIdLine(
-        R"(^[ \\t]*#define[ \\t]+FFXM_FSR2_CONCAT_ID[ \\t]*\\([ \\t]*x[ \\t]*,[ \\t]*y[ \\t]*\\)[ \\t]*x[ \\t]*##[ \\t]*y[ \\t]*\\r?\\n?)",
+        R"(^[ \t]*#define[ \t]+FFXM_FSR2_CONCAT_ID[ \t]*\([ \t]*x[ \t]*,[ \t]*y[ \t]*\)[ \t]*x[ \t]*##[ \t]*y[ \t]*\r?\n?)",
         std::regex_constants::multiline);
     const std::regex concatLine(
-        R"(^[ \\t]*#define[ \\t]+FFXM_FSR2_CONCAT[ \\t]*\\([ \\t]*x[ \\t]*,[ \\t]*y[ \\t]*\\)[ \\t]*FFXM_FSR2_CONCAT_ID[ \\t]*\\([ \\t]*x[ \\t]*,[ \\t]*y[ \\t]*\\)[ \\t]*\\r?\\n?)",
+        R"(^[ \t]*#define[ \t]+FFXM_FSR2_CONCAT[ \t]*\([ \t]*x[ \t]*,[ \t]*y[ \t]*\)[ \t]*FFXM_FSR2_CONCAT_ID[ \t]*\([ \t]*x[ \t]*,[ \t]*y[ \t]*\)[ \t]*\r?\n?)",
         std::regex_constants::multiline);
     const std::regex lanczosLine(
-        R"(^[ \\t]*#define[ \\t]+FFXM_FSR2_GET_LANCZOS_SAMPLER1D[ \\t]*\\([ \\t]*x[ \\t]*\\)[ \\t]*FFXM_FSR2_CONCAT[ \\t]*\\([ \\t]*FFXM_FSR2_SAMPLER_1D_[ \\t]*,[ \\t]*x[ \\t]*\\)[ \\t]*$)",
+        R"(^[ \t]*#define[ \t]+FFXM_FSR2_GET_LANCZOS_SAMPLER1D[ \t]*\([ \t]*x[ \t]*\)[ \t]*FFXM_FSR2_CONCAT[ \t]*\([ \t]*FFXM_FSR2_SAMPLER_1D_[ \t]*,[ \t]*x[ \t]*\)[ \t]*$)",
         std::regex_constants::multiline);
     source = std::regex_replace(source, concatIdLine, "");
     source = std::regex_replace(source, concatLine, "");
