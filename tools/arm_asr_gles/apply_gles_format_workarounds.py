@@ -180,9 +180,31 @@ def main() -> int:
     patched_multipliers = patch_unsigned_workgroup_vector_multipliers(spd_header)
     print(f"Normalized {patched_multipliers} SPD uint-vector multiplier literal(s)")
 
-    # The pinned Arm ASR source already declares formatAutoExposureWorkaround.
-    # Do not inject a second declaration; only patch its resource descriptors below.
     fsr2_source = fsr2_cpp.read_text(encoding="utf-8")
+    declaration = "const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
+    declaration_count = fsr2_source.count(declaration)
+    if declaration_count == 0:
+        old_format = (
+            "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
+            "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;"
+        )
+        new_format = old_format + (
+            "\\n    const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
+            "FFXM_SURFACE_FORMAT_R32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;"
+        )
+        if fsr2_source.count(old_format) != 1:
+            raise RuntimeError(
+                f"{fsr2_cpp}: expected one formatRG16FWorkaround declaration "
+                f"before inserting auto-exposure format; found {fsr2_source.count(old_format)}"
+            )
+        fsr2_source = fsr2_source.replace(old_format, new_format)
+        fsr2_cpp.write_text(fsr2_source, encoding="utf-8")
+    elif declaration_count != 1:
+        raise RuntimeError(
+            f"{fsr2_cpp}: expected at most one formatAutoExposureWorkaround declaration; "
+            f"found {declaration_count}"
+        )
+
     old_resource = "formatRG16FWorkaround, 1, 1, 1, FFXM_RESOURCE_FLAGS_NONE"
     new_resource = "formatAutoExposureWorkaround, (isOpenGLES ? 2u : 1u), 1, 1, FFXM_RESOURCE_FLAGS_NONE"
     old_count = fsr2_source.count(old_resource)
