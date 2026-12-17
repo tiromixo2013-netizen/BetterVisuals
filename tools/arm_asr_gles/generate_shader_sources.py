@@ -25,8 +25,8 @@ SHADERS = (
 )
 
 HEADER = """// Generated from Arm accuracy-super-resolution-generic-library.
- // Pinned upstream revision: 0501f490bd9946a2e1806b5363d7ab8a9a6a5e0a
- // Do not edit by hand; run tools/arm_asr_gles/generate_shader_sources.py.
+// Pinned upstream revision: 0501f490bd9946a2e1806b5363d7ab8a9a6a5e0a
+// Do not edit by hand; run tools/arm_asr_gles/generate_shader_sources.py.
 #pragma once
 
 #include <string_view>
@@ -38,7 +38,7 @@ def literal(name: str, source: str, index: int) -> str:
     delimiter = f"BVASR{index}"
     while f"){delimiter}\\"" in source:
         delimiter += "X"
-    return f"inline constexpr std::string_view {name} = R\\"{delimiter}({source}){delimiter}\\";\\n"
+    return f'inline constexpr std::string_view {name} = R"{delimiter}({source}){delimiter}";\n'
 
 
 def main() -> int:
@@ -61,14 +61,14 @@ def main() -> int:
             if not path.is_file():
                 raise IncludeExpansionError(f"missing pinned shader entrypoint: {path}")
             expanded = expand(path, include_roots)
-            if re.search(r"^\\s*#\\s*include\\b", expanded, re.M):
+            if re.search(r"^\s*#\s*include\b", expanded, re.M):
                 raise IncludeExpansionError(f"unexpanded include remains in {filename}")
             if "#version 450" not in expanded:
                 raise IncludeExpansionError(f"expected upstream GLSL 450 source in {filename}")
             generated.append(literal(symbol, expanded, index))
-        generated.append("\\n} // namespace bv::render::generated\\n")
+        generated.append("\n} // namespace bv::render::generated\n")
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text("\\n".join(generated), encoding="utf-8")
+        args.output.write_text("\n".join(generated), encoding="utf-8")
     except (OSError, UnicodeError, IncludeExpansionError) as error:
         print(f"arm-asr-source-generator: error: {error}", file=sys.stderr)
         return 2
