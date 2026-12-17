@@ -86,7 +86,7 @@ jobs:
               "fMotionVector * DisplaySize()":
                   "fMotionVector * FfxFloat32x2(DisplaySize())",
           }
-          if path.name == "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl.expanded.glsl":
+          if path.name.startswith("ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl"):
               replacements = motion_cast
           else:
               replacements = {
