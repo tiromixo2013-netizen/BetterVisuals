@@ -187,11 +187,15 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     source = std::regex_replace(source, concatLine, "");
     source = std::regex_replace(source, lanczosLine,
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2");
-    // The expanded common-types header also carries unused HLSL-only
-    // Prefix##_TYPE typedef macros behind #if defined(FFXM_HLSL). Replace
-    // their paste operator with an inert token; FFXM_HLSL is never defined.
-    source = std::regex_replace(source,
-        std::regex(R"(Prefix##(_[A-Z0-9]+))"), "Prefix__$1");
+    // The expanded common-types header also carries HLSL-only token-paste
+    // macros (16-bit typedef construction) in preprocessor branches that are
+    // inactive for GLES. glslang still rejects ## in an inactive macro body,
+    // so neutralize only the remaining #define lines after lowering the one
+    // active FSR2 Lanczos selector above.
+    const std::regex remainingMacroPaste(
+        R"(^([ \\t]*#define[^\\n]*)##([^\\n]*)$)",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, remainingMacroPaste, "$1__$2");
     const auto remainingPaste = source.find("##");
     if (remainingPaste != std::string::npos) {
         const auto lineStart = source.rfind(static_cast<char>(10), remainingPaste);
