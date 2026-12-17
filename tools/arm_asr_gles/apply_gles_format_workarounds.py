@@ -131,6 +131,17 @@ def main() -> int:
         "FFXM_STATIC const FfxInt32 iLanczos2SampleCount = 16;",
     )
 
+    replace_exact(
+        upsample_header,
+        "FfxFloat32x2 fSrcSampleOffsetBiased = fSrcSampleOffset * fKernelWeight.xx;",
+        "FfxFloat32x2 fSrcSampleOffsetBiased = fSrcSampleOffset * FfxFloat32x2(fKernelWeight);",
+    )
+    replace_exact(
+        upsample_header,
+        "FFXM_MIN16_F2 fSrcSampleOffsetBiased = fSrcSampleOffset * fKernelWeight.xx;",
+        "FFXM_MIN16_F2 fSrcSampleOffsetBiased = fSrcSampleOffset * FFXM_MIN16_F2(fKernelWeight);",
+    )
+
     sample_source = fsr2_sample.read_text(encoding="utf-8")
     for sample_type in ("FfxFloat32x4", "FFXM_MIN16_F4"):
         deringing_marker = f"const {sample_type} fDeringingSamples[4] = {{"
