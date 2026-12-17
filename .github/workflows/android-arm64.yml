@@ -168,15 +168,25 @@ jobs:
           /tmp/arm-asr-gles-translator-test --compute \
             /tmp/arm-asr-luma-fp32-expanded.glsl \
             /tmp/arm-asr-luma-fp32-es320.glsl
-          if ! glslangValidator -S comp /tmp/arm-asr-luma-fp32-es320.glsl; then
-            echo "::group::SPD GLSL failure context"
-            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '10788,10802p'
-            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '11660,11676p'
-            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '12088,12100p'
-            nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n '12365,12378p'
-            grep -nE 'bitfieldExtract|^[[:space:]]*#(if|elif|else|endif)' /tmp/arm-asr-luma-fp32-es320.glsl | tail -80
+          set +e
+          shader_log="$(glslangValidator -S comp /tmp/arm-asr-luma-fp32-es320.glsl 2>&1)"
+          shader_status=$?
+          set -e
+          printf '%s\\n' "$shader_log"
+          if [ "$shader_status" -ne 0 ]; then
+            echo "::group::Exact SPD GLSL compiler context"
+            shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\\1/p' | head -n 1)"
+            if [ -n "$shader_line" ]; then
+              first_line=$((shader_line > 8 ? shader_line - 8 : 1))
+              last_line=$((shader_line + 8))
+              echo "Compiler-reported source line: $shader_line"
+              nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n "${first_line},${last_line}p"
+            else
+              echo "Could not parse compiler line; showing file tail and preprocessor directives"
+              tail -80 /tmp/arm-asr-luma-fp32-es320.glsl
+            fi
             echo "::endgroup::"
-            exit 1
+            exit "$shader_status"
           fi
           python3 tools/arm_asr_gles/validate_es_shader.py src/render/shaders/arm_asr_gles/fullscreen.vert
 
