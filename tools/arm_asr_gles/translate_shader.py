@@ -135,6 +135,10 @@ def translate(source: str) -> tuple[str, dict]:
     # Normalize the zero test in Arm's MinDividedByMax helper.
     src = re.sub(r"(\breturn\s+m\s*!=\s*)0(\s*\?)([^;]*?:\s*)0(\s*;)", r"\g<1>0.0\2\3 0.0\4", src)
 
+    # GLSL ES rejects integer literals in scalar float initializers.
+    src = re.sub(r"(\\bfloat\\s+\\w+\\s*=\\s*)(-?[0-9]+)(\\s*;)",
+                 lambda m: m.group(1) + m.group(2) + ".0" + m.group(3), src)
+
     # Arm ASR lock helpers assign integer zero to a float-vector component.
     # GLSL ES rejects the implicit int-to-float assignment accepted by some desktop compilers.
     src = re.sub(r"(\bfLockStatus\s*\[\s*[01]\s*\]\s*=\s*)0(\s*;)", r"\g<1>0.0\g<2>", src)
