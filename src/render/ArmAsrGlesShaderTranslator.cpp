@@ -321,6 +321,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     }
     source.insert(versionEnd + 1,
         "#define FFXM_SHADER_PLATFORM_GLES_3_2 1\n"
+        "#ifndef FFXM_HLSL_6_2\n#define FFXM_HLSL_6_2 0\n#endif\n"
         "#ifndef FFXM_FSR2_OPTION_INVERTED_DEPTH\n#define FFXM_FSR2_OPTION_INVERTED_DEPTH 0\n#endif\n"
         "precision highp float;\nprecision highp int;\n"
         "precision highp image2D;\nprecision highp uimage2D;\nprecision highp iimage2D;\n"
