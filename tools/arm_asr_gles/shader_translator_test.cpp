@@ -60,6 +60,24 @@ void main() {
         "(25.0f / 16.0f - 1.0)") != std::string::npos);
     assert(floatLiteralTranslated.source.find("int keepInteger = 1;") != std::string::npos);
 
+    constexpr char arrayInitializerFixture[] = R"glsl(#version 450
+layout(location = 0) out vec4 o_color;
+void main() {
+    vec4 samples[2] = {
+        vec4(1.0),
+        vec4(0.0)
+    };
+    o_color = samples[0] + samples[1];
+}
+)glsl";
+    auto arrayInitializerTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(arrayInitializerFixture);
+    assert(static_cast<bool>(arrayInitializerTranslated));
+    assert(arrayInitializerTranslated.source.find("vec4 samples[2];") != std::string::npos);
+    assert(arrayInitializerTranslated.source.find("samples[0] = vec4(1.0);") != std::string::npos);
+    assert(arrayInitializerTranslated.source.find("samples[1] = vec4(0.0);") != std::string::npos);
+    assert(arrayInitializerTranslated.source.find("vec4 samples[2] = {") == std::string::npos);
+
     constexpr char fragmentTokenPaste[] = R"glsl(#version 450
 #define FFXM_HALF 1
 #define FFXM_FSR2_CONCAT_ID(x, y) x ## y
