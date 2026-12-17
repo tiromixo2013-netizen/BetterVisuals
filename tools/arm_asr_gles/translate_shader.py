@@ -74,7 +74,7 @@ def translate(source: str) -> tuple[str, dict]:
     # 32-bit helpers. Remove every FFX helper whose parameter list uses a
     # half type, retaining its full-precision equivalent.
     def remove_half_helper_overloads(text):
-        pattern = re.compile(r"\b(ffx[A-Za-z0-9_]+)\s*\(([^)]*)\)\s*\{", re.S)
+        pattern = re.compile(r"\b([A-Za-z_]\w*)\s*\(([^)]*)\)\s*\{", re.S)
         removals = []
         half_type = re.compile(
             r"\b(?:Ffx(?:Float|Int|UInt)16(?:x[234])?|float16_t|int16_t|uint16_t|f16vec[234]|i16vec[234]|u16vec[234]|f16mat[234](?:x[234])?)\b"
