@@ -2,6 +2,17 @@ import unittest
 from translate_shader import TranslationError, translate
 
 class TranslateShaderTests(unittest.TestCase):
+    def test_half_ffx_fract_overloads_do_not_collide_after_widening(self):
+        source = """#version 450
+float ffxFract(float x) { return fract(x); }
+float16_t ffxFract(float16_t x) { return fract(x); }
+f16vec2 ffxFract(f16vec2 x) { return fract(x); }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertEqual(out.count("ffxFract("), 1)
+        self.assertIn("float ffxFract(float x)", out)
+
     def test_int16_arithmetic_types_lower_to_gles_32bit_types(self):
         source = """#version 450
 int16_t a; uint16_t b;
