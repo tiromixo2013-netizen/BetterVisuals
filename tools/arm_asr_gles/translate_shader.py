@@ -81,14 +81,14 @@ def translate(source: str) -> tuple[str, dict]:
     for texture in sorted(uses):
         info = textures[texture]
         sampler_base = "usampler2D" if info["kind"] == "uint" else "sampler2D"
-        variants = sorted(uses[texture])
+        variants = sorted(uses[texture], key=lambda variant: (variant != "point", variant))
         reflection["textures"][texture] = {}
         for variant in variants:
             uniform = f"{texture}__{variant}"
             declarations.append(f"layout(binding = {next_unit}) uniform {sampler_base} {uniform};")
             reflection["textures"][texture][variant] = {"uniform": uniform, "texture_unit": next_unit}
             # Replace raw texture argument in non-constructor fetch calls.
-            src = re.sub(r"(\b(?:texelFetch|textureSize)\s*\(\s*)" + re.escape(texture) + r"(\s*,)",
+            src = re.sub(r"(\b(?:texelFetch|textureSize|imageSize)\s*\(\s*)" + re.escape(texture) + r"(\s*,)",
                          rf"\1{uniform}\2", src)
             next_unit += 1
 
