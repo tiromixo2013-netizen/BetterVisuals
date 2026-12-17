@@ -56,6 +56,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y glslang-tools
           python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("third_party/ArmASR/include/gpu/spd/ffxm_spd.h").read_text()
+          if re.search(r"workGroupID\\.xy\\s*\\*\\s*\\d+(?!u)", source):
+              raise SystemExit("SPD contains an untyped integer multiplier for uint workgroup coordinates")
+          PY
           python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
           python3 tools/arm_asr_gles/audit_upstream_glsl.py
           python3 tools/arm_asr_gles/expand_shader_includes.py \
