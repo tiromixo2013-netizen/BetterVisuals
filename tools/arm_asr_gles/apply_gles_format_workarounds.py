@@ -47,7 +47,8 @@ def main() -> int:
     spd_header = root / "include/gpu/spd/ffxm_spd.h"
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
     fsr2_sample = root / "include/gpu/fsr2/ffxm_fsr2_sample.h"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file():
+    fsr2_depth_clip = root / "include/gpu/fsr2/ffxm_fsr2_depth_clip.h"
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not fsr2_depth_clip.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -117,6 +118,11 @@ def main() -> int:
     if "fDeringingSamples[4] = {" in sample_source:
         raise RuntimeError(f"{fsr2_sample}: unsupported deringing array initializer remains")
     fsr2_sample.write_text(sample_source, encoding="utf-8")
+    replace_exact(
+        fsr2_depth_clip,
+        "const FfxFloat32x3 fCenter = GetViewSpacePosition(FfxInt32x2(RenderSize() * 0.5f), RenderSize(), fPlaneDepth);",
+        "const FfxFloat32x3 fCenter = GetViewSpacePosition(FfxInt32x2(FfxFloat32x2(RenderSize()) * 0.5f), RenderSize(), fPlaneDepth);",
+    )
     replace_exact(
         fsr2_common,
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
