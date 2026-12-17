@@ -63,6 +63,24 @@ void main() {
     assert(tokenPasteTranslated.source.find(
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2") != std::string::npos);
 
+    constexpr char bitfieldWrapper[] = R"glsl(#version 450
+uint bitfieldExtract(uint src, uint off, uint bits) {
+    return bitfieldExtract(src, int(off), int(bits));
+}
+layout(location = 0) out vec4 o_color;
+void main() {
+    uint v = bitfieldExtract(255u, 0u, 4u);
+    o_color = vec4(float(v));
+}
+)glsl";
+    auto bitfieldTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(bitfieldWrapper);
+    assert(static_cast<bool>(bitfieldTranslated));
+    assert(bitfieldTranslated.source.find("uint ffxmBitfieldExtract(") != std::string::npos);
+    assert(bitfieldTranslated.source.find("return bitfieldExtract(src, int(off), int(bits));") != std::string::npos);
+    assert(bitfieldTranslated.source.find("uint bitfieldExtract(") == std::string::npos);
+    assert(bitfieldTranslated.source.find("uint v = ffxmBitfieldExtract(255u, 0u, 4u);") != std::string::npos);
+
     constexpr char continuedMacroPaste[] = R"glsl(#version 450
 #define FFXM_HLSL_TYPE_ALIAS(Prefix) \
     typedef FFXM_MIN16_F Prefix##_F;
