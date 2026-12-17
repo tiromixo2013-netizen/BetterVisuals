@@ -74,7 +74,25 @@ jobs:
             /tmp/arm-asr-gles-translator-test --fragment \
               "/tmp/arm-asr-$shader.expanded.glsl" \
               "/tmp/arm-asr-$shader.es320.glsl"
-            glslangValidator -S frag "/tmp/arm-asr-$shader.es320.glsl"
+            set +e
+            shader_log="$(glslangValidator -S frag "/tmp/arm-asr-$shader.es320.glsl" 2>&1)"
+            shader_status=$?
+            set -e
+            printf '%s\\n' "$shader_log"
+            if [ "$shader_status" -ne 0 ]; then
+              echo "::group::Exact fragment GLSL compiler context ($shader)"
+              shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\\1/p' | head -n 1)"
+              if [ -n "$shader_line" ]; then
+                first_line=$((shader_line > 8 ? shader_line - 8 : 1))
+                last_line=$((shader_line + 8))
+                echo "Compiler-reported source line: $shader_line"
+                nl -ba "/tmp/arm-asr-$shader.es320.glsl" | sed -n "${first_line},${last_line}p"
+              else
+                tail -80 "/tmp/arm-asr-$shader.es320.glsl"
+              fi
+              echo "::endgroup::"
+              exit "$shader_status"
+            fi
           done
 
           python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
