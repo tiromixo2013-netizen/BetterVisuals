@@ -185,7 +185,7 @@ def main() -> int:
         "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
         "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
         "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
-        "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\\n"
+        "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\n"
         "    const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
         "FFXM_SURFACE_FORMAT_R32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
     )
