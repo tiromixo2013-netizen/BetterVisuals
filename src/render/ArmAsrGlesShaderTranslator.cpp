@@ -194,8 +194,8 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         std::regex(R"(Prefix##(_[A-Z0-9]+))"), "Prefix__$1");
     const auto remainingPaste = source.find("##");
     if (remainingPaste != std::string::npos) {
-        const auto lineStart = source.rfind('\\n', remainingPaste);
-        const auto lineEnd = source.find('\\n', remainingPaste);
+        const auto lineStart = source.rfind(static_cast<char>(10), remainingPaste);
+        const auto lineEnd = source.find(static_cast<char>(10), remainingPaste);
         const auto begin = lineStart == std::string::npos ? 0 : lineStart + 1;
         result.error = "GLSL ES fragment source still contains unsupported token-pasting: " +
             source.substr(begin, lineEnd == std::string::npos
