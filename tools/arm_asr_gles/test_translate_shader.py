@@ -34,7 +34,7 @@ void main() { uvec4 v = texelFetch(depthTex, ivec2(0), 0); }
         source = """#version 450\nlayout(set = 1, binding = 0) uniform texture2D inputTex;\nvoid main() { ivec2 s = imageSize(inputTex); }\n"""
         out, meta = translate(source)
         self.assertIn("uniform sampler2D inputTex__point", out)
-        self.assertIn("imageSize(inputTex__point)", out)
+        self.assertIn("textureSize(inputTex__point, 0)", out)
 
     def test_unexpanded_include_fails_closed(self):
         with self.assertRaisesRegex(TranslationError, "unexpanded"):
