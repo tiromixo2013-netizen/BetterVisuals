@@ -90,31 +90,33 @@ def main() -> int:
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u);",
     )
     sample_source = fsr2_sample.read_text(encoding="utf-8")
-    deringing_marker = "const FfxFloat32x4 fDeringingSamples[4] = {"
-    if deringing_marker in sample_source:
-        declaration_start = sample_source.rfind("\n", 0, sample_source.index(deringing_marker)) + 1
-        declaration_indent = sample_source[declaration_start:sample_source.index(deringing_marker)]
-        declaration_end = sample_source.find("};", sample_source.index(deringing_marker))
-        if declaration_end < 0:
-            raise RuntimeError(f"{fsr2_sample}: unterminated deringing array initializer")
-        declaration_end += 2
-        deringing_replacement = (
-            declaration_indent + "FfxFloat32x4 fDeringingSamples[4];\n"
-            + declaration_indent + "fDeringingSamples[0] = Samples.fColor11;\n"
-            + declaration_indent + "fDeringingSamples[1] = Samples.fColor21;\n"
-            + declaration_indent + "fDeringingSamples[2] = Samples.fColor12;\n"
-            + declaration_indent + "fDeringingSamples[3] = Samples.fColor22;"
-        )
-        if declaration_end < len(sample_source) and sample_source[declaration_end] == "\n":
-            declaration_end += 1
-        sample_source = (
-            sample_source[:declaration_start]
-            + deringing_replacement
-            + sample_source[declaration_end:]
-        )
-        fsr2_sample.write_text(sample_source, encoding="utf-8")
-    elif "FfxFloat32x4 fDeringingSamples[4];" not in sample_source:
-        raise RuntimeError(f"{fsr2_sample}: deringing array initializer not found")
+    for sample_type in ("FfxFloat32x4", "FFXM_MIN16_F4"):
+        deringing_marker = f"const {sample_type} fDeringingSamples[4] = {{"
+        while deringing_marker in sample_source:
+            marker_start = sample_source.index(deringing_marker)
+            declaration_start = sample_source.rfind("\n", 0, marker_start) + 1
+            declaration_indent = sample_source[declaration_start:marker_start]
+            declaration_end = sample_source.find("};", marker_start)
+            if declaration_end < 0:
+                raise RuntimeError(f"{fsr2_sample}: unterminated deringing array initializer")
+            declaration_end += 2
+            deringing_replacement = (
+                declaration_indent + f"{sample_type} fDeringingSamples[4];\n"
+                + declaration_indent + "fDeringingSamples[0] = Samples.fColor11;\n"
+                + declaration_indent + "fDeringingSamples[1] = Samples.fColor21;\n"
+                + declaration_indent + "fDeringingSamples[2] = Samples.fColor12;\n"
+                + declaration_indent + "fDeringingSamples[3] = Samples.fColor22;"
+            )
+            if declaration_end < len(sample_source) and sample_source[declaration_end] == "\n":
+                declaration_end += 1
+            sample_source = (
+                sample_source[:declaration_start]
+                + deringing_replacement
+                + sample_source[declaration_end:]
+            )
+    if "fDeringingSamples[4] = {" in sample_source:
+        raise RuntimeError(f"{fsr2_sample}: unsupported deringing array initializer remains")
+    fsr2_sample.write_text(sample_source, encoding="utf-8")
     replace_exact(
         fsr2_common,
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
