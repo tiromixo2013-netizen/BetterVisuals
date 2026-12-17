@@ -51,6 +51,34 @@ void main() {
         self.assertIn("return bitfieldExtract(src, int(off), int(bits));", out)
         self.assertIn("uint value = ffxBitfieldExtractU32(7u, 1u, 2u);", out)
 
+    def test_arm_uint_bitfield_insert_helper_avoids_builtin_collision(self):
+        source = """#version 450
+FfxUInt32 bitfieldInsert(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 mask)
+{
+    return (ins & mask) | (src & (~mask));
+}
+void main() {
+    uint value = bitfieldInsert(7u, 1u, 2u);
+}
+"""
+        out, _ = translate(source)
+        self.assertIn("FfxUInt32 ffxBitfieldInsertU32(", out)
+        self.assertIn("uint value = ffxBitfieldInsertU32(7u, 1u, 2u);", out)
+
+    def test_preprocessed_uint_bitfield_insert_helper_avoids_builtin_collision(self):
+        source = """#version 450
+uint bitfieldInsert(uint src, uint ins, uint mask)
+{
+    return (ins & mask) | (src & (~mask));
+}
+void main() {
+    uint value = bitfieldInsert(7u, 1u, 2u);
+}
+"""
+        out, _ = translate(source)
+        self.assertIn("uint ffxBitfieldInsertU32(", out)
+        self.assertIn("uint value = ffxBitfieldInsertU32(7u, 1u, 2u);", out)
+
     def test_ubo_binding_arithmetic_expression(self):
         source = """#version 450
 layout(set = 0, binding = 0 + 2, std140) uniform Params { vec4 p; } cb;
