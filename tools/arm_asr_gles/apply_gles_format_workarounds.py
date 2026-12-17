@@ -180,15 +180,8 @@ def main() -> int:
     patched_multipliers = patch_unsigned_workgroup_vector_multipliers(spd_header)
     print(f"Normalized {patched_multipliers} SPD uint-vector multiplier literal(s)")
 
-    replace_exact(
-        fsr2_cpp,
-        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
-        "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
-        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
-        "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\n"
-        "    const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
-        "FFXM_SURFACE_FORMAT_R32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
-    )
+    # The pinned Arm ASR source already declares formatAutoExposureWorkaround.
+    # Do not inject a second declaration; only patch its resource descriptors below.
     fsr2_source = fsr2_cpp.read_text(encoding="utf-8")
     old_resource = "formatRG16FWorkaround, 1, 1, 1, FFXM_RESOURCE_FLAGS_NONE"
     new_resource = "formatAutoExposureWorkaround, (isOpenGLES ? 2u : 1u), 1, 1, FFXM_RESOURCE_FLAGS_NONE"
