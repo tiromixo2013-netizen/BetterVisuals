@@ -6,6 +6,7 @@
 #include <regex>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace bv::render {
 namespace {
