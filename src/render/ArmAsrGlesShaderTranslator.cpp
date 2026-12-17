@@ -175,9 +175,9 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // option whose upstream default is zero. Materialize that default variant
     // explicitly; non-default variants must be added as separate permutations.
     const std::string concatId =
-        "#define FFXM_FSR2_CONCAT_ID(x, y) x ## y\\n";
+        "#define FFXM_FSR2_CONCAT_ID(x, y) x ## y\n";
     const std::string concat =
-        "#define FFXM_FSR2_CONCAT(x, y) FFXM_FSR2_CONCAT_ID(x, y)\\n";
+        "#define FFXM_FSR2_CONCAT(x, y) FFXM_FSR2_CONCAT_ID(x, y)\n";
     const std::string lanczos =
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) FFXM_FSR2_CONCAT(FFXM_FSR2_SAMPLER_1D_, x)";
     if (source.find(concatId) != std::string::npos &&
