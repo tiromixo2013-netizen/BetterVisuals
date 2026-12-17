@@ -219,6 +219,7 @@ namespace {
     // Test-only path: lower the Android native-window buffer and let SurfaceFlinger
     // scale it to the physical display. This deliberately bypasses the FBO upscaler.
     std::atomic<bool> g_androidNativeBufferScaleTest = false;
+    std::atomic<bool> g_androidNativeBufferScaleApplied = false;
 #endif
 
     void recordCpuAtlasBatchSample(CCSpriteBatchNode* batch,
@@ -2059,43 +2060,77 @@ namespace {
         EGLDisplay display, EGLConfig config, EGLNativeWindowType window,
         EGLint const* attributes
     ) {
-        if (g_androidNativeBufferScaleTest.load(std::memory_order_relaxed) && window) {
+        if (window) {
             EGLint nativeFormat = 0;
             auto const formatResult = eglGetConfigAttrib(
                 display, config, EGL_NATIVE_VISUAL_ID, &nativeFormat
             );
-            auto const nativeWidth = ANativeWindow_getWidth(window);
-            auto const nativeHeight = ANativeWindow_getHeight(window);
-            auto const presetScale = g_upscaleQualityScale.load(std::memory_order_relaxed);
-            auto const configuredScale = g_renderScale.load(std::memory_order_relaxed);
-            auto const requestedScale = presetScale > 0.f ? presetScale : configuredScale;
-            auto const scale = std::clamp(requestedScale, 0.25f, 1.f);
-            auto const bufferWidth = scaledDimension(nativeWidth, scale);
-            auto const bufferHeight = scaledDimension(nativeHeight, scale);
-
-            if (formatResult == EGL_TRUE && nativeWidth > 0 && nativeHeight > 0) {
-                auto const result = ANativeWindow_setBuffersGeometry(
-                    window, bufferWidth, bufferHeight, nativeFormat
-                );
-                if (result == 0) {
-                    log::info(
-                        "[NativeBufferScale] Requested {}x{} -> {}x{} ({:.0f}%), "
-                        "physical window remains {}x{}; Android compositor scaling is used",
-                        nativeWidth, nativeHeight, bufferWidth, bufferHeight,
-                        scale * 100.f, nativeWidth, nativeHeight
-                    );
-                }
-                else {
-                    log::warn(
-                        "[NativeBufferScale] ANativeWindow_setBuffersGeometry failed: {}",
-                        result
-                    );
-                }
+            if (formatResult != EGL_TRUE) {
+                log::warn("[NativeBufferScale] Could not read EGL_NATIVE_VISUAL_ID");
             }
             else {
-                log::warn(
-                    "[NativeBufferScale] Could not read EGL native format or window dimensions"
-                );
+                bool const enabled =
+                    g_androidNativeBufferScaleTest.load(std::memory_order_relaxed);
+                if (enabled || g_androidNativeBufferScaleApplied.load(std::memory_order_relaxed)) {
+                    // Reset first so repeated surface recreation never compounds
+                    // the scale (for example 75% of an already-75% buffer).
+                    auto const resetResult =
+                        ANativeWindow_setBuffersGeometry(window, 0, 0, nativeFormat);
+                    if (resetResult != 0) {
+                        log::warn(
+                            "[NativeBufferScale] Unable to restore native buffer geometry: {}",
+                            resetResult
+                        );
+                    }
+                    else if (!enabled) {
+                        g_androidNativeBufferScaleApplied.store(false, std::memory_order_relaxed);
+                        log::info("[NativeBufferScale] Native buffer geometry restored");
+                    }
+                    else {
+                        auto const nativeWidth = ANativeWindow_getWidth(window);
+                        auto const nativeHeight = ANativeWindow_getHeight(window);
+                        auto const presetScale =
+                            g_upscaleQualityScale.load(std::memory_order_relaxed);
+                        auto const configuredScale =
+                            g_renderScale.load(std::memory_order_relaxed);
+                        auto const requestedScale =
+                            presetScale > 0.f ? presetScale : configuredScale;
+                        auto const scale = std::clamp(requestedScale, 0.25f, 1.f);
+                        auto const bufferWidth = scaledDimension(nativeWidth, scale);
+                        auto const bufferHeight = scaledDimension(nativeHeight, scale);
+                        if (nativeWidth > 0 && nativeHeight > 0) {
+                            auto const result = ANativeWindow_setBuffersGeometry(
+                                window, bufferWidth, bufferHeight, nativeFormat
+                            );
+                            if (result == 0) {
+                                g_androidNativeBufferScaleApplied.store(
+                                    true, std::memory_order_relaxed
+                                );
+                                log::info(
+                                    "[NativeBufferScale] Requested {}x{} -> {}x{} ({:.0f}%), "
+                                    "physical window remains {}x{}; Android compositor scaling is used",
+                                    nativeWidth, nativeHeight, bufferWidth, bufferHeight,
+                                    scale * 100.f, nativeWidth, nativeHeight
+                                );
+                            }
+                            else {
+                                g_androidNativeBufferScaleApplied.store(
+                                    false, std::memory_order_relaxed
+                                );
+                                log::warn(
+                                    "[NativeBufferScale] ANativeWindow_setBuffersGeometry failed: {}",
+                                    result
+                                );
+                            }
+                        }
+                        else {
+                            log::warn(
+                                "[NativeBufferScale] Invalid native window dimensions {}x{}",
+                                nativeWidth, nativeHeight
+                            );
+                        }
+                    }
+                }
             }
         }
 
