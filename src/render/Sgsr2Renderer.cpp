@@ -167,7 +167,13 @@ bool Sgsr2Renderer::prepare() {
     }
     glBindBuffer(kGlUniformBuffer, m_uniformBuffer);
     glBufferData(kGlUniformBuffer, sizeof(Sgsr2Params), nullptr, GL_DYNAMIC_DRAW);
-    return glGetError() == GL_NO_ERROR;
+    if (glGetError() != GL_NO_ERROR) {
+        log::error("[SGSR2] GLES resource initialization failed; temporal renderer disabled");
+        destroy();
+        m_attempted = true;
+        return false;
+    }
+    return true;
 }
 
 bool Sgsr2Renderer::resize(
