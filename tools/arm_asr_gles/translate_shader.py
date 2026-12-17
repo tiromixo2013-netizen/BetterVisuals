@@ -88,17 +88,22 @@ def translate(source: str) -> tuple[str, dict]:
         src = re.sub(r"\bbitfieldExtract\s*\(", "ffxBitfieldExtractU32(", src)
         src = src.replace("__GLSL_BITFIELD_EXTRACT__(", "bitfieldExtract(")
 
-    # Arm's GLSL core header also defines a three-uint bitfieldInsert helper.
-    # Rename this project helper and its call sites to avoid colliding with
-    # the GLSL ES built-in overload family.
+    # Arm's GLSL core header adds a three-uint helper named bitfieldInsert.
+    # Rename its declaration and external calls, but preserve the helper body:
+    # it calls the native four-argument GLSL built-in.
     uint_bitfield_insert_wrapper = re.compile(
-        r"(?:(?:FfxUInt32|uint)\s+bitfieldInsert\s*\(\s*"
-        r"(?:FfxUInt32|uint)\s+src\s*,\s*"
-        r"(?:FfxUInt32|uint)\s+ins\s*,\s*"
-        r"(?:FfxUInt32|uint)\s+mask\s*\))"
+        r"((?:FfxUInt32|uint)\\s+bitfieldInsert\\s*\\(\\s*"
+        r"(?:FfxUInt32|uint)\\s+src\\s*,\\s*"
+        r"(?:FfxUInt32|uint)\\s+ins\\s*,\\s*"
+        r"(?:FfxUInt32|uint)\\s+mask\\s*\\)\\s*\\{[^{}]*\\})",
+        re.S,
     )
-    if uint_bitfield_insert_wrapper.search(src):
-        src = re.sub(r"\bbitfieldInsert\s*\(", "ffxBitfieldInsertU32(", src)
+    match = uint_bitfield_insert_wrapper.search(src)
+    if match:
+        helper = match.group(1).replace("bitfieldInsert", "ffxBitfieldInsertU32", 1)
+        src = src[:match.start()] + "__FFXM_BITFIELD_INSERT_HELPER__" + src[match.end():]
+        src = re.sub(r"\\bbitfieldInsert\\s*\\(", "ffxBitfieldInsertU32(", src)
+        src = src.replace("__FFXM_BITFIELD_INSERT_HELPER__", helper)
 
     textures = {}
     def texture_decl(match):
