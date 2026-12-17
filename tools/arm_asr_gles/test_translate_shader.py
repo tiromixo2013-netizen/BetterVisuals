@@ -21,6 +21,14 @@ void main() {
         self.assertIn("texelFetch(colorTex__point", out)
         self.assertEqual(meta["sampler_uniform_count"], 2)
 
+    def test_ubo_binding_arithmetic_expression(self):
+        source = """#version 450
+layout(set = 0, binding = 0 + 2, std140) uniform Params { vec4 p; } cb;
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("layout(std140, binding = 2)", out)
+
     def test_integer_texture_uses_unsigned_sampler(self):
         source = """#version 450
 layout(set = 1, binding = 0) uniform utexture2D depthTex;
