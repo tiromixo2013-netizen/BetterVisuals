@@ -75,7 +75,7 @@ void main() {
         ArmAsrGlesShaderTranslator::translateFragment(continuedMacroPaste);
     assert(static_cast<bool>(continuedMacroTranslated));
     assert(continuedMacroTranslated.source.find("##") == std::string::npos);
-    assert(continuedMacroTranslated.source.find("Prefix__F") != std::string::npos);
+    assert(continuedMacroTranslated.source.find("Prefix___F") != std::string::npos);
 
     constexpr char compute[] = R"glsl(#version 450
 layout(local_size_x = 8) in;
