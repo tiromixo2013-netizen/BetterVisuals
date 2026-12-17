@@ -260,7 +260,7 @@ def translate(source: str) -> tuple[str, dict]:
         version_end = re.search(r"^\s*#version[^\n]*\n", src, re.M)
         if not version_end:
             raise TranslationError("missing version directive after translation")
-        src = src[:version_end.end()] + "precision highp float;\nprecision highp int;\n" + "\n".join(declarations) + "\n" + src[version_end.end():]
+        src = src[:version_end.end()] + "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp usampler2D;\nprecision highp image2D;\nprecision highp uimage2D;\n" + "\n".join(declarations) + "\n" + src[version_end.end():]
     elif not re.search(r"precision\s+(?:lowp|mediump|highp)\s+float", src):
         src = re.sub(r"(#version[^\n]*\n)", r"\1precision highp float;\nprecision highp int;\n", src, count=1)
 
