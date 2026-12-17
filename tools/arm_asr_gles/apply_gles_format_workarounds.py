@@ -72,6 +72,13 @@ def main() -> int:
         "FSR2_BIND_UAV_AUTO_EXPOSURE, FFXM_UAV_RG_QUALIFIER",
         "FSR2_BIND_UAV_AUTO_EXPOSURE, FFXM_UAV_AUTO_EXPOSURE_QUALIFIER",
     )
+    # texelFetch coordinates are signed ivec2; the depth-clip path also
+    # samples neighboring pixels using negative offsets at image boundaries.
+    replace_exact(
+        callbacks,
+        "FfxFloat32 LoadTransparencyAndCompositionMask(FfxUInt32x2 iPxPos)",
+        "FfxFloat32 LoadTransparencyAndCompositionMask(FfxInt32x2 iPxPos)",
+    )
     replace_exact(
         callbacks,
         "return imageLoad(rw_auto_exposure, ivec2(0, 0)).xy;",
