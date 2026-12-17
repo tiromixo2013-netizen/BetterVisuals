@@ -296,8 +296,8 @@ def main() -> int:
     )
     replace_exact(
         fsr2_cpp,
-        "FFXM_SURFACE_FORMAT_R8G8_UNORM",
-        "formatRG8Workaround",
+        "FFXM_SURFACE_FORMAT_R8G8_UNORM, contextDescription",
+        "formatRG8Workaround, contextDescription",
         expected=2,
     )
     replace_exact(
