@@ -154,6 +154,13 @@ def main() -> int:
         "    state.WasLockedPrevFrame = FFXM_FALSE;",
         expected=2,
     )
+    # GLSL ES conditional expressions require both branches to have the same scalar type.
+    # The lock intensity is float, so its zero fallback must be a float literal.
+    replace_exact(
+        reproject_header,
+        "FfxFloat32 fInPlaceLockLifetime = state.NewLock ? fNewLockIntensity : 0;",
+        "FfxFloat32 fInPlaceLockLifetime = state.NewLock ? fNewLockIntensity : 0.0f;",
+    )
     replace_exact(
         accumulate_header,
         "LockState lockState = { FFXM_FALSE , FFXM_FALSE };",
