@@ -32,15 +32,15 @@ void main() { uvec4 v = texelFetch(depthTex, ivec2(0), 0); }
 
     def test_unexpanded_include_fails_closed(self):
         with self.assertRaisesRegex(TranslationError, "unexpanded"):
-            translate('#version 450\\n#include "x.glsl"\\n')
+            translate('#version 450\n#include "x.glsl"\n')
 
     def test_unprocessed_conditionals_fail_closed(self):
         with self.assertRaisesRegex(TranslationError, "preprocess"):
-            translate("#version 450\\n#if FEATURE\\nvoid main(){}\\n#endif\\n")
+            translate("#version 450\n#if FEATURE\nvoid main(){}\n#endif\n")
 
     def test_unknown_descriptor_layout_fails_closed(self):
         with self.assertRaisesRegex(TranslationError, "descriptor-set"):
-            translate("#version 450\\nlayout(set = 2, binding = 0) uniform sampler2D x;\\n")
+            translate("#version 450\nlayout(set = 2, binding = 0) uniform sampler2D x;\n")
 
 if __name__ == "__main__":
     unittest.main()
