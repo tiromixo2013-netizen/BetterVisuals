@@ -192,8 +192,14 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // their paste operator with an inert token; FFXM_HLSL is never defined.
     source = std::regex_replace(source,
         std::regex(R"(Prefix##(_[A-Z0-9]+))"), "Prefix__$1");
-    if (source.find("##") != std::string::npos) {
-        result.error = "GLSL ES fragment source still contains unsupported token-pasting";
+    const auto remainingPaste = source.find("##");
+    if (remainingPaste != std::string::npos) {
+        const auto lineStart = source.rfind('\\n', remainingPaste);
+        const auto lineEnd = source.find('\\n', remainingPaste);
+        const auto begin = lineStart == std::string::npos ? 0 : lineStart + 1;
+        result.error = "GLSL ES fragment source still contains unsupported token-pasting: " +
+            source.substr(begin, lineEnd == std::string::npos
+                ? std::string::npos : lineEnd - begin);
         return result;
     }
 
