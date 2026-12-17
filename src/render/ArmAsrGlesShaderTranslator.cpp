@@ -187,6 +187,17 @@ void removeGlesIncompatibleExtensionDirectives(std::string& source) {
     source.swap(output);
 }
 
+void normalizeFfxFloat32IntegerLiterals(std::string& source) {
+    // GLSL ES does not implicitly convert an integer operand in a mixed
+    // float expression. Arm's FfxFloat32 Lanczos helpers contain tails such
+    // as "... * x2 - 1"; preserve the expression while making the scalar
+    // literal explicitly floating-point.
+    const std::regex floatInitializerTail(
+        R"((^[ \t]*FfxFloat32[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=.*?)([+\-][ \t]*)([0-9]+)([ \t]*;))",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, floatInitializerTail, "$1$2$3.0$4");
+}
+
 std::string makeUniformName(std::string_view texture, std::string_view sampler) {
     return "u_asr_" + std::string(texture) + "_" + std::string(sampler);
 }
@@ -341,6 +352,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // These Vulkan-only extensions are no longer needed after includes and
     // separate texture/sampler expressions have been translated.
     removeGlesIncompatibleExtensionDirectives(source);
+    normalizeFfxFloat32IntegerLiterals(source);
     if (!lowerUnsignedBitfieldExtractWrapper(source)) {
         result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
         return result;
@@ -550,6 +562,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     }
 
     removeGlesIncompatibleExtensionDirectives(source);
+    normalizeFfxFloat32IntegerLiterals(source);
 
     std::unordered_map<std::string, std::string> textureTypes;
     std::regex const textureDeclaration(
