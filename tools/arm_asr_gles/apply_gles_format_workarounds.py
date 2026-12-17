@@ -129,6 +129,11 @@ def main() -> int:
         "return (fWeightSum > 0.0f) ? ffxSaturate(1.0f - fDepth / fWeightSum) : 0.0f;",
     )
     replace_exact(
+        fsr2_depth_clip,
+        "FfxFloat32 fNucleusVelocityLr = length(fMotionVectorNucleus * RenderSize());",
+        "FfxFloat32 fNucleusVelocityLr = length(fMotionVectorNucleus * FfxFloat32x2(RenderSize()));",
+    )
+    replace_exact(
         fsr2_common,
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
         "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;",
