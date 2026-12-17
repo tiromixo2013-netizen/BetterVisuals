@@ -42,6 +42,25 @@ if (ANDROID)
     # Patch the pinned FSR2 auto-exposure UAV before configuring Arm ASR:
     # store its two scalar values in adjacent R32F texels for GLES image access.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    # Embed the pinned upstream GLSL translation units into the mod. Runtime
+    # pipeline creation can then resolve shader text without filesystem I/O.
+    set(ARM_ASR_GLES_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/arm_asr_gles")
+    set(ARM_ASR_GLES_SHADER_HEADER "${ARM_ASR_GLES_GENERATED_DIR}/ArmAsrGlesShaderSources.generated.hpp")
+    add_custom_command(
+        OUTPUT "${ARM_ASR_GLES_SHADER_HEADER}"
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/arm_asr_gles/generate_shader_sources.py
+            --repo-root ${CMAKE_CURRENT_SOURCE_DIR}
+            --output "${ARM_ASR_GLES_SHADER_HEADER}"
+        DEPENDS
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/arm_asr_gles/generate_shader_sources.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/arm_asr_gles/expand_shader_includes.py
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        VERBATIM
+    )
+    target_sources(${PROJECT_NAME} PRIVATE "${ARM_ASR_GLES_SHADER_HEADER}")
+    target_include_directories(${PROJECT_NAME} PRIVATE "${ARM_ASR_GLES_GENERATED_DIR}")
     execute_process(
         COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/arm_asr_gles/apply_gles_format_workarounds.py
