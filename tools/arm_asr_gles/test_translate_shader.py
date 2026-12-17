@@ -23,6 +23,16 @@ void main() {}
         self.assertEqual(out.count("ffxLerp("), 1)
         self.assertIn("vec2 ffxLerp(vec2 a, vec2 b, float t)", out)
 
+    def test_half_ffx_saturate_overloads_do_not_collide_after_widening(self):
+        source = """#version 450
+float ffxSaturate(float x) { return clamp(x, 0.0, 1.0); }
+f16vec2 ffxSaturate(f16vec2 x) { return clamp(x, 0.0, 1.0); }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertEqual(out.count("ffxSaturate("), 1)
+        self.assertIn("float ffxSaturate(float x)", out)
+
     def test_int16_arithmetic_types_lower_to_gles_32bit_types(self):
         source = """#version 450
 int16_t a; uint16_t b;
