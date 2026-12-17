@@ -77,7 +77,7 @@ def translate(source: str) -> tuple[str, dict]:
         pattern = re.compile(r"\b(ffx[A-Za-z0-9_]+)\s*\(([^)]*)\)\s*\{", re.S)
         removals = []
         half_type = re.compile(
-            r"\b(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234]|f16mat[234](?:x[234])?)\b"
+            r"\b(?:Ffx(?:Float|Int|UInt)16(?:x[234])?|float16_t|int16_t|uint16_t|f16vec[234]|i16vec[234]|u16vec[234]|f16mat[234](?:x[234])?)\b"
         )
         for match in pattern.finditer(text):
             # Half-return helpers also collide after widening, even when their
