@@ -3,7 +3,9 @@
 
 #include <array>
 #include <algorithm>
+#if defined(__ANDROID__)
 #include <EGL/egl.h>
+#endif
 
 #ifndef GL_MAX_DRAW_BUFFERS
 #define GL_MAX_DRAW_BUFFERS 0x8824
@@ -14,7 +16,11 @@
 namespace {
 using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
 DrawBuffersProc resolveDrawBuffers() {
+#if defined(__ANDROID__)
     return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers"));
+#else
+    return nullptr;
+#endif
 }
 }
 
