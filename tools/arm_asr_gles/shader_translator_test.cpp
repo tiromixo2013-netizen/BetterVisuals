@@ -40,6 +40,25 @@ void main() {
     assert(translated.samplerPairs[0].textureName == "r_color");
     assert(translated.samplerPairs[0].samplerName == "s_PointClamp");
 
+    constexpr char fragmentTokenPaste[] = R"glsl(#version 450
+#define FFXM_FSR2_CONCAT_ID(x, y) x ## y
+#define FFXM_FSR2_CONCAT(x, y) FFXM_FSR2_CONCAT_ID(x, y)
+#define FFXM_FSR2_SAMPLER_1D_0 Lanczos2
+#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) FFXM_FSR2_CONCAT(FFXM_FSR2_SAMPLER_1D_, x)
+#define Lanczos2 1
+layout(location = 0) out vec4 o_color;
+void main() {
+    int samplerMode = FFXM_FSR2_GET_LANCZOS_SAMPLER1D(0);
+    o_color = vec4(float(samplerMode));
+}
+)glsl";
+    auto tokenPasteTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(fragmentTokenPaste);
+    assert(static_cast<bool>(tokenPasteTranslated));
+    assert(tokenPasteTranslated.source.find("##") == std::string::npos);
+    assert(tokenPasteTranslated.source.find(
+        "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2") != std::string::npos);
+
     constexpr char compute[] = R"glsl(#version 450
 layout(local_size_x = 8) in;
 layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D rw_output;
