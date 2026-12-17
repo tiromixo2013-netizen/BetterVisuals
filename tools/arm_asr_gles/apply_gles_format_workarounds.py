@@ -34,7 +34,7 @@ def patch_unsigned_workgroup_vector_multipliers(path: Path) -> int:
     patched, count = pattern.subn(lambda match: match.group(1) + match.group(2) + "u", source)
     if count:
         path.write_text(patched, encoding="utf-8")
-    elif re.search(r"workGroupID\.(?:xy|x|y)\s*\*\s*\d+(?!u)", source):
+    elif re.search(r"workGroupID\.(?:xy|x|y)\s*\*\s*\d+(?![A-Za-z0-9_])", source):
         raise RuntimeError(f"{path}: failed to normalize unsigned workgroup multipliers")
     return count
 
