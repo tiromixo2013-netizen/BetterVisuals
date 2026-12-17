@@ -122,6 +122,10 @@ def translate(source: str) -> tuple[str, dict]:
     src = re.sub(r"\bunpackFloat2x16\b", "unpackHalf2x16", src)
     src = re.sub(r"\bpackFloat2x16\b", "packHalf2x16", src)
 
+    # Arm ASR lock helpers assign integer zero to a float-vector component.
+    # GLSL ES rejects the implicit int-to-float assignment accepted by some desktop compilers.
+    src = re.sub(r"(\bfLockStatus\s*\[\s*[01]\s*\]\s*=\s*)0(\s*;)", r"\g<1>0.0\g<2>", src)
+
     # Arm's GLSL core header adds a uint overload named bitfieldExtract.
     # Give this wrapper a unique name while retaining its call to the GLSL
     # built-in, which uses signed offset/width parameters.
