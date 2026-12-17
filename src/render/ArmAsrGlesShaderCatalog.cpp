@@ -13,7 +13,7 @@ constexpr std::array<ArmAsrGlesShaderEntry, 8> kEntries{{
      "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_depth_clip_pass_fs.glsl", "depth-clip"},
     {Pass::FFXM_FSR2_PASS_RECONSTRUCT_PREVIOUS_DEPTH, Stage::Fragment,
      "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl", "reconstruct-previous-depth"},
-    {Pass::FFXM_FSR2_PASS_LOCK, Stage::Fragment,
+    {Pass::FFXM_FSR2_PASS_LOCK, Stage::Compute,
      "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_lock_pass.glsl", "lock"},
     {Pass::FFXM_FSR2_PASS_ACCUMULATE, Stage::Fragment,
      "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_accumulate_pass_fs.glsl", "accumulate"},
