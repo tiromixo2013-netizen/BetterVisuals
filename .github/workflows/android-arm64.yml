@@ -58,6 +58,25 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y glslang-tools
+
+          # Translate and compile every upstream fragment entrypoint through
+          # the GLES 3.2 adapter; do not treat successful source embedding as
+          # proof that the shaders are GLES-compatible.
+          for shader in \
+            ffxm_fsr2_depth_clip_pass_fs.glsl \
+            ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl \
+            ffxm_fsr2_accumulate_pass_fs.glsl \
+            ffxm_fsr2_rcas_pass_fs.glsl \
+            ffxm_fsr2_autogen_reactive_pass_fs.glsl; do
+            python3 tools/arm_asr_gles/expand_shader_includes.py \
+              --shader "third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/$shader" \
+              --output "/tmp/arm-asr-$shader.expanded.glsl"
+            /tmp/arm-asr-gles-translator-test --fragment \
+              "/tmp/arm-asr-$shader.expanded.glsl" \
+              "/tmp/arm-asr-$shader.es320.glsl"
+            glslangValidator -S frag "/tmp/arm-asr-$shader.es320.glsl"
+          done
+
           python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
           python3 - <<'PY'
           from pathlib import Path
