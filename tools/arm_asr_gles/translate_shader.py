@@ -92,13 +92,13 @@ def translate(source: str) -> tuple[str, dict]:
     # Rename this project helper and its call sites to avoid colliding with
     # the GLSL ES built-in overload family.
     uint_bitfield_insert_wrapper = re.compile(
-        r"(?:(?:FfxUInt32|uint)\\s+bitfieldInsert\\s*\\(\\s*"
-        r"(?:FfxUInt32|uint)\\s+src\\s*,\\s*"
-        r"(?:FfxUInt32|uint)\\s+ins\\s*,\\s*"
-        r"(?:FfxUInt32|uint)\\s+mask\\s*\\))"
+        r"(?:(?:FfxUInt32|uint)\s+bitfieldInsert\s*\(\s*"
+        r"(?:FfxUInt32|uint)\s+src\s*,\s*"
+        r"(?:FfxUInt32|uint)\s+ins\s*,\s*"
+        r"(?:FfxUInt32|uint)\s+mask\s*\))"
     )
     if uint_bitfield_insert_wrapper.search(src):
-        src = re.sub(r"\\bbitfieldInsert\\s*\\(", "ffxBitfieldInsertU32(", src)
+        src = re.sub(r"\bbitfieldInsert\s*\(", "ffxBitfieldInsertU32(", src)
 
     textures = {}
     def texture_decl(match):
