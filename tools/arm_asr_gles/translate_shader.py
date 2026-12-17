@@ -7,6 +7,7 @@ unit. Unsupported Vulkan constructs fail closed; this is not a general GLSL pars
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import sys
@@ -21,6 +22,35 @@ SAMPLER_DECL_RE = re.compile(r"layout\s*\(\s*set\s*=\s*0\s*,\s*binding\s*=\s*[01
 UBO_RE = re.compile(r"layout\s*\(\s*set\s*=\s*0\s*,\s*binding\s*=\s*([0-9]+)\s*,\s*std140\s*\)")
 IMAGE_LAYOUT_RE = re.compile(r"layout\s*\(\s*set\s*=\s*1\s*,\s*binding\s*=\s*([0-9]+)\s*,\s*([A-Za-z0-9_]+)\s*\)")
 SET_BINDING_RE = re.compile(r"layout\s*\(\s*set\s*=\s*1\s*,\s*binding\s*=\s*([0-9]+)\s*\)")
+
+def _integer_layout_value(expression: str) -> int:
+    """Resolve a preprocessed integer layout expression without eval()."""
+    try:
+        node = ast.parse(expression.strip(), mode="eval").body
+    except SyntaxError as error:
+        raise TranslationError(f"invalid integer layout expression: {expression}") from error
+
+    def visit(item):
+        if isinstance(item, ast.Constant) and isinstance(item.value, int):
+            return item.value
+        if isinstance(item, ast.UnaryOp) and isinstance(item.op, (ast.UAdd, ast.USub)):
+            value = visit(item.operand)
+            return value if isinstance(item.op, ast.UAdd) else -value
+        if isinstance(item, ast.BinOp) and isinstance(item.op, (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv)):
+            left, right = visit(item.left), visit(item.right)
+            if isinstance(item.op, ast.Add):
+                return left + right
+            if isinstance(item.op, ast.Sub):
+                return left - right
+            if isinstance(item.op, ast.Mult):
+                return left * right
+            if right == 0:
+                raise TranslationError("division by zero in integer layout expression")
+            return left // right
+        raise TranslationError(f"unsupported integer layout expression: {expression}")
+
+    return visit(node)
+
 
 def translate(source: str) -> tuple[str, dict]:
     if re.search(r"^\s*#\s*include\b", source, re.M):
@@ -51,7 +81,7 @@ def translate(source: str) -> tuple[str, dict]:
     # Descriptor-set syntax on storage images is flattened to GLES image binding.
     src = IMAGE_LAYOUT_RE.sub(lambda m: f"layout(binding = {int(m.group(1))}, {m.group(2)})", src)
     # Uniform blocks retain their set-0 binding index; GLES has one binding namespace.
-    src = UBO_RE.sub(lambda m: f"layout(std140, binding = {int(m.group(1))})", src)
+    src = UBO_RE.sub(lambda m: f"layout(std140, binding = {_integer_layout_value(m.group(1))})", src)
     src = SAMPLER_DECL_RE.sub("", src)
     remaining_layout = re.search(r"layout\s*\([^)]*\bset\s*=[^)]*\)", src)
     if remaining_layout:
