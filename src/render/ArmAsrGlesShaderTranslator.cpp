@@ -170,6 +170,30 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
 
     // Convert only the known source dialect. Do not attempt broad textual
     // Vulkan-to-GLES substitutions that could silently change shader meaning.
+    // GLSL ES preprocessors do not support token-pasting (##). The pinned
+    // FSR2 source uses it only to select a Lanczos sampler by a compile-time
+    // option whose upstream default is zero. Materialize that default variant
+    // explicitly; non-default variants must be added as separate permutations.
+    const std::string concatId =
+        "#define FFXM_FSR2_CONCAT_ID(x, y) x ## y\\n";
+    const std::string concat =
+        "#define FFXM_FSR2_CONCAT(x, y) FFXM_FSR2_CONCAT_ID(x, y)\\n";
+    const std::string lanczos =
+        "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) FFXM_FSR2_CONCAT(FFXM_FSR2_SAMPLER_1D_, x)";
+    if (source.find(concatId) != std::string::npos &&
+        source.find(concat) != std::string::npos &&
+        source.find(lanczos) != std::string::npos) {
+        source.erase(source.find(concatId), concatId.size());
+        source.erase(source.find(concat), concat.size());
+        const auto position = source.find(lanczos);
+        source.replace(position, lanczos.size(),
+            "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2");
+    }
+    if (source.find("##") != std::string::npos) {
+        result.error = "GLSL ES fragment source still contains unsupported token-pasting";
+        return result;
+    }
+
     // Included upstream files may put comments or additional desktop
     // version directives before/after the entrypoint directive. GLES requires
     // exactly one #version at byte zero.
