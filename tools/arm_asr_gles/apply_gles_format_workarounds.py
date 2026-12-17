@@ -161,6 +161,13 @@ def main() -> int:
         "FfxFloat32 fInPlaceLockLifetime = state.NewLock ? fNewLockIntensity : 0;",
         "FfxFloat32 fInPlaceLockLifetime = state.NewLock ? fNewLockIntensity : 0.0f;",
     )
+    # DisplaySize() is an integer vector in the upstream API; velocity is float.
+    # Convert dimensions before multiplying in the temporal accumulation pass.
+    replace_exact(
+        accumulate_header,
+        "return length(fMotionVector * DisplaySize());",
+        "return length(fMotionVector * FfxFloat32x2(DisplaySize()));",
+    )
     replace_exact(
         accumulate_header,
         "LockState lockState = { FFXM_FALSE , FFXM_FALSE };",
