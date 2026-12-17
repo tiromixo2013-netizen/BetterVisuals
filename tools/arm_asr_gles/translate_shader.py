@@ -70,7 +70,9 @@ def translate(source: str) -> tuple[str, dict]:
     # GLES 3.2 does not guarantee explicit float16 arithmetic types. Keep
     # Arm FSR2 half-pack/unpack semantics through packHalf2x16/unpackHalf2x16,
     # but use native float vectors for intermediate arithmetic on GLES.
+    src = re.sub(r"\bfloat16_t\b", "float", src)
     src = re.sub(r"\bf16vec([234])\b", r"vec\1", src)
+    src = re.sub(r"\bf16mat([234])(?:x([234]))?\b", lambda m: "mat" + m.group(1) + (("x" + m.group(2)) if m.group(2) else ""), src)
 
     # Arm's GLSL core header adds a uint overload named bitfieldExtract.
     # Give this wrapper a unique name while retaining its call to the GLSL
