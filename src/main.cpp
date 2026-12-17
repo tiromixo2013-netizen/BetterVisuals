@@ -102,6 +102,7 @@ namespace {
         bool dithering = false;
         bool vhs = false;
         bool crt = false;
+        bool upscalingEnabled = true;
         UpscaleMethod upscaling = UpscaleMethod::Nearest;
 
         bool operator==(PostProcessConfig const&) const = default;
@@ -144,6 +145,7 @@ namespace {
     std::atomic<int> g_sgsrOperationMode = 1;
     std::atomic<bool> g_sgsr2FallbackLogged = false;
     std::atomic<float> g_renderScale = 1.f;
+    std::atomic<bool> g_upscalingEnabled = true;
     std::atomic<bool> g_casEnabled = false;
     std::atomic<float> g_casSharpness = 0.f;
     std::atomic<float> g_upscaleSharpness = 1.f;
@@ -454,6 +456,7 @@ namespace {
             fun && g_ditheringEnabled.load(std::memory_order_relaxed),
             fun && g_vhsEnabled.load(std::memory_order_relaxed),
             fun && g_crtEnabled.load(std::memory_order_relaxed),
+            g_upscalingEnabled.load(std::memory_order_relaxed),
             g_upscaleMethod.load(std::memory_order_relaxed),
         };
     }
@@ -465,7 +468,7 @@ namespace {
 
         bv::render::GlStateGuard prepareState;
         auto const& config = key.config;
-        bool prepared = g_postProcessPipeline.prepare(key.width, key.height);
+        bool prepared = g_postProcessPipeline.prepare(key.width, key.height, config.effectCount() > 0);
         switch (config.aa) {
             case AntiAliasingMethod::Fxaa:
                 g_smaaRenderer.reset();
@@ -540,7 +543,21 @@ namespace {
         }
 
         if (prepared && key.needsPresentation) {
-            if (config.upscaling != UpscaleMethod::Nis) {
+            if (!config.upscalingEnabled) {
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_uerSpdRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_nisRenderer.reset();
+                g_sgsrRenderer.reset();
+                g_sgsr2Renderer.reset();
+                g_ssaaRenderer.reset();
+                prepared = g_renderScaleRenderer.prepare(
+                    bv::shaders::kRenderScaleShader, key.width, key.height
+                );
+            }
+            else if (config.upscaling != UpscaleMethod::Nis) {
                 g_nisRenderer.reset();
             }
             if (config.upscaling != UpscaleMethod::Sgsr) {
@@ -937,11 +954,11 @@ namespace {
         // Render Scale is only used for Custom, so every algorithm receives the
         // same source dimensions when the same preset is selected.
         auto const requestedScale = presetScale > 0.f ? presetScale : configuredScale;
-        auto const usesSpatialUpscaler =
+        auto const usesSpatialUpscaler = config.upscalingEnabled && (
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
             config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
             config.upscaling == UpscaleMethod::Sgsr || config.upscaling == UpscaleMethod::Sgsr2 ||
-            config.upscaling == UpscaleMethod::Mwsr;
+            config.upscaling == UpscaleMethod::Mwsr);
         auto const renderScale =
             std::clamp(requestedScale, 0.25f, usesSpatialUpscaler ? 1.f : 1.2f);
         // A selected spatial-upscaler quality preset owns the base resolution.
@@ -1082,7 +1099,10 @@ namespace {
 #ifdef GEODE_IS_ANDROID
                 g_renderGpuProfiler.beginUpscale();
 #endif
-                if (needsDownsample) {
+                if (!config.upscalingEnabled) {
+                    g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                }
+                else if (needsDownsample) {
                     g_ssaaRenderer.apply(sourceTexture);
                 }
                 else if (config.upscaling == UpscaleMethod::Fsr) {
@@ -2095,6 +2115,7 @@ $on_mod(Loaded) {
     applyFullScene(Mod::get()->getSettingValue<bool>("full-scene-effects"));
     listenForSettingChanges<bool>("full-scene-effects", applyFullScene);
     bindDoubleSetting("render-scale", g_renderScale, 0.25f, 1.2f, 1.f);
+    bindBoolSetting("upscaling-enabled", g_upscalingEnabled);
     bindStringSetting("upscale-method", updateUpscaleMethod);
     bindStringSetting("upscale-quality-preset", updateUpscaleQualityPreset);
     bindBoolSetting("mwsr-chroma444", g_mwsrChroma444);
@@ -2279,7 +2300,7 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         auto* descendants = getDescendants();
         if (!descendants) return;
         bool const captureDepth =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            g_upscalingEnabled.load(std::memory_order_relaxed) && g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
         auto& depthSprites = g_depthSpritesScratch;
         if (captureDepth) {
             depthSprites.clear();
@@ -2326,7 +2347,7 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed);
 #endif
         bool const captureDepthFrame =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            g_upscalingEnabled.load(std::memory_order_relaxed) && g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
         g_depthProxyFrameActive = isRunningScene && captureDepthFrame;
         bool const captureMotionFrame = isRunningScene &&
             (captureDepthFrame || captureForFrameGeneration);
