@@ -193,7 +193,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // so neutralize only the remaining #define lines after lowering the one
     // active FSR2 Lanczos selector above.
     const std::regex remainingMacroPaste(
-        R"(^([ \\t]*#define[^\\n]*)##([^\\n]*)$)",
+        R"(^([ \t]*#define[^\n]*)##([^\n]*)$)",
         std::regex_constants::multiline);
     source = std::regex_replace(source, remainingMacroPaste, "$1__$2");
     const auto remainingPaste = source.find("##");
