@@ -1,7 +1,9 @@
 #pragma once
 
 #include <Geode/cocos/platform/CCGL.h>
+#if defined(__ANDROID__)
 #include <EGL/egl.h>
+#endif
 
 namespace bv::render::gl {
 
@@ -9,12 +11,17 @@ namespace bv::render::gl {
     // Resolve the GLES3 core symbol at runtime; silently skip on GLES2 devices.
     inline void discardFramebufferAttachment(GLenum target, GLenum attachment) {
         using DiscardProc = void (*)(GLenum, GLsizei, GLenum const*);
+#if defined(__ANDROID__)
         static auto invalidate = reinterpret_cast<DiscardProc>(
             eglGetProcAddress("glInvalidateFramebuffer")
         );
         if (!invalidate) return;
         GLenum const attachments[] = {attachment};
         invalidate(target, 1, attachments);
+#else
+        (void)target;
+        (void)attachment;
+#endif
     }
 
     inline void clearErrors() {
