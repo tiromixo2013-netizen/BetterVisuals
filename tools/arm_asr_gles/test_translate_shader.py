@@ -33,6 +33,16 @@ void main() {}
         self.assertEqual(out.count("ffxSaturate("), 1)
         self.assertIn("float ffxSaturate(float x)", out)
 
+    def test_non_ffx_half_overload_is_removed_before_widening(self):
+        source = """#version 450
+void InitializeNewLockSample(float x) { }
+void InitializeNewLockSample(FfxFloat16 x) { }
+void main() { InitializeNewLockSample(1.0); }
+"""
+        out, _ = translate(source)
+        self.assertEqual(out.count("InitializeNewLockSample("), 2)
+        self.assertNotIn("FfxFloat16", out)
+
     def test_half_return_overload_removed_even_when_arguments_are_full_width(self):
         source = """#version 450
 uint ffxUnpackF16(uint x) { return x; }
