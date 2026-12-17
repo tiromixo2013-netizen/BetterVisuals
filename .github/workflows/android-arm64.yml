@@ -128,12 +128,29 @@ jobs:
           from pathlib import Path
           path = Path("/tmp/arm-asr-luma-fp32-expanded.glsl")
           source = path.read_text()
-          source = source.replace("bitfieldExtract(", "ffxmBitfieldExtract(")
-          source = source.replace(
-              "return ffxmBitfieldExtract(src, FfxInt32(off), FfxInt32(bits));",
-              "return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));",
-              1,
+          # Rename the upstream three-argument unsigned wrapper and its
+          # call sites, including declarations with whitespace before '('.
+          # Preserve the wrapper's internal call to the GLSL built-in, whose
+          # offset and width parameters are signed integers.
+          import re
+          source, extract_count = re.subn(
+              r"\\bbitfieldExtract\\s*\\(",
+              "ffxmBitfieldExtract(",
+              source,
           )
+          source, builtin_count = re.subn(
+              r"return\\s+ffxmBitfieldExtract\\(src,\\s*FfxInt32\\(off\\),\\s*FfxInt32\\(bits\\)\\);",
+              "return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));",
+              source,
+              count=1,
+          )
+          if extract_count < 2 or builtin_count != 1:
+              raise SystemExit(
+                  f"unexpected Arm bitfieldExtract wrapper/call count: "
+                  f"renamed={extract_count}, builtin={builtin_count}"
+              )
+          if re.search(r"FfxUInt32\\s+bitfieldExtract\\s*\\(", source):
+              raise SystemExit("upstream unsigned bitfieldExtract wrapper was not renamed")
           if "FfxUInt32 ffxmBitfieldExtract(" not in source:
               raise SystemExit("upstream unsigned bitfieldExtract wrapper not found")
           # Rename only Arm's three-argument wrapper declaration. Keep GLSL
