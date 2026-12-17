@@ -6,6 +6,7 @@ on:
       - deep-repair/android-opengl-hooks
       - feature/gles-fg-2-smart-frame-pacing
       - fix/engine-derived-depth-capture
+      - work/asr-gles-fragment-source-adapter
   pull_request:
     branches:
       - fix/engine-derived-depth-capture
@@ -34,10 +35,231 @@ jobs:
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
 
+      - name: Test Arm ASR GLES fragment source adapter
+        run: |
+          c++ -std=c++23 -Isrc/render \
+            src/render/ArmAsrGlesShaderTranslator.cpp \
+            tools/arm_asr_gles/shader_translator_test.cpp \
+            -o /tmp/arm-asr-gles-translator-test
+          /tmp/arm-asr-gles-translator-test
+
+      - name: Test Arm ASR GLES shader catalog
+        run: |
+          python3 tools/arm_asr_gles/generate_shader_sources.py \
+            --repo-root . \
+            --output /tmp/arm-asr-generated/ArmAsrGlesShaderSources.generated.hpp
+          c++ -std=c++23 -I/tmp/arm-asr-generated -I. -Isrc/render -Ithird_party/ArmASR/include \
+            src/render/ArmAsrGlesShaderCatalog.cpp \
+            tools/arm_asr_gles/shader_catalog_test.cpp \
+            -o /tmp/arm-asr-gles-shader-catalog-test
+          /tmp/arm-asr-gles-shader-catalog-test
+
       - name: Validate Arm ASR GLES shader preparation
         run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+
+          # Patch the pinned upstream common header before any fragment or compute
+          # entrypoint is expanded; otherwise fragment compilation sees the original
+          # float-versus-integer comparison in MinDividedByMax.
+          python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
+
+          # Translate and compile upstream fragment entrypoints. GLES 3.2
+          # supports fragment image load/store; the adapter keeps image formats
+          # and access qualifiers while removing Vulkan descriptor sets.
+          for shader in \
+            ffxm_fsr2_depth_clip_pass_fs.glsl \
+            ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl \
+            ffxm_fsr2_accumulate_pass_fs.glsl \
+            ffxm_fsr2_rcas_pass_fs.glsl \
+            ffxm_fsr2_autogen_reactive_pass_fs.glsl; do
+            python3 tools/arm_asr_gles/expand_shader_includes.py \
+              --shader "third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/$shader" \
+              --output "/tmp/arm-asr-$shader.expanded.glsl"
+            if [ "$shader" = "ffxm_fsr2_depth_clip_pass_fs.glsl" ] || [ "$shader" = "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl" ]; then
+              python3 - "/tmp/arm-asr-$shader.expanded.glsl" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text()
+          motion_cast = {
+              "fMotionVector * DisplaySize()":
+                  "fMotionVector * FfxFloat32x2(DisplaySize())",
+          }
+          if "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl" in path.name:
+              replacements = {
+                  "(iPxPos + FfxFloat32(0.5)) / iPxDepthSize":
+                      "(FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5)) / FfxFloat32x2(iPxDepthSize)",
+                  "FfxInt32 iSampleCount = 9;":
+                      "const FfxInt32 iSampleCount = 9;",
+                  "iSampleOffsets[iSampleCount]":
+                      "iSampleOffsets[9]",
+                  **motion_cast,
+              }
+          else:
+              replacements = {
+                  "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();":
+                      "FfxFloat32x2 fUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+                  "FfxFloat32x2 fDepthUv = (iPxPos + 0.5f) / RenderSize();":
+                      "FfxFloat32x2 fDepthUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+                  **motion_cast,
+              }
+          for old, new in replacements.items():
+              if source.count(old) == 1:
+                  source = source.replace(old, new)
+              elif source.count(new) != 1:
+                  raise SystemExit(f"expected one depth-clip expression: {old}; old={source.count(old)} new={source.count(new)}")
+          if "ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl" in path.name:
+              import re
+              array_pattern = re.compile(r"(FfxInt32x2 iSampleOffsets\[9\]\s*=\s*)\{\s*(.*?)\s*\};", re.S)
+              source, count = array_pattern.subn(
+                  lambda match: match.group(1) + "FfxInt32x2[9](\n" + re.sub(r",\s*$", "", match.group(2)) + "\n);",
+                  source,
+              )
+              if count != 1:
+                  raise SystemExit(f"expected one nine-element sample-offset initializer, found {count}")
+          path.write_text(source)
+          PY
+            fi
+            /tmp/arm-asr-gles-translator-test --fragment \
+              "/tmp/arm-asr-$shader.expanded.glsl" \
+              "/tmp/arm-asr-$shader.es320.glsl"
+            set +e
+            shader_log="$(glslangValidator -S frag "/tmp/arm-asr-$shader.es320.glsl" 2>&1)"
+            shader_status=$?
+            set -e
+            printf '%s\\n' "$shader_log"
+            if [ "$shader_status" -ne 0 ]; then
+              echo "::group::Exact fragment GLSL compiler context ($shader)"
+              shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\1/p' | head -n 1)"
+              if [ -n "$shader_line" ]; then
+                first_line=$((shader_line > 8 ? shader_line - 8 : 1))
+                last_line=$((shader_line + 8))
+                echo "Compiler-reported source line: $shader_line"
+                nl -ba "/tmp/arm-asr-$shader.es320.glsl" | sed -n "${first_line},${last_line}p"
+              else
+                tail -80 "/tmp/arm-asr-$shader.es320.glsl"
+              fi
+              echo "::endgroup::"
+              exit "$shader_status"
+            fi
+          done
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("third_party/ArmASR/include/gpu/spd/ffxm_spd.h").read_text()
+          if re.search(r"workGroupID\.(?:xy|x|y)\s*\*\s*\d+(?![0-9u])", source):
+              raise SystemExit("SPD contains an untyped integer multiplier for uint workgroup coordinates")
+          PY
           python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
           python3 tools/arm_asr_gles/audit_upstream_glsl.py
+          python3 tools/arm_asr_gles/expand_shader_includes.py \
+            --shader third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_depth_clip_pass_fs.glsl \
+            --output /tmp/arm-asr-depth-clip-expanded.glsl
+          cat > /tmp/arm-asr-image-compute.glsl <<'GLSL'
+          #version 450
+          layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+          layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D rw_output;
+          void main() {
+              ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+              imageStore(rw_output, p, vec4(1.0));
+          }
+          GLSL
+          /tmp/arm-asr-gles-translator-test --compute \
+            /tmp/arm-asr-image-compute.glsl \
+            /tmp/arm-asr-image-compute-es320.glsl
+          glslangValidator -S comp /tmp/arm-asr-image-compute-es320.glsl
+
+          # Exercise the pinned upstream SPD luminance-pyramid shader on the
+          # GLES 3.2 fallback path: FP32 and workgroup-memory reduction, with
+          # subgroup/FP16 variants disabled before include expansion.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_compute_luminance_pyramid_pass.glsl").read_text()
+          source = source.replace(
+              "#version 450",
+              "#version 450\n#define FFXM_HALF 0\n#define FFXM_SPD_NO_WAVE_OPERATIONS 1",
+              1,
+          )
+          Path("/tmp/arm-asr-luma-fp32.glsl").write_text(source)
+          PY
+          python3 tools/arm_asr_gles/expand_shader_includes.py \
+            --shader /tmp/arm-asr-luma-fp32.glsl \
+            --output /tmp/arm-asr-luma-fp32-expanded.glsl
+          # Use the same shared source translator for compute and fragment
+          # shaders so helper lowering preserves GLES' four-argument built-in.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("/tmp/arm-asr-luma-fp32-expanded.glsl")
+          source = path.read_text()
+          # Arm's FSR2 context substitutes R16F and R8 UAV resources with
+          # R32F on GLES 3.2. Auto exposure stores its two scalar values in
+          # adjacent R32F texels so GLES can read/write the image legally.
+          if ", r16f)" not in source or ", r8)" not in source:
+              raise SystemExit("expected GLES fallback image formats not found")
+          source = source.replace(", r16f)", ", r32f)")
+          source = source.replace(", r8)", ", r32f)")
+          if "#define FFXM_UAV_AUTO_EXPOSURE_QUALIFIER r32f" not in source:
+              raise SystemExit("Arm FSR2 GLES R32F auto-exposure qualifier is missing")
+          if "imageLoad(rw_auto_exposure, ivec2(1, 0)).x" not in source:
+              raise SystemExit("Arm FSR2 GLES second exposure texel load is missing")
+          if "imageStore(rw_auto_exposure, ivec2(1, 0)" not in source:
+              raise SystemExit("Arm FSR2 GLES second exposure texel store is missing")
+          if "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u)" not in source:
+              raise SystemExit("Arm FSR2 GLES unsigned SPD image atomic increment is missing")
+          if "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;" not in source:
+              raise SystemExit("Arm FSR2 GLES float literal normalization is missing")
+          if "return fRgb / FfxFloat32x3(ffxMax(" not in source:
+              raise SystemExit("Arm FSR2 GLES scalar-swizzle replacement is missing")
+          if "const FfxFloat32x2 fSampleLocation = fUv * FfxFloat32x2(iTextureSize);" not in source:
+              raise SystemExit("Arm FSR2 GLES float vector conversion is missing")
+          if "return 1.0f / Lmax;" not in source:
+              raise SystemExit("Arm FSR2 GLES float reciprocal normalization is missing")
+          if "fSrcJitteredPos / FfxFloat32x2(RenderSize())" not in source:
+              raise SystemExit("Arm FSR2 GLES render-size float conversion is missing")
+          if "fUv * FfxFloat32x2(iSize)" not in source:
+              raise SystemExit("Arm FSR2 GLES bilinear-size float conversion is missing")
+          if "data.fWeights[0] = (1.0f - fPxFrac.x) * (1.0f - fPxFrac.y);" not in source:
+              raise SystemExit("Arm FSR2 GLES bilinear weight float literals are missing")
+          if "(tex + 0.5f + Jitter()) / FfxFloat32x2(RenderSize())" not in source:
+              raise SystemExit("Arm SPD GLES render-size float conversion is missing")
+          if "index == FfxUInt32(LumaMipLevelToUse())" not in source:
+              raise SystemExit("Arm SPD GLES mip-level signedness conversion is missing")
+          if "index == 5u" not in source or "MipCount() - 1u" not in source:
+              raise SystemExit("Arm SPD GLES unsigned mip-index literals are missing")
+          spd = Path("third_party/ArmASR/include/gpu/spd/ffxm_spd.h").read_text()
+          if "if (localInvocationIndex == 0u)" not in spd:
+              raise SystemExit("Arm SPD GLES unsigned invocation-index comparison is missing")
+          if "(numWorkGroups - 1u)" not in spd:
+              raise SystemExit("Arm SPD GLES unsigned workgroup-count subtraction is missing")
+          if "(1.0f - exp(-DeltaTime() * rate))" not in source:
+              raise SystemExit("Arm SPD GLES float auto-exposure smoothing is missing")
+          path.write_text(source)
+          PY
+          /tmp/arm-asr-gles-translator-test --compute \
+            /tmp/arm-asr-luma-fp32-expanded.glsl \
+            /tmp/arm-asr-luma-fp32-es320.glsl
+          set +e
+          shader_log="$(glslangValidator -S comp /tmp/arm-asr-luma-fp32-es320.glsl 2>&1)"
+          shader_status=$?
+          set -e
+          printf '%s\\n' "$shader_log"
+          if [ "$shader_status" -ne 0 ]; then
+            echo "::group::Exact SPD GLSL compiler context"
+            shader_line="$(printf '%s\\n' "$shader_log" | sed -nE 's/^ERROR: 0:([0-9]+):.*/\1/p' | head -n 1)"
+            if [ -n "$shader_line" ]; then
+              first_line=$((shader_line > 8 ? shader_line - 8 : 1))
+              last_line=$((shader_line + 8))
+              echo "Compiler-reported source line: $shader_line"
+              nl -ba /tmp/arm-asr-luma-fp32-es320.glsl | sed -n "${first_line},${last_line}p"
+            else
+              echo "Could not parse compiler line; showing file tail and preprocessor directives"
+              tail -80 /tmp/arm-asr-luma-fp32-es320.glsl
+            fi
+            echo "::endgroup::"
+            exit "$shader_status"
+          fi
           python3 tools/arm_asr_gles/validate_es_shader.py src/render/shaders/arm_asr_gles/fullscreen.vert
 
       - name: Build Android64 Geode mod

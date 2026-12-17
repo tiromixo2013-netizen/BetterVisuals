@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Apply narrowly scoped GLES 3.2 workarounds to the pinned Arm FSR2 sources.
+
+GLES image load/store does not permit the upstream two-component exposure
+image to be declared as a general read/write rg32f image. Represent the two
+exposure floats as two adjacent R32F texels instead. The helper API remains
+FfxFloat32x2, so the FSR2 algorithm still reads and writes the same two values.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import sys
+
+
+def replace_exact(path: Path, old: str, new: str, expected: int = 1) -> None:
+    source = path.read_text(encoding="utf-8")
+    old_count = source.count(old)
+    new_count = source.count(new)
+    if old_count == expected:
+        path.write_text(source.replace(old, new), encoding="utf-8")
+        return
+    if old_count == 0 and new_count >= expected:
+        return
+    raise RuntimeError(
+        f"{path}: expected {expected} occurrence(s); found old={old_count}, new={new_count}"
+    )
+
+
+def patch_unsigned_workgroup_vector_multipliers(path: Path) -> int:
+    """Make integer literals match the uint type of SPD workgroup coordinates."""
+    source = path.read_text(encoding="utf-8")
+    pattern = re.compile(r"(workGroupID\.(?:xy|x|y)\s*\*\s*)(\d+)(?![A-Za-z0-9_])")
+    patched, count = pattern.subn(lambda match: match.group(1) + match.group(2) + "u", source)
+    if count:
+        path.write_text(patched, encoding="utf-8")
+    elif re.search(r"workGroupID\.(?:xy|x|y)\s*\*\s*\d+(?![A-Za-z0-9_])", source):
+        raise RuntimeError(f"{path}: failed to normalize unsigned workgroup multipliers")
+    return count
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parents[2] / "third_party" / "ArmASR"
+    callbacks = root / "include/gpu/fsr2/ffxm_fsr2_callbacks_glsl.h"
+    fsr2_common = root / "include/gpu/fsr2/ffxm_fsr2_common.h"
+    luma_header = root / "include/gpu/fsr2/ffxm_fsr2_compute_luminance_pyramid.h"
+    spd_header = root / "include/gpu/spd/ffxm_spd.h"
+    fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
+    fsr2_sample = root / "include/gpu/fsr2/ffxm_fsr2_sample.h"
+    upsample_header = root / "include/gpu/fsr2/ffxm_fsr2_upsample.h"
+    reproject_header = root / "include/gpu/fsr2/ffxm_fsr2_reproject.h"
+    accumulate_header = root / "include/gpu/fsr2/ffxm_fsr2_accumulate.h"
+    fsr2_depth_clip = root / "include/gpu/fsr2/ffxm_fsr2_depth_clip.h"
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file():
+        print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
+        return 2
+
+    replace_exact(
+        callbacks,
+        "#if FFXM_SHADER_PLATFORM_GLES_3_2\n"
+        "#define FFXM_UAV_RG_QUALIFIER rg32f\n"
+        "#else\n"
+        "#define FFXM_UAV_RG_QUALIFIER rgba32f\n"
+        "#endif",
+        "#if FFXM_SHADER_PLATFORM_GLES_3_2\n"
+        "#define FFXM_UAV_RG_QUALIFIER rg32f\n"
+        "#define FFXM_UAV_AUTO_EXPOSURE_QUALIFIER r32f\n"
+        "#else\n"
+        "#define FFXM_UAV_RG_QUALIFIER rgba32f\n"
+        "#define FFXM_UAV_AUTO_EXPOSURE_QUALIFIER rgba32f\n"
+        "#endif",
+    )
+    replace_exact(
+        callbacks,
+        "FSR2_BIND_UAV_AUTO_EXPOSURE, FFXM_UAV_RG_QUALIFIER",
+        "FSR2_BIND_UAV_AUTO_EXPOSURE, FFXM_UAV_AUTO_EXPOSURE_QUALIFIER",
+    )
+    # texelFetch coordinates are signed ivec2; the depth-clip path also
+    # samples neighboring pixels using negative offsets at image boundaries.
+    replace_exact(
+        callbacks,
+        "FfxFloat32 LoadTransparencyAndCompositionMask(FfxUInt32x2 iPxPos)",
+        "FfxFloat32 LoadTransparencyAndCompositionMask(FfxInt32x2 iPxPos)",
+    )
+    replace_exact(
+        callbacks,
+        "return imageLoad(rw_auto_exposure, ivec2(0, 0)).xy;",
+        "return FfxFloat32x2(\n"
+        "        imageLoad(rw_auto_exposure, ivec2(0, 0)).x,\n"
+        "        imageLoad(rw_auto_exposure, ivec2(1, 0)).x);",
+    )
+    replace_exact(
+        callbacks,
+        "imageStore(rw_auto_exposure, ivec2(0, 0), vec4(value, 0.0f, 0.0f));",
+        "imageStore(rw_auto_exposure, ivec2(0, 0), vec4(value.x, 0.0f, 0.0f, 0.0f));\n"
+        "    imageStore(rw_auto_exposure, ivec2(1, 0), vec4(value.y, 0.0f, 0.0f, 0.0f));",
+    )
+    replace_exact(
+        callbacks,
+        "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1);",
+        "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u);",
+    )
+    # GLES 3.2 image load/store only accepts the portable image formats
+    # selected below. Keep the image qualifiers and FSR2 internal texture
+    # formats in lockstep; changing only the shader qualifier would make
+    # glBindImageTexture incompatible with the underlying texture storage.
+    for old, new in (
+        ("binding = FSR2_BIND_UAV_DILATED_MOTION_VECTORS, rg16f",
+         "binding = FSR2_BIND_UAV_DILATED_MOTION_VECTORS, rgba16f"),
+        ("binding = FSR2_BIND_UAV_DILATED_DEPTH, r16f",
+         "binding = FSR2_BIND_UAV_DILATED_DEPTH, r32f"),
+        ("binding = FSR2_BIND_UAV_LOCK_STATUS, rg16f",
+         "binding = FSR2_BIND_UAV_LOCK_STATUS, rgba16f"),
+        ("binding = FSR2_BIND_UAV_LOCK_INPUT_LUMA, r16f",
+         "binding = FSR2_BIND_UAV_LOCK_INPUT_LUMA, r32f"),
+        ("binding = FSR2_BIND_UAV_NEW_LOCKS, r8)",
+         "binding = FSR2_BIND_UAV_NEW_LOCKS, r32f)"),
+        ("binding = FSR2_BIND_UAV_PREPARED_INPUT_COLOR, rgba16)",
+         "binding = FSR2_BIND_UAV_PREPARED_INPUT_COLOR, rgba16f)"),
+        ("binding = FSR2_BIND_UAV_EXPOSURE_MIP_LUMA_CHANGE, r16f",
+         "binding = FSR2_BIND_UAV_EXPOSURE_MIP_LUMA_CHANGE, r32f"),
+        ("binding = FSR2_BIND_UAV_EXPOSURE_MIP_5, r16f",
+         "binding = FSR2_BIND_UAV_EXPOSURE_MIP_5, r32f"),
+        ("binding = FSR2_BIND_UAV_DILATED_REACTIVE_MASKS, rg8",
+         "binding = FSR2_BIND_UAV_DILATED_REACTIVE_MASKS, rgba8"),
+    ):
+        replace_exact(callbacks, old, new)
+
+    # Both Lanczos permutations share this count with signed GLSL loop indices.
+    replace_exact(
+        upsample_header,
+        "FFXM_STATIC const FfxUInt32 iLanczos2SampleCount = 16;",
+        "FFXM_STATIC const FfxInt32 iLanczos2SampleCount = 16;",
+    )
+
+    replace_exact(
+        upsample_header,
+        "FfxFloat32x2 fSrcSampleOffsetBiased = fSrcSampleOffset * fKernelWeight.xx;",
+        "FfxFloat32x2 fSrcSampleOffsetBiased = fSrcSampleOffset * FfxFloat32x2(fKernelWeight);",
+    )
+    replace_exact(
+        upsample_header,
+        "FFXM_MIN16_F2 fSrcSampleOffsetBiased = fSrcSampleOffset * fKernelWeight.xx;",
+        "FFXM_MIN16_F2 fSrcSampleOffsetBiased = fSrcSampleOffset * FFXM_MIN16_F2(fKernelWeight);",
+    )
+
+    # GLSL ES 3.20 does not support C-style aggregate initialization for structs.
+    # Preserve the two LockState defaults explicitly using the declared field names.
+    replace_exact(
+        reproject_header,
+        "LockState state = { FFXM_FALSE, FFXM_FALSE };",
+        "LockState state;\n"
+        "    state.NewLock = FFXM_FALSE;\n"
+        "    state.WasLockedPrevFrame = FFXM_FALSE;",
+        expected=2,
+    )
+    # GLSL ES conditional expressions require both branches to have the same scalar type.
+    # The lock intensity is float, so its zero fallback must be a float literal.
+    replace_exact(
+        reproject_header,
+        "FfxFloat32 fInPlaceLockLifetime = state.NewLock ? fNewLockIntensity : 0;",
+        "FfxFloat32 fInPlaceLockLifetime = state.NewLock ? fNewLockIntensity : 0.0f;",
+    )
+    # DisplaySize() is an integer vector in the upstream API; velocity is float.
+    # Convert dimensions before multiplying in the temporal accumulation pass.
+    replace_exact(
+        accumulate_header,
+        "return length(fMotionVector * DisplaySize());",
+        "return length(fMotionVector * FfxFloat32x2(DisplaySize()));",
+    )
+    replace_exact(
+        accumulate_header,
+        "LockState lockState = { FFXM_FALSE , FFXM_FALSE };",
+        "LockState lockState;\n"
+        "    lockState.NewLock = FFXM_FALSE;\n"
+        "    lockState.WasLockedPrevFrame = FFXM_FALSE;",
+    )
+    replace_exact(
+        accumulate_header,
+        "FfxFloat32x2 fLockStatus32 = {fLockStatus.x, fLockStatus.y};",
+        "FfxFloat32x2 fLockStatus32 = FfxFloat32x2(fLockStatus.x, fLockStatus.y);",
+    )
+
+    # RenderSize() is an integer vector in the pinned FSR2 source. GLES
+    # rejects integer-vector / float-scalar arithmetic, so convert before
+    # dividing and retain the integer mip dimensions afterward.
+    mip_size_old = "FfxInt32x2 iMipRenderSize = FfxInt32x2(RenderSize() / fDiv);"
+    mip_size_new = "FfxInt32x2 iMipRenderSize = FfxInt32x2(FfxFloat32x2(RenderSize()) / fDiv);"
+    mip_size_old_count = 0
+    mip_size_new_count = 0
+    for header in (root / "include/gpu/fsr2").glob("*.h"):
+        header_source = header.read_text(encoding="utf-8")
+        old_count = header_source.count(mip_size_old)
+        new_count = header_source.count(mip_size_new)
+        mip_size_old_count += old_count
+        mip_size_new_count += new_count
+        if old_count:
+            header.write_text(header_source.replace(mip_size_old, mip_size_new), encoding="utf-8")
+    if mip_size_old_count not in (0, 1) or (mip_size_old_count == 0 and mip_size_new_count != 1):
+        raise RuntimeError(
+            "Expected exactly one FSR2 mip render-size division; "
+            f"found old={mip_size_old_count}, new={mip_size_new_count}"
+        )
+
+    sample_source = fsr2_sample.read_text(encoding="utf-8")
+    for sample_type in ("FfxFloat32x4", "FFXM_MIN16_F4"):
+        deringing_marker = f"const {sample_type} fDeringingSamples[4] = {{"
+        while deringing_marker in sample_source:
+            marker_start = sample_source.index(deringing_marker)
+            declaration_start = sample_source.rfind("\n", 0, marker_start) + 1
+            declaration_indent = sample_source[declaration_start:marker_start]
+            declaration_end = sample_source.find("};", marker_start)
+            if declaration_end < 0:
+                raise RuntimeError(f"{fsr2_sample}: unterminated deringing array initializer")
+            declaration_end += 2
+            deringing_replacement = (
+                declaration_indent + f"{sample_type} fDeringingSamples[4];\n"
+                + declaration_indent + "fDeringingSamples[0] = Samples.fColor11;\n"
+                + declaration_indent + "fDeringingSamples[1] = Samples.fColor21;\n"
+                + declaration_indent + "fDeringingSamples[2] = Samples.fColor12;\n"
+                + declaration_indent + "fDeringingSamples[3] = Samples.fColor22;"
+            )
+            if declaration_end < len(sample_source) and sample_source[declaration_end] == "\n":
+                declaration_end += 1
+            sample_source = (
+                sample_source[:declaration_start]
+                + deringing_replacement
+                + sample_source[declaration_end:]
+            )
+    if "fDeringingSamples[4] = {" in sample_source:
+        raise RuntimeError(f"{fsr2_sample}: unsupported deringing array initializer remains")
+    fsr2_sample.write_text(sample_source, encoding="utf-8")
+    replace_exact(
+        fsr2_depth_clip,
+        "const FfxFloat32x3 fCenter = GetViewSpacePosition(FfxInt32x2(RenderSize() * 0.5f), RenderSize(), fPlaneDepth);",
+        "const FfxFloat32x3 fCenter = GetViewSpacePosition(FfxInt32x2(FfxFloat32x2(RenderSize()) * 0.5f), RenderSize(), fPlaneDepth);",
+    )
+    replace_exact(
+        fsr2_depth_clip,
+        "return (fWeightSum > 0) ? ffxSaturate(1.0f - fDepth / fWeightSum) : 0.0f;",
+        "return (fWeightSum > 0.0f) ? ffxSaturate(1.0f - fDepth / fWeightSum) : 0.0f;",
+    )
+    replace_exact(
+        fsr2_depth_clip,
+        "FfxFloat32 fNucleusVelocityLr = length(fMotionVectorNucleus * RenderSize());",
+        "FfxFloat32 fNucleusVelocityLr = length(fMotionVectorNucleus * FfxFloat32x2(RenderSize()));",
+    )
+    replace_exact(
+        fsr2_depth_clip,
+        "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();",
+        "FfxFloat32x2 fUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+    )
+    replace_exact(
+        fsr2_depth_clip,
+        "float fPxDistance = length(fMotionVector * DisplaySize());",
+        "float fPxDistance = length(fMotionVector * FfxFloat32x2(DisplaySize()));",
+    )
+    replace_exact(
+        fsr2_depth_clip,
+        "return fPxDistance > 1.0f ? ffxLerp(0.0f, 1.0f - ffxSaturate(length(fPrevMotionVector) / length(fMotionVector)), ffxSaturate(ffxPow(fPxDistance / 20.0f, 3.0f))) : 0;",
+        "return fPxDistance > 1.0f ? ffxLerp(0.0f, 1.0f - ffxSaturate(length(fPrevMotionVector) / length(fMotionVector)), ffxSaturate(ffxPow(fPxDistance / 20.0f, 3.0f))) : 0.0f;",
+    )
+    replace_exact(
+        fsr2_common,
+        "return m != 0 ? ffxMin(v0, v1) / m : 0;",
+        "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;",
+    )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / (ffxMax(ffxMax(0.f, fRgb.r), ffxMax(fRgb.g, fRgb.b)) + 1.f).xxx;",
+        "return fRgb / FfxFloat32x3(ffxMax(ffxMax(0.f, fRgb.r), ffxMax(fRgb.g, fRgb.b)) + 1.f);",
+    )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / ffxMax(FSR2_TONEMAP_EPSILON, 1.f - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))).xxx;",
+        "return fRgb / FfxFloat32x3(ffxMax(FSR2_TONEMAP_EPSILON, 1.f - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))));",
+    )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / (ffxMax(ffxMax(FFXM_MIN16_F(0.f), fRgb.r), ffxMax(fRgb.g, fRgb.b)) + FFXM_MIN16_F(1.f)).xxx;",
+        "return fRgb / FFXM_MIN16_F3(ffxMax(ffxMax(FFXM_MIN16_F(0.f), fRgb.r), ffxMax(fRgb.g, fRgb.b)) + FFXM_MIN16_F(1.f));",
+    )
+    replace_exact(
+        fsr2_common,
+        "return fRgb / ffxMax(FFXM_MIN16_F(FSR2_TONEMAP_EPSILON), FFXM_MIN16_F(1.f) - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))).xxx;",
+        "return fRgb / FFXM_MIN16_F3(ffxMax(FFXM_MIN16_F(FSR2_TONEMAP_EPSILON), FFXM_MIN16_F(1.f) - ffxMax(fRgb.r, ffxMax(fRgb.g, fRgb.b))));",
+    )
+    replace_exact(
+        fsr2_common,
+        "const FfxFloat32x2 fSampleLocation = fUv * iTextureSize;",
+        "const FfxFloat32x2 fSampleLocation = fUv * FfxFloat32x2(iTextureSize);",
+    )
+    replace_exact(
+        fsr2_common,
+        "return 1 / Lmax;",
+        "return 1.0f / Lmax;",
+    )
+    replace_exact(
+        fsr2_common,
+        "FfxFloat32x2 fLrPosInHr = (fSrcJitteredPos / RenderSize()) * DisplaySize();",
+        "FfxFloat32x2 fLrPosInHr = (fSrcJitteredPos / FfxFloat32x2(RenderSize())) * FfxFloat32x2(DisplaySize());",
+    )
+    replace_exact(
+        fsr2_common,
+        "FfxFloat32x2 fPxSample = (fUv * iSize) - FfxFloat32x2(0.5f, 0.5f);",
+        "FfxFloat32x2 fPxSample = (fUv * FfxFloat32x2(iSize)) - FfxFloat32x2(0.5f, 0.5f);",
+    )
+    replace_exact(
+        fsr2_common,
+        "data.fWeights[0] = (1 - fPxFrac.x) * (1 - fPxFrac.y);",
+        "data.fWeights[0] = (1.0f - fPxFrac.x) * (1.0f - fPxFrac.y);",
+    )
+    replace_exact(
+        fsr2_common,
+        "data.fWeights[1] = (fPxFrac.x) * (1 - fPxFrac.y);",
+        "data.fWeights[1] = (fPxFrac.x) * (1.0f - fPxFrac.y);",
+    )
+    replace_exact(
+        fsr2_common,
+        "data.fWeights[2] = (1 - fPxFrac.x) * (fPxFrac.y);",
+        "data.fWeights[2] = (1.0f - fPxFrac.x) * (fPxFrac.y);",
+    )
+    replace_exact(
+        luma_header,
+        "FfxFloat32x2 fUv = (tex + 0.5f + Jitter()) / RenderSize();",
+        "FfxFloat32x2 fUv = (tex + 0.5f + Jitter()) / FfxFloat32x2(RenderSize());",
+    )
+    replace_exact(
+        luma_header,
+        "index == LumaMipLevelToUse()",
+        "index == FfxUInt32(LumaMipLevelToUse())",
+        expected=2,
+    )
+    replace_exact(luma_header, "index == 5", "index == 5u", expected=2)
+    replace_exact(luma_header, "MipCount() - 1", "MipCount() - 1u", expected=2)
+    replace_exact(
+        luma_header,
+        "(1 - exp(-DeltaTime() * rate))",
+        "(1.0f - exp(-DeltaTime() * rate))",
+        expected=2,
+    )
+    replace_exact(
+        spd_header,
+        "if (localInvocationIndex == 0)",
+        "if (localInvocationIndex == 0u)",
+    )
+    replace_exact(
+        spd_header,
+        "(numWorkGroups - 1)",
+        "(numWorkGroups - 1u)",
+    )
+    patched_multipliers = patch_unsigned_workgroup_vector_multipliers(spd_header)
+    print(f"Normalized {patched_multipliers} SPD uint-vector multiplier literal(s)")
+
+    # Match the portable GLES image formats used by the callback shader
+    # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
+    # R32F; the two-channel reactive mask uses RGBA8 storage.
+    replace_exact(
+        fsr2_cpp,
+        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
+        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\n"
+        "    const FfxmSurfaceFormat formatRG8Workaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM : FFXM_SURFACE_FORMAT_R8G8_UNORM;",
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R16G16_FLOAT, contextDescription",
+        "formatRG16FWorkaround, contextDescription",
+        expected=6,
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R16_FLOAT, contextDescription->maxRenderSize.width",
+        "formatR16FWorkaround, contextDescription->maxRenderSize.width",
+        expected=1,
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R8G8_UNORM, contextDescription",
+        "formatRG8Workaround, contextDescription",
+        expected=2,
+    )
+    replace_exact(
+        fsr2_cpp,
+        "FFXM_SURFACE_FORMAT_R8_UNORM, contextDescription->maxRenderSize.width",
+        "formatR8Workaround, contextDescription->maxRenderSize.width",
+        expected=2,
+    )
+
+    fsr2_source = fsr2_cpp.read_text(encoding="utf-8")
+    declaration = "const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
+    declaration_count = fsr2_source.count(declaration)
+    if declaration_count == 0:
+        old_format = (
+            "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
+            "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;"
+        )
+        new_format = old_format + (
+            "\n    const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
+            "FFXM_SURFACE_FORMAT_R32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;"
+        )
+        if fsr2_source.count(old_format) != 1:
+            raise RuntimeError(
+                f"{fsr2_cpp}: expected one formatRG16FWorkaround declaration "
+                f"before inserting auto-exposure format; found {fsr2_source.count(old_format)}"
+            )
+        fsr2_source = fsr2_source.replace(old_format, new_format)
+        fsr2_cpp.write_text(fsr2_source, encoding="utf-8")
+    elif declaration_count != 1:
+        raise RuntimeError(
+            f"{fsr2_cpp}: expected at most one formatAutoExposureWorkaround declaration; "
+            f"found {declaration_count}"
+        )
+
+    old_resource = "formatRG16FWorkaround, 1, 1, 1, FFXM_RESOURCE_FLAGS_NONE"
+    new_resource = "formatAutoExposureWorkaround, (isOpenGLES ? 2u : 1u), 1, 1, FFXM_RESOURCE_FLAGS_NONE"
+    old_count = fsr2_source.count(old_resource)
+    new_count = fsr2_source.count(new_resource)
+    if old_count == 2:
+        fsr2_cpp.write_text(fsr2_source.replace(old_resource, new_resource), encoding="utf-8")
+    elif old_count == 0 and new_count == 2:
+        pass
+    else:
+        raise RuntimeError(
+            f"{fsr2_cpp}: expected 2 auto-exposure resource declarations; "
+            f"found old={old_count}, new={new_count}"
+        )
+
+    print("Applied Arm FSR2 GLES R32F two-texel auto-exposure workaround")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
