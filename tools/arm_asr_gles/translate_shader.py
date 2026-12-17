@@ -102,14 +102,42 @@ def translate(source: str) -> tuple[str, dict]:
     if match:
         helper = match.group(1).replace("bitfieldInsert", "ffxBitfieldInsertU32", 1)
         src = src[:match.start()] + "__FFXM_BITFIELD_INSERT_HELPER__" + src[match.end():]
-        src = re.sub(r"\bbitfieldInsert\s*\(", "ffxBitfieldInsertU32(", src)
-        # The native GLSL built-in has four arguments; only the Arm wrapper
-        # has three. Restore four-argument calls inside the renamed helper.
-        src = re.sub(
-            r"ffxBitfieldInsertU32\(([^(),]+),\s*([^(),]+),\s*([^(),]+),\s*([^(),]+)\)",
-            r"bitfieldInsert(\1, \2, \3, \4)",
-            src,
-        )
+        # Rename only three-argument calls. The upstream header also calls the
+        # native four-argument GLSL bitfieldInsert from bitfieldInsertMask(),
+        # with nested casts such as FfxInt32(bits); a flat regex misclassifies it.
+        def rename_three_argument_calls(text):
+            token = re.compile(r"\bbitfieldInsert\s*\(")
+            pieces = []
+            cursor = 0
+            while True:
+                call = token.search(text, cursor)
+                if not call:
+                    pieces.append(text[cursor:])
+                    break
+                open_paren = text.find("(", call.start())
+                depth = 0
+                commas = 0
+                close_paren = None
+                for index in range(open_paren, len(text)):
+                    char = text[index]
+                    if char == "(":
+                        depth += 1
+                    elif char == ")":
+                        depth -= 1
+                        if depth == 0:
+                            close_paren = index
+                            break
+                    elif char == "," and depth == 1:
+                        commas += 1
+                if close_paren is None:
+                    raise TranslationError("unbalanced bitfieldInsert call")
+                pieces.append(text[cursor:call.start()])
+                name = "ffxBitfieldInsertU32" if commas == 2 else "bitfieldInsert"
+                pieces.append(name + text[open_paren:close_paren + 1])
+                cursor = close_paren + 1
+            return "".join(pieces)
+
+        src = rename_three_argument_calls(src)
         src = src.replace("__FFXM_BITFIELD_INSERT_HELPER__", helper)
 
     textures = {}
