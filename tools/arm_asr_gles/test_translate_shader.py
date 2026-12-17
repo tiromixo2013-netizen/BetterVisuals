@@ -116,5 +116,24 @@ void main() { uvec4 v = texelFetch(depthTex, ivec2(0), 0); }
         with self.assertRaisesRegex(TranslationError, "descriptor-set"):
             translate("#version 450\nlayout(set = 2, binding = 0) uniform sampler2D x;\n")
 
+    def test_upstream_arm_bitfield_insert_mask_keeps_native_four_argument_call(self):
+        source = """#version 450
+FfxUInt32 bitfieldInsert(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 mask)
+{
+    return (ins & mask) | (src & (~mask));
+}
+FfxUInt32 bitfieldInsertMask(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 bits)
+{
+    return bitfieldInsert(src, ins, 0, FfxInt32(bits));
+}
+void main() {
+    uint value = bitfieldInsert(7u, 1u, 2u);
+}
+"""
+        out, _ = translate(source)
+        self.assertIn("FfxUInt32 ffxBitfieldInsertU32(", out)
+        self.assertIn("return bitfieldInsert(src, ins, 0, FfxInt32(bits));", out)
+        self.assertIn("uint value = ffxBitfieldInsertU32(7u, 1u, 2u);", out)
+
 if __name__ == "__main__":
     unittest.main()
