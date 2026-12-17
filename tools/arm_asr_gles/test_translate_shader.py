@@ -134,7 +134,7 @@ void main() {}
 """
         out, _ = translate(source)
         self.assertIn("return m != 0.0 ?", out)
-        self.assertIn(": 0.0;", out)
+        self.assertRegex(out, r":\\s+0\\.0;")
 
     def test_runtime_ffx_initializer_is_not_const_in_gles(self):
         source = """#version 450
