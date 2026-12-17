@@ -46,7 +46,8 @@ def main() -> int:
     luma_header = root / "include/gpu/fsr2/ffxm_fsr2_compute_luminance_pyramid.h"
     spd_header = root / "include/gpu/spd/ffxm_spd.h"
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file():
+    depth_clip_shader = root / "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_depth_clip_pass_fs.glsl"
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not depth_clip_shader.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -87,6 +88,20 @@ def main() -> int:
         callbacks,
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1);",
         "imageAtomicAdd(rw_spd_global_atomic, ivec2(0, 0), 1u);",
+    )
+    replace_exact(
+        depth_clip_shader,
+        "     FfxFloat32x4 fDeringingSamples[4] = {\\n"
+        "        Samples.fColor11,\\n"
+        "        Samples.fColor21,\\n"
+        "        Samples.fColor12,\\n"
+        "        Samples.fColor22,\\n"
+        "    };",
+        "     FfxFloat32x4 fDeringingSamples[4];\\n"
+        "     fDeringingSamples[0] = Samples.fColor11;\\n"
+        "     fDeringingSamples[1] = Samples.fColor21;\\n"
+        "     fDeringingSamples[2] = Samples.fColor12;\\n"
+        "     fDeringingSamples[3] = Samples.fColor22;",
     )
     replace_exact(
         fsr2_common,
