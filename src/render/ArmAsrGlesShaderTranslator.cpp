@@ -22,6 +22,26 @@ bool hasToken(std::string_view source, std::string_view token) {
     return source.find(token) != std::string_view::npos;
 }
 
+bool lowerUnsignedBitfieldExtractWrapper(std::string& source) {
+    const std::regex wrapperDeclaration(
+        R"(\bFfxUInt32\s+bitfieldExtract\s*\()");
+    if (!std::regex_search(source, wrapperDeclaration)) return true;
+
+    const std::regex call(R"(\bbitfieldExtract\s*\()");
+    source = std::regex_replace(source, call, "ffxmBitfieldExtract(");
+
+    const std::regex builtinCall(
+        R"(return\s+ffxmBitfieldExtract\s*\(\s*src\s*,\s*FfxInt32\s*\(\s*off\s*\)\s*,\s*FfxInt32\s*\(\s*bits\s*\)\s*\)\s*;)");
+    std::size_t const restored = static_cast<std::size_t>(
+        std::distance(
+            std::sregex_iterator(source.begin(), source.end(), builtinCall),
+            std::sregex_iterator()));
+    if (restored != 1) return false;
+    source = std::regex_replace(source, builtinCall,
+        "return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));");
+    return !std::regex_search(source, wrapperDeclaration);
+}
+
 // GLSL ES does not implement token-pasting. Expanded Arm headers can carry
 // HLSL-only typedef macros whose bodies span backslash-continued lines.
 // Treat the entire logical #define as one unit so continuation lines are
@@ -229,6 +249,10 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // so neutralize only the remaining #define lines after lowering the one
     // active FSR2 Lanczos selector above.
     source = neutralizeMacroTokenPasting(std::move(source));
+    if (!lowerUnsignedBitfieldExtractWrapper(source)) {
+        result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
+        return result;
+    }
     const auto remainingPaste = source.find("##");
     if (remainingPaste != std::string::npos) {
         const auto lineStart = source.rfind(static_cast<char>(10), remainingPaste);
@@ -260,6 +284,10 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \t]*:[ \t]*require[ \t]*$)",
         std::regex_constants::multiline);
     source = std::regex_replace(source, removableExtensions, "");
+    if (!lowerUnsignedBitfieldExtractWrapper(source)) {
+        result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
+        return result;
+    }
 
     std::unordered_map<std::string, std::string> textureTypes;
     std::regex const textureDeclaration(
