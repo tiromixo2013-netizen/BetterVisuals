@@ -18,6 +18,11 @@ int main() {
     assert(luminance);
     assert(luminance->stage == ArmAsrGlesProgramStage::Compute);
 
+    auto const* lock = ArmAsrGlesShaderCatalog::find(
+        arm::FFXM_EFFECT_FSR2, Pass::FFXM_FSR2_PASS_LOCK);
+    assert(lock);
+    assert(lock->stage == ArmAsrGlesProgramStage::Compute);
+
     auto const* sharpen = ArmAsrGlesShaderCatalog::find(
         arm::FFXM_EFFECT_FSR2, Pass::FFXM_FSR2_PASS_ACCUMULATE_SHARPEN);
     assert(sharpen);
