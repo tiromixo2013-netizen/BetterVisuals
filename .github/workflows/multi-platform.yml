@@ -42,6 +42,26 @@ jobs:
               --reflection "/tmp/${shader}_reflection.json"
           done
 
+      - name: Compile translated shaders as GLSL ES 3.20
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+          for shader in \
+            ffxm_fsr2_reconstruct_previous_depth_pass_fs \
+            ffxm_fsr2_depth_clip_pass_fs \
+            ffxm_fsr2_lock_pass \
+            ffxm_fsr2_compute_luminance_pyramid_pass \
+            ffxm_fsr2_accumulate_pass_fs \
+            ffxm_fsr2_rcas_pass_fs \
+            ffxm_fsr2_vs
+          do
+            stage=frag
+            if [[ "$shader" == *_vs ]]; then stage=vert; fi
+            echo "Compiling $shader as GLES 3.20 ($stage)"
+            glslangValidator -S "$stage" --glsl-version 320es "/tmp/${shader}_gles.glsl"
+          done
+
   build:
     needs: validate
     strategy:
