@@ -228,7 +228,7 @@ def translate(source: str) -> tuple[str, dict]:
             raise TranslationError(f"sampler numeric type mismatch for {texture}")
         variant = "point" if state == "s_PointClamp" else "linear"
         uses.setdefault(texture, set()).add(variant)
-        return f"{sampler_type}({texture}__{variant})"
+        return f"{texture}__{variant}"
     src = SAMPLER_CALL_RE.sub(sampler_call, src)
 
     # texelFetch/textureSize use the same image but do not depend on filtering.
