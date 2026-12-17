@@ -24,17 +24,17 @@ bool hasToken(std::string_view source, std::string_view token) {
 }
 
 bool lowerUnsignedBitfieldInsertWrapper(std::string& source) {
-    const std::regex wrapperDeclaration(
-        R"(\bFfxUInt32\s+bitfieldInsert\s*\()");
-    if (!std::regex_search(source, wrapperDeclaration)) return true;
-
-    const std::regex call(R"(\bbitfieldInsert\s*\()");
+    // Arm's compatibility wrapper has exactly three arguments. GLES already
+    // provides a four-argument bitfieldInsert built-in; calls such as the one
+    // inside bitfieldInsertMask must remain untouched.
+    const std::regex threeArgumentCall(
+        R"(\bbitfieldInsert\s*\(\s*[^(),]+\s*,\s*[^(),]+\s*,\s*[^(),]+\s*\))");
     auto const count = static_cast<std::size_t>(
         std::distance(
-            std::sregex_iterator(source.begin(), source.end(), call),
+            std::sregex_iterator(source.begin(), source.end(), threeArgumentCall),
             std::sregex_iterator()));
-    if (count < 1) return false;
-    source = std::regex_replace(source, call, "ffxmBitfieldInsert(");
+    if (count == 0) return true;
+    source = std::regex_replace(source, threeArgumentCall, "ffxmBitfieldInsert(");
     return source.find("FfxUInt32 ffxmBitfieldInsert(") != std::string::npos &&
         source.find("FfxUInt32 bitfieldInsert(") == std::string::npos;
 }
