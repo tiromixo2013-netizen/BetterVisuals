@@ -113,7 +113,7 @@ jobs:
               import re
               array_pattern = re.compile(r"(FfxInt32x2 iSampleOffsets\[9\]\s*=\s*)\{\s*(.*?)\s*\};", re.S)
               source, count = array_pattern.subn(
-                  lambda match: match.group(1) + "FfxInt32x2[9](\n" + match.group(2) + "\n);",
+                  lambda match: match.group(1) + "FfxInt32x2[9](\n" + re.sub(r",\\s*$", "", match.group(2)) + "\n);",
                   source,
               )
               if count != 1:
