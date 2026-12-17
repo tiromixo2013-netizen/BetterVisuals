@@ -71,6 +71,13 @@ def translate(source: str) -> tuple[str, dict]:
     # Arm FSR2 half-pack/unpack semantics through packHalf2x16/unpackHalf2x16,
     # but use native float vectors for intermediate arithmetic on GLES.
     src = re.sub(r"\bfloat16_t\b", "float", src)
+    # GLES 3.2 has no core 16-bit integer arithmetic types. Widen these
+    # arithmetic types to 32-bit equivalents; packed storage is handled
+    # separately by explicit pack/unpack operations.
+    src = re.sub(r"\buint16_t\b", "uint", src)
+    src = re.sub(r"\bint16_t\b", "int", src)
+    src = re.sub(r"\bu16vec([234])\b", r"uvec\1", src)
+    src = re.sub(r"\bi16vec([234])\b", r"ivec\1", src)
     src = re.sub(r"\bf16vec([234])\b", r"vec\1", src)
     src = re.sub(r"\bf16mat([234])(?:x([234]))?\b", lambda m: "mat" + m.group(1) + (("x" + m.group(2)) if m.group(2) else ""), src)
 
