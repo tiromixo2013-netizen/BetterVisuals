@@ -153,13 +153,13 @@ bool stripDescriptorLayouts(std::string& source) {
 // extension and must not leak into shaders selected for the baseline path.
 void forceFp32Gles(std::string& source) {
     const std::regex halfDefine(
-        R"(^[ \\t]*#define[ \\t]+FFXM_HALF(?:[ \\t]+[01])?[ \\t]*$)",
+        R"(^[ \t]*#define[ \t]+FFXM_HALF(?:[ \t]+[01])?[ \t]*$)",
         std::regex_constants::multiline);
     if (std::regex_search(source, halfDefine)) {
         source = std::regex_replace(source, halfDefine, "#define FFXM_HALF 0");
         return;
     }
-    const auto versionEnd = source.find('\\n', source.find("#version 320 es"));
+    const auto versionEnd = source.find('\n', source.find("#version 320 es"));
     if (versionEnd != std::string::npos)
         source.insert(versionEnd + 1, "#define FFXM_HALF 0\\n");
 }
