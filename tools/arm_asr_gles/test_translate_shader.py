@@ -13,6 +13,16 @@ void main() {}
         self.assertEqual(out.count("ffxFract("), 1)
         self.assertIn("float ffxFract(float x)", out)
 
+    def test_half_ffx_lerp_overloads_do_not_collide_after_widening(self):
+        source = """#version 450
+vec2 ffxLerp(vec2 a, vec2 b, float t) { return mix(a, b, t); }
+f16vec2 ffxLerp(f16vec2 a, f16vec2 b, float16_t t) { return mix(a, b, t); }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertEqual(out.count("ffxLerp("), 1)
+        self.assertIn("vec2 ffxLerp(vec2 a, vec2 b, float t)", out)
+
     def test_int16_arithmetic_types_lower_to_gles_32bit_types(self):
         source = """#version 450
 int16_t a; uint16_t b;
