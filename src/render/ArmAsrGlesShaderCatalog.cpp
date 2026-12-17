@@ -9,7 +9,7 @@ namespace {
 using Pass = arm::FfxmFsr2Pass;
 using Stage = ArmAsrGlesProgramStage;
 
-constexpr std::array<ArmAsrGlesShaderEntry, 8> kEntries{{
+template <std::size_t N>\nconstexpr std::string_view sourceView(const char (&source)[N]) {\n    return {source, N - 1};\n}\n\nconstexpr std::array<ArmAsrGlesShaderEntry, 8> kEntries{{
     {Pass::FFXM_FSR2_PASS_DEPTH_CLIP, Stage::Fragment,
      "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_depth_clip_pass_fs.glsl", "depth-clip"},
     {Pass::FFXM_FSR2_PASS_RECONSTRUCT_PREVIOUS_DEPTH, Stage::Fragment,
@@ -45,19 +45,19 @@ std::size_t ArmAsrGlesShaderCatalog::size() {
 
 std::string_view ArmAsrGlesShaderCatalog::source(
     ArmAsrGlesShaderEntry const& entry) {
-    if (entry.label == "depth-clip") return generated::kDepthClip;
-    if (entry.label == "reconstruct-previous-depth") return generated::kReconstructPreviousDepth;
-    if (entry.label == "lock") return generated::kLock;
+    if (entry.label == "depth-clip") return sourceView(generated::kDepthClip);
+    if (entry.label == "reconstruct-previous-depth") return sourceView(generated::kReconstructPreviousDepth);
+    if (entry.label == "lock") return sourceView(generated::kLock);
     if (entry.label == "accumulate" || entry.label == "accumulate-sharpen")
-        return generated::kAccumulate;
-    if (entry.label == "rcas") return generated::kRcas;
-    if (entry.label == "compute-luminance-pyramid") return generated::kLuminancePyramid;
-    if (entry.label == "generate-reactive") return generated::kGenerateReactive;
+        return sourceView(generated::kAccumulate);
+    if (entry.label == "rcas") return sourceView(generated::kRcas);
+    if (entry.label == "compute-luminance-pyramid") return sourceView(generated::kLuminancePyramid);
+    if (entry.label == "generate-reactive") return sourceView(generated::kGenerateReactive);
     return {};
 }
 
 std::string_view ArmAsrGlesShaderCatalog::fullscreenVertexSource() {
-    return generated::kFullscreenVertex;
+    return sourceView(generated::kFullscreenVertex);
 }
 
 } // namespace bv::render
