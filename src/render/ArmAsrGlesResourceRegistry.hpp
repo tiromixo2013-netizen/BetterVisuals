@@ -55,7 +55,9 @@ public:
     ArmAsrGlesResourceRegistry& operator=(ArmAsrGlesResourceRegistry const&) = delete;
     ~ArmAsrGlesResourceRegistry();
 
-    ArmAsrResourceHandle create(const ArmAsrGlesResourceDesc& desc);
+    ArmAsrResourceHandle create(const ArmAsrGlesResourceDesc& desc,
+                                const void* initialData = nullptr,
+                                std::size_t initialDataSize = 0);
     ArmAsrResourceHandle registerExternal(
         const ArmAsrGlesResourceDesc& desc, GLuint object);
     const ArmAsrGlesResource* find(ArmAsrResourceHandle handle) const;
