@@ -59,6 +59,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y glslang-tools
 
+          # Patch the pinned upstream common header before any fragment or compute
+          # entrypoint is expanded; otherwise fragment compilation sees the original
+          # float-versus-integer comparison in MinDividedByMax.
+          python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
+
           # Translate and compile upstream fragment entrypoints. GLES 3.2
           # supports fragment image load/store; the adapter keeps image formats
           # and access qualifiers while removing Vulkan descriptor sets.
@@ -95,7 +100,6 @@ jobs:
             fi
           done
 
-          python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
           python3 - <<'PY'
           from pathlib import Path
           import re
