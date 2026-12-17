@@ -71,7 +71,7 @@ def translate(source: str) -> tuple[str, dict]:
 
     # texelFetch/textureSize use the same image but do not depend on filtering.
     for texture, info in textures.items():
-        direct = re.search(r"\b(?:texelFetch|textureSize|imageSize)\s*\(\s*" + re.escape(texture) + r"\s*,", src)
+        direct = re.search(r"\b(?:texelFetch|textureSize|imageSize)\s*\(\s*" + re.escape(texture) + r"\s*(?:,|\))", src)
         if direct:
             uses.setdefault(texture, set()).add("point")
 
@@ -88,7 +88,7 @@ def translate(source: str) -> tuple[str, dict]:
             declarations.append(f"layout(binding = {next_unit}) uniform {sampler_base} {uniform};")
             reflection["textures"][texture][variant] = {"uniform": uniform, "texture_unit": next_unit}
             # Replace raw texture argument in non-constructor fetch calls.
-            src = re.sub(r"(\b(?:texelFetch|textureSize|imageSize)\s*\(\s*)" + re.escape(texture) + r"(\s*,)",
+            src = re.sub(r"(\b(?:texelFetch|textureSize|imageSize)\s*\(\s*)" + re.escape(texture) + r"(\s*(?:,|\)))",
                          rf"\1{uniform}\2", src)
             next_unit += 1
 
