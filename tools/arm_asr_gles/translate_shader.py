@@ -93,9 +93,9 @@ def translate(source: str) -> tuple[str, dict]:
     # it calls the native four-argument GLSL built-in.
     uint_bitfield_insert_wrapper = re.compile(
         r"((?:FfxUInt32|uint)\s+bitfieldInsert\s*\(\s*"
-        r"(?:FfxUInt32|uint)\s+src\s*,\s*"
-        r"(?:FfxUInt32|uint)\s+ins\s*,\s*"
-        r"(?:FfxUInt32|uint)\s+mask\s*\)\s*\{[^{}]*\})",
+        r"(?:FfxUInt32|uint)\s+\w+\s*,\s*"
+        r"(?:FfxUInt32|uint)\s+\w+\s*,\s*"
+        r"(?:FfxUInt32|uint)\s+\w+\s*\)\s*\{[^{}]*\})",
         re.S,
     )
     match = uint_bitfield_insert_wrapper.search(src)
