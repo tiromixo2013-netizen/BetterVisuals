@@ -149,16 +149,16 @@ def main() -> int:
     replace_exact(
         reproject_header,
         "LockState state = { FFXM_FALSE, FFXM_FALSE };",
-        "LockState state;\\n"
-        "    state.NewLock = FFXM_FALSE;\\n"
+        "LockState state;\n"
+        "    state.NewLock = FFXM_FALSE;\n"
         "    state.WasLockedPrevFrame = FFXM_FALSE;",
         expected=2,
     )
     replace_exact(
         accumulate_header,
         "LockState lockState = { FFXM_FALSE , FFXM_FALSE };",
-        "LockState lockState;\\n"
-        "    lockState.NewLock = FFXM_FALSE;\\n"
+        "LockState lockState;\n"
+        "    lockState.NewLock = FFXM_FALSE;\n"
         "    lockState.WasLockedPrevFrame = FFXM_FALSE;",
     )
     replace_exact(
