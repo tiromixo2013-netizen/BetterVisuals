@@ -129,6 +129,8 @@ void main() {
         self.assertIn("#version 320 es", out)
         self.assertIn("layout(std140, binding = 2)", out)
         self.assertIn("uniform sampler2D colorTex__linear", out)
+        self.assertIn("precision highp sampler2D;", out)
+        self.assertIn("precision highp image2D;", out)
         self.assertIn("uniform sampler2D colorTex__point", out)
         self.assertIn("texelFetch(colorTex__point", out)
         self.assertEqual(meta["sampler_uniform_count"], 2)
