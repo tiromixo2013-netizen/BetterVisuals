@@ -19,7 +19,7 @@ class TranslationError(RuntimeError):
 LAYOUT_RE = re.compile(r"layout\s*\(([^)]*)\)\s*uniform\s+(texture2D|utexture2D)\s+([A-Za-z_]\w*)\s*;")
 SAMPLER_CALL_RE = re.compile(r"\b(u?sampler2D)\s*\(\s*([A-Za-z_]\w*)\s*,\s*(s_PointClamp|s_LinearClamp)\s*\)")
 SAMPLER_DECL_RE = re.compile(r"layout\s*\(\s*set\s*=\s*0\s*,\s*binding\s*=\s*[01]\s*\)\s*uniform\s+sampler\s+s_(?:Point|Linear)Clamp\s*;")
-UBO_RE = re.compile(r"layout\s*\(\s*set\s*=\s*0\s*,\s*binding\s*=\s*([0-9]+)\s*,\s*std140\s*\)")
+UBO_RE = re.compile(r"layout\s*\(\s*set\s*=\s*0\s*,\s*binding\s*=\s*([^,]+?)\s*,\s*std140\s*\)")
 IMAGE_LAYOUT_RE = re.compile(r"layout\s*\(\s*set\s*=\s*1\s*,\s*binding\s*=\s*([0-9]+)\s*,\s*([A-Za-z0-9_]+)\s*\)")
 SET_BINDING_RE = re.compile(r"layout\s*\(\s*set\s*=\s*1\s*,\s*binding\s*=\s*([0-9]+)\s*\)")
 
