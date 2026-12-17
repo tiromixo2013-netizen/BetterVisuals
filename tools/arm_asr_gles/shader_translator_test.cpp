@@ -84,9 +84,27 @@ void main() {
     assert(computeTextureTranslated.source.find("texelFetch(u_asr_r_input_s_PointClamp") != std::string::npos);
     assert(computeTextureTranslated.source.find("GL_EXT_samplerless_texture_functions") == std::string::npos);
 
+    constexpr char fragmentImage[] = R"glsl(#version 450
+layout(location = 0) out vec4 o_color;
+layout(set = 1, binding = 3, rgba32f) uniform image2D rw_history;
+void main() {
+    vec4 history = imageLoad(rw_history, ivec2(0));
+    imageStore(rw_history, ivec2(0), history + vec4(0.01));
+    o_color = history;
+}
+)glsl";
+    auto fragmentImageTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(fragmentImage);
+    assert(static_cast<bool>(fragmentImageTranslated));
+    assert(fragmentImageTranslated.source.find("#version 320 es") != std::string::npos);
+    assert(fragmentImageTranslated.source.find("layout(rgba32f)") != std::string::npos);
+    assert(fragmentImageTranslated.source.find("imageLoad") != std::string::npos);
+    assert(fragmentImageTranslated.source.find("imageStore") != std::string::npos);
+    assert(fragmentImageTranslated.source.find("precision highp image2D;") != std::string::npos);
+
     auto rejected = ArmAsrGlesShaderTranslator::translateFragment(compute);
     assert(!static_cast<bool>(rejected));
-    assert(rejected.error.find("compute resources") != std::string::npos);
+    assert(rejected.error.find("compute-stage resources") != std::string::npos);
 
     constexpr char unexpanded[] = R"glsl(#version 450
 #include "shared.glsl"
