@@ -122,6 +122,7 @@ bool Sgsr2Renderer::prepare() {
     m_upscaleProgram = compileShaderProgram("Qualcomm SGSR2 2-pass temporal upscale", sgsrVertex, upscaleFragment);
     if (!m_velocityProgram || !m_convertProgram || !m_upscaleProgram) {
         destroy();
+        m_attempted = true;
         return false;
     }
 
@@ -139,6 +140,7 @@ bool Sgsr2Renderer::prepare() {
         m_convertParamsBlock == kGlInvalidIndex || m_upscaleParamsBlock == kGlInvalidIndex) {
         log::error("[SGSR2] Required shader uniforms or Params UBO were optimized out");
         destroy();
+        m_attempted = true;
         return false;
     }
     g_gles32.uniformBlockBinding(m_convertProgram, m_convertParamsBlock, 0);
@@ -153,6 +155,7 @@ bool Sgsr2Renderer::prepare() {
         !m_historyTextures[1] || !m_framebuffer || !m_uniformBuffer ||
         !m_quad.initialize("SGSR2 temporal pipeline")) {
         destroy();
+        m_attempted = true;
         return false;
     }
     for (auto texture : {m_velocityTexture, m_motionDepthTexture, m_historyTextures[0], m_historyTextures[1]}) {
