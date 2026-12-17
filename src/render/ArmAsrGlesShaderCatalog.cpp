@@ -1,4 +1,5 @@
 #include "ArmAsrGlesShaderCatalog.hpp"
+#include "ArmAsrGlesShaderSources.generated.hpp"
 
 #include <array>
 
@@ -40,6 +41,23 @@ ArmAsrGlesShaderEntry const* ArmAsrGlesShaderCatalog::find(
 
 std::size_t ArmAsrGlesShaderCatalog::size() {
     return kEntries.size();
+}
+
+std::string_view ArmAsrGlesShaderCatalog::source(
+    ArmAsrGlesShaderEntry const& entry) {
+    if (entry.label == "depth-clip") return generated::kDepthClip;
+    if (entry.label == "reconstruct-previous-depth") return generated::kReconstructPreviousDepth;
+    if (entry.label == "lock") return generated::kLock;
+    if (entry.label == "accumulate" || entry.label == "accumulate-sharpen")
+        return generated::kAccumulate;
+    if (entry.label == "rcas") return generated::kRcas;
+    if (entry.label == "compute-luminance-pyramid") return generated::kLuminancePyramid;
+    if (entry.label == "generate-reactive") return generated::kGenerateReactive;
+    return {};
+}
+
+std::string_view ArmAsrGlesShaderCatalog::fullscreenVertexSource() {
+    return generated::kFullscreenVertex;
 }
 
 } // namespace bv::render
