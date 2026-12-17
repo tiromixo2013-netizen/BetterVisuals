@@ -2081,6 +2081,7 @@ namespace {
                     auto const resetResult =
                         ANativeWindow_setBuffersGeometry(window, 0, 0, nativeFormat);
                     if (resetResult != 0) {
+                        g_androidNativeBufferScaleApplied.store(false, std::memory_order_relaxed);
                         log::warn(
                             "[NativeBufferScale] Unable to restore native buffer geometry: {}",
                             resetResult
