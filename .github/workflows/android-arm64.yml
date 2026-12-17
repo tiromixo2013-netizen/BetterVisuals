@@ -90,6 +90,10 @@ jobs:
               replacements = {
                   "(iPxPos + FfxFloat32(0.5)) / iPxDepthSize":
                       "(FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5)) / FfxFloat32x2(iPxDepthSize)",
+                  "FfxInt32 iSampleCount = 9;":
+                      "const FfxInt32 iSampleCount = 9;",
+                  "iSampleOffsets[iSampleCount]":
+                      "iSampleOffsets[9]",
                   **motion_cast,
               }
           else:
