@@ -161,7 +161,30 @@ void forceFp32Gles(std::string& source) {
     }
     const auto versionEnd = source.find('\n', source.find("#version 320 es"));
     if (versionEnd != std::string::npos)
-        source.insert(versionEnd + 1, "#define FFXM_HALF 0\\n");
+        source.insert(versionEnd + 1, "#define FFXM_HALF 0\n");
+}
+
+void removeGlesIncompatibleExtensionDirectives(std::string& source) {
+    std::string output;
+    output.reserve(source.size());
+    std::size_t cursor = 0;
+    while (cursor < source.size()) {
+        auto const end = source.find('\n', cursor);
+        auto const length = end == std::string::npos ? source.size() - cursor : end - cursor;
+        auto const line = source.substr(cursor, length);
+        auto const first = line.find_first_not_of(" \t\r");
+        bool const incompatible = first != std::string::npos &&
+            line.compare(first, 10, "#extension") == 0 &&
+            (line.find("GL_GOOGLE_include_directive", first) != std::string::npos ||
+             line.find("GL_EXT_samplerless_texture_functions", first) != std::string::npos);
+        if (!incompatible) {
+            output += line;
+            if (end != std::string::npos) output += '\n';
+        }
+        if (end == std::string::npos) break;
+        cursor = end + 1;
+    }
+    source.swap(output);
 }
 
 std::string makeUniformName(std::string_view texture, std::string_view sampler) {
@@ -317,10 +340,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
 
     // These Vulkan-only extensions are no longer needed after includes and
     // separate texture/sampler expressions have been translated.
-    std::regex const removableExtensions(
-        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[^\r\n]*(?:\r?\n|$))",
-        std::regex_constants::multiline);
-    source = std::regex_replace(source, removableExtensions, "");
+    removeGlesIncompatibleExtensionDirectives(source);
     if (!lowerUnsignedBitfieldExtractWrapper(source)) {
         result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
         return result;
@@ -529,10 +549,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         return result;
     }
 
-    const std::regex removableExtensions(
-        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[^\r\n]*(?:\r?\n|$))",
-        std::regex_constants::multiline);
-    source = std::regex_replace(source, removableExtensions, "");
+    removeGlesIncompatibleExtensionDirectives(source);
 
     std::unordered_map<std::string, std::string> textureTypes;
     std::regex const textureDeclaration(
