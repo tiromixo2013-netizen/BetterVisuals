@@ -82,13 +82,18 @@ jobs:
           import sys
           path = Path(sys.argv[1])
           source = path.read_text()
-          old = "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();"
-          new = "FfxFloat32x2 fUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());"
-          if source.count(old) == 1:
-              source = source.replace(old, new)
-              path.write_text(source)
-          elif source.count(new) != 1:
-              raise SystemExit(f"expected one depth-clip UV expression; old={source.count(old)} new={source.count(new)}")
+          replacements = {
+              "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();":
+                  "FfxFloat32x2 fUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+              "FfxFloat32x2 fDepthUv = (iPxPos + 0.5f) / RenderSize();":
+                  "FfxFloat32x2 fDepthUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+          }
+          for old, new in replacements.items():
+              if source.count(old) == 1:
+                  source = source.replace(old, new)
+              elif source.count(new) != 1:
+                  raise SystemExit(f"expected one depth-clip expression: {old}; old={source.count(old)} new={source.count(new)}")
+          path.write_text(source)
           PY
             fi
             /tmp/arm-asr-gles-translator-test --fragment \
