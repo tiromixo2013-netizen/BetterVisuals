@@ -134,6 +134,16 @@ def main() -> int:
         "FfxFloat32 fNucleusVelocityLr = length(fMotionVectorNucleus * FfxFloat32x2(RenderSize()));",
     )
     replace_exact(
+        fsr2_depth_clip,
+        "FfxFloat32x2 fUv = FfxFloat32x2(iPxPos + 0.5f) / RenderSize();",
+        "FfxFloat32x2 fUv = (FfxFloat32x2(iPxPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(RenderSize());",
+    )
+    replace_exact(
+        fsr2_depth_clip,
+        "float fPxDistance = length(fMotionVector * DisplaySize());",
+        "float fPxDistance = length(fMotionVector * FfxFloat32x2(DisplaySize()));",
+    )
+    replace_exact(
         fsr2_common,
         "return m != 0 ? ffxMin(v0, v1) / m : 0;",
         "return m != 0.0f ? ffxMin(v0, v1) / m : 0.0f;",
