@@ -63,6 +63,24 @@ void main() {
     assert(tokenPasteTranslated.source.find(
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2") != std::string::npos);
 
+    constexpr char bitfieldInsertWrapper[] = R"glsl(#version 450
+#define FfxUInt32 uint
+FfxUInt32 bitfieldInsert(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 mask) {
+    return (ins & mask) | (src & (~mask));
+}
+layout(location = 0) out vec4 o_color;
+void main() {
+    uint v = bitfieldInsert(15u, 3u, 7u);
+    o_color = vec4(float(v));
+}
+)glsl";
+    auto bitfieldInsertTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(bitfieldInsertWrapper);
+    assert(static_cast<bool>(bitfieldInsertTranslated));
+    assert(bitfieldInsertTranslated.source.find("FfxUInt32 ffxmBitfieldInsert(") != std::string::npos);
+    assert(bitfieldInsertTranslated.source.find("FfxUInt32 bitfieldInsert(") == std::string::npos);
+    assert(bitfieldInsertTranslated.source.find("uint v = ffxmBitfieldInsert(15u, 3u, 7u);") != std::string::npos);
+
     constexpr char bitfieldWrapper[] = R"glsl(#version 450
 #define FfxUInt32 uint
 #define FfxInt32 int
