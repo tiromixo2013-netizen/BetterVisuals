@@ -23,6 +23,18 @@ void main() {}
         self.assertNotIn("float16_t", out)
         self.assertNotIn("f16mat", out)
 
+    def test_float16_pack_unpack_helpers_lower_to_gles_core(self):
+        source = """#version 450
+vec4 decode(uvec2 x) { return vec4(unpackFloat2x16(x.x), unpackFloat2x16(x.y)); }
+uvec2 encode(vec4 x) { return uvec2(packFloat2x16(x.xy), packFloat2x16(x.zw)); }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("unpackHalf2x16(x.x)", out)
+        self.assertIn("packHalf2x16(x.xy)", out)
+        self.assertNotIn("unpackFloat2x16", out)
+        self.assertNotIn("packFloat2x16", out)
+
     def test_texture_sampler_and_ubo_conversion(self):
         source = """#version 450
 layout(set = 0, binding = 2, std140) uniform Params { vec4 p; } cb;
