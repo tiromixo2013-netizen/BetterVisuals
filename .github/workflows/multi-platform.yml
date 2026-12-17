@@ -59,7 +59,7 @@ jobs:
             stage=frag
             if [[ "$shader" == *_vs ]]; then stage=vert; fi
             echo "Compiling $shader as GLES 3.20 ($stage)"
-            nl -ba "/tmp/${shader}_gles.glsl" | sed -n "315,335p"
+            nl -ba "/tmp/${shader}_gles.glsl" | sed -n "338,355p"
             glslangValidator -S "$stage" --glsl-version 320es "/tmp/${shader}_gles.glsl"
           done
 
