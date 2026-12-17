@@ -53,6 +53,20 @@ void main() {}
         self.assertNotIn("ffxFloat16x4ToUint32x2", out)
         self.assertNotRegex(out, r"(?m)^\\s*uvec2\\s*$")
 
+    def test_int16_and_uint16_helper_overloads_do_not_collide_after_widening(self):
+        source = """#version 450
+int ffxMin(int x, int y) { return min(x, y); }
+int16_t ffxMin(int16_t x, int16_t y) { return min(x, y); }
+uint ffxMax(uint x, uint y) { return max(x, y); }
+u16vec2 ffxMax(u16vec2 x, u16vec2 y) { return max(x, y); }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertEqual(out.count("ffxMin("), 1)
+        self.assertEqual(out.count("ffxMax("), 1)
+        self.assertIn("int ffxMin(int x, int y)", out)
+        self.assertIn("uint ffxMax(uint x, uint y)", out)
+
     def test_int16_arithmetic_types_lower_to_gles_32bit_types(self):
         source = """#version 450
 int16_t a; uint16_t b;
