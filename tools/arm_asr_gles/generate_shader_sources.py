@@ -38,7 +38,7 @@ def literal(name: str, source: str, index: int) -> str:
     delimiter = f"BVASR{index}"
     while f"){delimiter}" in source:
         delimiter += "X"
-    return f'inline constexpr std::string_view {name} = R"{delimiter}({source}){delimiter}";\n'
+    return f'inline constexpr char {name}[] = R"{delimiter}({source}){delimiter}";\n'
 
 
 def main() -> int:
