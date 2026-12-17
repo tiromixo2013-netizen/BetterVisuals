@@ -77,6 +77,13 @@ def translate(source: str) -> tuple[str, dict]:
         r"(?m)^\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\s+ffxFract\s*\([^)]*\)\s*\{\s*return\s+fract\s*\([^;]*;\s*\}\s*",
         "", src,
     )
+    # The half header also supplies ffxLerp overloads. Once half types are
+    # widened, these duplicate the 32-bit core overloads; remove only the
+    # half-typed helper definitions before widening.
+    src = re.sub(
+        r"(?m)^\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\s+ffxLerp\s*\([^)]*\)\s*\{[^{}]*\}\s*",
+        "", src,
+    )
     src = re.sub(r"\bfloat16_t\b", "float", src)
     # GLES 3.2 has no core 16-bit integer arithmetic types. Widen these
     # arithmetic types to 32-bit equivalents; packed storage is handled
