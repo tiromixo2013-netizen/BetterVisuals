@@ -92,17 +92,17 @@ def translate(source: str) -> tuple[str, dict]:
     # Rename its declaration and external calls, but preserve the helper body:
     # it calls the native four-argument GLSL built-in.
     uint_bitfield_insert_wrapper = re.compile(
-        r"((?:FfxUInt32|uint)\\s+bitfieldInsert\\s*\\(\\s*"
-        r"(?:FfxUInt32|uint)\\s+src\\s*,\\s*"
-        r"(?:FfxUInt32|uint)\\s+ins\\s*,\\s*"
-        r"(?:FfxUInt32|uint)\\s+mask\\s*\\)\\s*\\{[^{}]*\\})",
+        r"((?:FfxUInt32|uint)\s+bitfieldInsert\s*\(\s*"
+        r"(?:FfxUInt32|uint)\s+src\s*,\s*"
+        r"(?:FfxUInt32|uint)\s+ins\s*,\s*"
+        r"(?:FfxUInt32|uint)\s+mask\s*\)\s*\{[^{}]*\})",
         re.S,
     )
     match = uint_bitfield_insert_wrapper.search(src)
     if match:
         helper = match.group(1).replace("bitfieldInsert", "ffxBitfieldInsertU32", 1)
         src = src[:match.start()] + "__FFXM_BITFIELD_INSERT_HELPER__" + src[match.end():]
-        src = re.sub(r"\\bbitfieldInsert\\s*\\(", "ffxBitfieldInsertU32(", src)
+        src = re.sub(r"\bbitfieldInsert\s*\(", "ffxBitfieldInsertU32(", src)
         src = src.replace("__FFXM_BITFIELD_INSERT_HELPER__", helper)
 
     textures = {}
