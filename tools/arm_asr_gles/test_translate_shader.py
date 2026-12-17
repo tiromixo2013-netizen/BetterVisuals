@@ -55,7 +55,7 @@ void main() {
         source = """#version 450
 FfxUInt32 bitfieldInsert(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 mask)
 {
-    return (ins & mask) | (src & (~mask));
+    return bitfieldInsert(src, ins, int(findLSB(mask)), int(bitCount(mask)));
 }
 void main() {
     uint value = bitfieldInsert(7u, 1u, 2u);
@@ -63,13 +63,14 @@ void main() {
 """
         out, _ = translate(source)
         self.assertIn("FfxUInt32 ffxBitfieldInsertU32(", out)
+        self.assertIn("return bitfieldInsert(src, ins, int(findLSB(mask)), int(bitCount(mask)));", out)
         self.assertIn("uint value = ffxBitfieldInsertU32(7u, 1u, 2u);", out)
 
     def test_preprocessed_uint_bitfield_insert_helper_avoids_builtin_collision(self):
         source = """#version 450
 uint bitfieldInsert(uint src, uint ins, uint mask)
 {
-    return (ins & mask) | (src & (~mask));
+    return bitfieldInsert(src, ins, int(findLSB(mask)), int(bitCount(mask)));
 }
 void main() {
     uint value = bitfieldInsert(7u, 1u, 2u);
@@ -77,6 +78,7 @@ void main() {
 """
         out, _ = translate(source)
         self.assertIn("uint ffxBitfieldInsertU32(", out)
+        self.assertIn("return bitfieldInsert(src, ins, int(findLSB(mask)), int(bitCount(mask)));", out)
         self.assertIn("uint value = ffxBitfieldInsertU32(7u, 1u, 2u);", out)
 
     def test_ubo_binding_arithmetic_expression(self):
