@@ -95,6 +95,22 @@ void main() {}
     auto includeRejected = ArmAsrGlesShaderTranslator::translateFragment(unexpanded);
     assert(!static_cast<bool>(includeRejected));
     assert(includeRejected.error.find("include-expanded") != std::string::npos);
+    if (argc == 4 && std::string(argv[1]) == "--fragment") {
+        std::ifstream input(argv[2], std::ios::binary);
+        assert(input.good());
+        std::string source((std::istreambuf_iterator<char>(input)),
+            std::istreambuf_iterator<char>());
+        auto translatedFragment = ArmAsrGlesShaderTranslator::translateFragment(source);
+        if (!translatedFragment) {
+            std::fprintf(stderr, "fragment shader translation failed: %s\\n",
+                translatedFragment.error.c_str());
+            return 2;
+        }
+        std::ofstream output(argv[3], std::ios::binary);
+        assert(output.good());
+        output << translatedFragment.source;
+        assert(output.good());
+    }
     if (argc == 4 && std::string(argv[1]) == "--compute") {
         std::ifstream input(argv[2], std::ios::binary);
         assert(input.good());
