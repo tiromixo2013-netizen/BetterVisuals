@@ -32,7 +32,7 @@ if (ANDROID)
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
         "Build Arm ASR API only; use BetterVisuals GLES backend" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
-    target_link_libraries(${PROJECT_NAME} EGL Arm_ASR_api)
+    target_link_libraries(${PROJECT_NAME} EGL android Arm_ASR_api)
 endif()
 
 setup_geode_mod(${PROJECT_NAME})
