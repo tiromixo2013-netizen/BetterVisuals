@@ -30,6 +30,12 @@ void main() { uvec4 v = texelFetch(depthTex, ivec2(0), 0); }
         self.assertIn("uniform usampler2D depthTex__point", out)
         self.assertEqual(meta["textures"]["depthTex"]["point"]["texture_unit"], 0)
 
+    def test_image_size_uses_point_sampler_uniform(self):
+        source = """#version 450\nlayout(set = 1, binding = 0) uniform texture2D inputTex;\nvoid main() { ivec2 s = imageSize(inputTex); }\n"""
+        out, meta = translate(source)
+        self.assertIn("uniform sampler2D inputTex__point", out)
+        self.assertIn("imageSize(inputTex__point)", out)
+
     def test_unexpanded_include_fails_closed(self):
         with self.assertRaisesRegex(TranslationError, "unexpanded"):
             translate('#version 450\n#include "x.glsl"\n')
