@@ -184,21 +184,25 @@ def main() -> int:
         fsr2_cpp,
         "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
         "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
-        "const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
+        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
+        "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\\n"
+        "    const FfxmSurfaceFormat formatAutoExposureWorkaround = isOpenGLES ? "
         "FFXM_SURFACE_FORMAT_R32_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
     )
-    replace_exact(
-        fsr2_cpp,
-        "formatRG16FWorkaround, 1, 1, 1",
-        "formatAutoExposureWorkaround, (isOpenGLES ? 2 : 1), 1, 1",
-        expected=2,
-    )
-    replace_exact(
-        fsr2_cpp,
-        "formatAutoExposureWorkaround, (isOpenGLES ? 2 : 1), 1, 1",
-        "formatAutoExposureWorkaround, (isOpenGLES ? 2u : 1u), 1, 1",
-        expected=2,
-    )
+    fsr2_source = fsr2_cpp.read_text(encoding="utf-8")
+    old_resource = "formatRG16FWorkaround, 1, 1, 1, FFXM_RESOURCE_FLAGS_NONE"
+    new_resource = "formatAutoExposureWorkaround, (isOpenGLES ? 2u : 1u), 1, 1, FFXM_RESOURCE_FLAGS_NONE"
+    old_count = fsr2_source.count(old_resource)
+    new_count = fsr2_source.count(new_resource)
+    if old_count == 2:
+        fsr2_cpp.write_text(fsr2_source.replace(old_resource, new_resource), encoding="utf-8")
+    elif old_count == 0 and new_count == 2:
+        pass
+    else:
+        raise RuntimeError(
+            f"{fsr2_cpp}: expected 2 auto-exposure resource declarations; "
+            f"found old={old_count}, new={new_count}"
+        )
 
     print("Applied Arm FSR2 GLES R32F two-texel auto-exposure workaround")
     return 0
