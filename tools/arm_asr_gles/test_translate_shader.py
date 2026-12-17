@@ -129,6 +129,8 @@ void main() {
         self.assertIn("#version 320 es", out)
         self.assertIn("layout(std140, binding = 2)", out)
         self.assertIn("uniform sampler2D colorTex__linear", out)
+        self.assertNotIn("sampler2D(colorTex__", out)
+        self.assertIn("texture(colorTex__linear", out)
         self.assertIn("precision highp sampler2D;", out)
         self.assertIn("precision highp image2D;", out)
         self.assertIn("uniform sampler2D colorTex__point", out)
