@@ -74,6 +74,11 @@ def translate(source: str) -> tuple[str, dict]:
     src = re.sub(r"\bf16vec([234])\b", r"vec\1", src)
     src = re.sub(r"\bf16mat([234])(?:x([234]))?\b", lambda m: "mat" + m.group(1) + (("x" + m.group(2)) if m.group(2) else ""), src)
 
+    # GLSL unpackFloat2x16/packFloat2x16 expose float16 arithmetic vectors;
+    # GLES 3.2 core provides equivalent bit-preserving half pack/unpack ops.
+    src = re.sub(r"\\bunpackFloat2x16\\b", "unpackHalf2x16", src)
+    src = re.sub(r"\\bpackFloat2x16\\b", "packHalf2x16", src)
+
     # Arm's GLSL core header adds a uint overload named bitfieldExtract.
     # Give this wrapper a unique name while retaining its call to the GLSL
     # built-in, which uses signed offset/width parameters.
