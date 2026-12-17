@@ -59,24 +59,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y glslang-tools
 
-          # Compile a focused source fixture for the supported fragment
-          # dialect. Full FSR2 fragment translation remains fail-closed while
-          # shared upstream includes still contain image resources.
-          cat > /tmp/arm-asr-fragment-fixture.glsl <<'GLSL'
-          #version 450
-          #extension GL_GOOGLE_include_directive : require
-          #extension GL_EXT_samplerless_texture_functions : require
-          layout(location = 0) out vec4 o_color;
-          layout(set = 1, binding = 2) uniform texture2D r_color;
-          layout(set = 0, binding = 0) uniform sampler s_PointClamp;
-          void main() {
-              o_color = texture(sampler2D(r_color, s_PointClamp), vec2(0.5));
-          }
-          GLSL
-          /tmp/arm-asr-gles-translator-test --fragment \
-            /tmp/arm-asr-fragment-fixture.glsl \
-            /tmp/arm-asr-fragment-fixture.es320.glsl
-          glslangValidator -S frag /tmp/arm-asr-fragment-fixture.es320.glsl
+          # Translate and compile upstream fragment entrypoints. GLES 3.2
+          # supports fragment image load/store; the adapter keeps image formats
+          # and access qualifiers while removing Vulkan descriptor sets.
+          for shader in \
+            ffxm_fsr2_depth_clip_pass_fs.glsl \
+            ffxm_fsr2_reconstruct_previous_depth_pass_fs.glsl \
+            ffxm_fsr2_accumulate_pass_fs.glsl \
+            ffxm_fsr2_rcas_pass_fs.glsl \
+            ffxm_fsr2_autogen_reactive_pass_fs.glsl; do
+            python3 tools/arm_asr_gles/expand_shader_includes.py \
+              --shader "third_party/ArmASR/src/backends/vk/shaders/fsr2/glsl/$shader" \
+              --output "/tmp/arm-asr-$shader.expanded.glsl"
+            /tmp/arm-asr-gles-translator-test --fragment \
+              "/tmp/arm-asr-$shader.expanded.glsl" \
+              "/tmp/arm-asr-$shader.es320.glsl"
+            glslangValidator -S frag "/tmp/arm-asr-$shader.es320.glsl"
+          done
 
           python3 tools/arm_asr_gles/apply_gles_format_workarounds.py
           python3 - <<'PY'
