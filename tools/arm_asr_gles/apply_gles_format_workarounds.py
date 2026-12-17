@@ -9,6 +9,7 @@ FfxFloat32x2, so the FSR2 algorithm still reads and writes the same two values.
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import sys
 
 
@@ -24,6 +25,18 @@ def replace_exact(path: Path, old: str, new: str, expected: int = 1) -> None:
     raise RuntimeError(
         f"{path}: expected {expected} occurrence(s); found old={old_count}, new={new_count}"
     )
+
+
+def patch_unsigned_workgroup_vector_multipliers(path: Path) -> int:
+    """Make integer literals match the uint type of SPD workgroup coordinates."""
+    source = path.read_text(encoding="utf-8")
+    pattern = re.compile(r"(workGroupID\\.xy\\s*\\*\\s*)(\\d+)(?![A-Za-z0-9_])")
+    patched, count = pattern.subn(lambda match: match.group(1) + match.group(2) + "u", source)
+    if count:
+        path.write_text(patched, encoding="utf-8")
+    elif re.search(r"workGroupID\\.xy\\s*\\*\\s*\\d+(?!u)", source):
+        raise RuntimeError(f"{path}: failed to normalize unsigned workgroup multipliers")
+    return count
 
 
 def main() -> int:
@@ -164,6 +177,8 @@ def main() -> int:
         "(numWorkGroups - 1)",
         "(numWorkGroups - 1u)",
     )
+    patched_multipliers = patch_unsigned_workgroup_vector_multipliers(spd_header)
+    print(f"Normalized {patched_multipliers} SPD uint-vector multiplier literal(s)")
 
     replace_exact(
         fsr2_cpp,
