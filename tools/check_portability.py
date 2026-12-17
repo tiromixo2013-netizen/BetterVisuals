@@ -17,6 +17,8 @@ OPTIONAL_GLES3_FILES = {
     "src/render/ArmAsrGlesFragmentExecutor.cpp",
     "src/render/ArmAsrGlesTransferExecutor.cpp",
     "src/render/ArmAsrGlesImageBinder.hpp",
+    "src/render/ArmAsrFfxmResourceBridge.cpp",
+    "src/render/ArmAsrGlesResourceRegistry.cpp",
     "src/render/CpuLowOverheadAtlasInstancedStream.cpp",
     "src/render/QcomMotionEstimator.cpp",
     "src/render/QcomMotionEstimator.hpp",
