@@ -11,6 +11,9 @@
 #ifndef GL_SHADER_STORAGE_BUFFER_BINDING
 #define GL_SHADER_STORAGE_BUFFER_BINDING 0x90D3
 #endif
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
 #ifndef GL_RED_INTEGER
 #define GL_RED_INTEGER 0x8D94
 #endif
