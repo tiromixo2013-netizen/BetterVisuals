@@ -318,7 +318,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // These Vulkan-only extensions are no longer needed after includes and
     // separate texture/sampler expressions have been translated.
     std::regex const removableExtensions(
-        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \t]*:[ \t]*require[ \t]*$)",
+        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[^\r\n]*(?:\r?\n|$))",
         std::regex_constants::multiline);
     source = std::regex_replace(source, removableExtensions, "");
     if (!lowerUnsignedBitfieldExtractWrapper(source)) {
@@ -530,7 +530,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     }
 
     const std::regex removableExtensions(
-        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[ \t]*:[ \t]*require[ \t]*$)",
+        R"(^[ \t]*#extension[ \t]+(?:GL_GOOGLE_include_directive|GL_EXT_samplerless_texture_functions)[^\r\n]*(?:\r?\n|$))",
         std::regex_constants::multiline);
     source = std::regex_replace(source, removableExtensions, "");
 
