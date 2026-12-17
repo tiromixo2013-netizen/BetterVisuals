@@ -74,7 +74,7 @@ def translate(source: str) -> tuple[str, dict]:
     # After widening those types to float, they collide with the existing
     # 32-bit overloads. Remove only the redundant half overload definitions.
     src = re.sub(
-        r"(?m)^\\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\\s+ffxFract\\s*\\([^)]*\\)\\s*\\{\\s*return\\s+fract\\s*\\([^;]*;\\s*\\}\\s*",
+        r"(?m)^\s*(?:FfxFloat16(?:x[234])?|float16_t|f16vec[234])\s+ffxFract\s*\([^)]*\)\s*\{\s*return\s+fract\s*\([^;]*;\s*\}\s*",
         "", src,
     )
     src = re.sub(r"\bfloat16_t\b", "float", src)
