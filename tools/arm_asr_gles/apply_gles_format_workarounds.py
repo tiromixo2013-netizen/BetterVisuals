@@ -286,7 +286,7 @@ def main() -> int:
         fsr2_cpp,
         "FFXM_SURFACE_FORMAT_R16G16_FLOAT, contextDescription",
         "formatRG16FWorkaround, contextDescription",
-        expected=4,
+        expected=6,
     )
     replace_exact(
         fsr2_cpp,
