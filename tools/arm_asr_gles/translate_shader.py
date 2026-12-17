@@ -126,8 +126,8 @@ def translate(source: str) -> tuple[str, dict]:
     # Arm helpers sometimes mark values const even when their initializer
     # calls an ffx* function that depends on function parameters.
     src = re.sub(
-        r"\\bconst\\s+((?:float|int|uint|vec[234]|ivec[234]|uvec[234]))\\s+(\\w+)\\s*=\\s*(?=ffx[A-Za-z0-9_]*\\s*\\()",
-        r"\\1 \\2 = ",
+        r"\bconst\s+((?:float|int|uint|vec[234]|ivec[234]|uvec[234]))\s+(\w+)\s*=\s*(?=ffx[A-Za-z0-9_]*\s*\()",
+        r"\1 \2 = ",
         src,
     )
 
