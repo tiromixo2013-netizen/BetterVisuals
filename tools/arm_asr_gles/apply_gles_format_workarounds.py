@@ -193,6 +193,12 @@ def main() -> int:
         "formatAutoExposureWorkaround, (isOpenGLES ? 2 : 1), 1, 1",
         expected=2,
     )
+    replace_exact(
+        fsr2_cpp,
+        "formatAutoExposureWorkaround, (isOpenGLES ? 2 : 1), 1, 1",
+        "formatAutoExposureWorkaround, (isOpenGLES ? 2u : 1u), 1, 1",
+        expected=2,
+    )
 
     print("Applied Arm FSR2 GLES R32F two-texel auto-exposure workaround")
     return 0
