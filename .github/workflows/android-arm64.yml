@@ -60,7 +60,7 @@ jobs:
           from pathlib import Path
           import re
           source = Path("third_party/ArmASR/include/gpu/spd/ffxm_spd.h").read_text()
-          if re.search(r"workGroupID\.xy\s*\*\s*\d+(?!u)", source):
+          if re.search(r"workGroupID\.xy\s*\*\s*\d+(?![0-9u])", source):
               raise SystemExit("SPD contains an untyped integer multiplier for uint workgroup coordinates")
           PY
           python3 -m unittest discover -s tools/arm_asr_gles -p 'test_*.py' -v
