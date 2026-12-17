@@ -76,18 +76,9 @@
     },
     "upscaler-enabled": {
       "type": "bool",
-      "name": "Enable Upscaler",
-      "description": "When disabled on Android, uses the native EGL buffer at the selected Render Scale and lets the Android compositor scale it to the display. No BetterVisuals upscaling FBO or shader pass is used. Takes effect when the EGL surface is recreated (restart the game).",
+      "name": "Upscaler",
+      "description": "ON: uses the selected Upscale Method. OFF: disables all upscaling passes and uses the native Android EGL buffer at Render Scale; Android compositor scales it to the display. No BetterVisuals upscaling FBO or shader pass is used. Takes effect after EGL surface recreation (restart the game).",
       "default": true,
-      "platforms": [
-        "android"
-      ]
-    },
-    "android-native-buffer-scale-test": {
-      "type": "bool",
-      "name": "Native EGL Buffer Scale Test (Android)",
-      "description": "Experimental test: applies Render Scale or the shared quality preset to the Android native-window buffer at the next EGL surface creation. Android compositor scales the reduced buffer to the physical display. Bypasses BetterVisuals FBO/shader upscaling while enabled; affects the whole game surface and may affect UI/touch mapping. Requires EGL surface recreation (usually restart/resume). Test only.",
-      "default": false,
       "platforms": [
         "android"
       ]
