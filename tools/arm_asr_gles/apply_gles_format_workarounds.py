@@ -48,8 +48,10 @@ def main() -> int:
     fsr2_cpp = root / "src/components/fsr2/ffxm_fsr2.cpp"
     fsr2_sample = root / "include/gpu/fsr2/ffxm_fsr2_sample.h"
     upsample_header = root / "include/gpu/fsr2/ffxm_fsr2_upsample.h"
+    reproject_header = root / "include/gpu/fsr2/ffxm_fsr2_reproject.h"
+    accumulate_header = root / "include/gpu/fsr2/ffxm_fsr2_accumulate.h"
     fsr2_depth_clip = root / "include/gpu/fsr2/ffxm_fsr2_depth_clip.h"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not fsr2_depth_clip.is_file():
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -140,6 +142,29 @@ def main() -> int:
         upsample_header,
         "FFXM_MIN16_F2 fSrcSampleOffsetBiased = fSrcSampleOffset * fKernelWeight.xx;",
         "FFXM_MIN16_F2 fSrcSampleOffsetBiased = fSrcSampleOffset * FFXM_MIN16_F2(fKernelWeight);",
+    )
+
+    # GLSL ES 3.20 does not support C-style aggregate initialization for structs.
+    # Preserve the two LockState defaults explicitly using the declared field names.
+    replace_exact(
+        reproject_header,
+        "LockState state = { FFXM_FALSE, FFXM_FALSE };",
+        "LockState state;\\n"
+        "    state.NewLock = FFXM_FALSE;\\n"
+        "    state.WasLockedPrevFrame = FFXM_FALSE;",
+        expected=2,
+    )
+    replace_exact(
+        accumulate_header,
+        "LockState lockState = { FFXM_FALSE , FFXM_FALSE };",
+        "LockState lockState;\\n"
+        "    lockState.NewLock = FFXM_FALSE;\\n"
+        "    lockState.WasLockedPrevFrame = FFXM_FALSE;",
+    )
+    replace_exact(
+        accumulate_header,
+        "FfxFloat32x2 fLockStatus32 = {fLockStatus.x, fLockStatus.y};",
+        "FfxFloat32x2 fLockStatus32 = FfxFloat32x2(fLockStatus.x, fLockStatus.y);",
     )
 
     # RenderSize() is an integer vector in the pinned FSR2 source. GLES
