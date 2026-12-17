@@ -64,8 +64,10 @@ void main() {
         "#define FFXM_FSR2_GET_LANCZOS_SAMPLER1D(x) Lanczos2") != std::string::npos);
 
     constexpr char bitfieldWrapper[] = R"glsl(#version 450
-uint bitfieldExtract(uint src, uint off, uint bits) {
-    return bitfieldExtract(src, int(off), int(bits));
+#define FfxUInt32 uint
+#define FfxInt32 int
+FfxUInt32 bitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits) {
+    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));
 }
 layout(location = 0) out vec4 o_color;
 void main() {
@@ -76,9 +78,9 @@ void main() {
     auto bitfieldTranslated =
         ArmAsrGlesShaderTranslator::translateFragment(bitfieldWrapper);
     assert(static_cast<bool>(bitfieldTranslated));
-    assert(bitfieldTranslated.source.find("uint ffxmBitfieldExtract(") != std::string::npos);
-    assert(bitfieldTranslated.source.find("return bitfieldExtract(src, int(off), int(bits));") != std::string::npos);
-    assert(bitfieldTranslated.source.find("uint bitfieldExtract(") == std::string::npos);
+    assert(bitfieldTranslated.source.find("FfxUInt32 ffxmBitfieldExtract(") != std::string::npos);
+    assert(bitfieldTranslated.source.find("return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));") != std::string::npos);
+    assert(bitfieldTranslated.source.find("FfxUInt32 bitfieldExtract(") == std::string::npos);
     assert(bitfieldTranslated.source.find("uint v = ffxmBitfieldExtract(255u, 0u, 4u);") != std::string::npos);
 
     constexpr char continuedMacroPaste[] = R"glsl(#version 450
