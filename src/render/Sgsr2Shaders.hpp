@@ -179,7 +179,8 @@ void main()
     Jitteruv.x = clamp(Hruv.x + (params.jitterOffset.x * params.renderSizeRcp.x), 0.0, 1.0);
     Jitteruv.y = clamp(Hruv.y + (params.jitterOffset.y * params.renderSizeRcp.y), 0.0, 1.0);
 
-    highp ivec2 InputPos = ivec2(Jitteruv * params.renderSize);
+    highp ivec2 maxInputPos = ivec2(params.renderSize) - ivec2(1);
+    highp ivec2 InputPos = clamp(ivec2(Jitteruv * params.renderSize), ivec2(0), maxInputPos);
 
     highp vec3 mda = textureLod(MotionDepthClipAlphaBuffer, Jitteruv, 0.0).xyz;
     highp vec2 Motion = mda.xy;
@@ -215,7 +216,7 @@ void main()
     vec2 srcpos_srcOutputPos = srcpos - Hruv * params.renderSize;  //srcOutputPos = Hruv * params.renderSize;
     vec3 rectboxmin;
     vec3 rectboxmax;
-    vec3 topMid = texelFetch(InputColor, InputPos + ivec2(0, 1), 0).xyz;
+    vec3 topMid = texelFetch(InputColor, clamp(InputPos + ivec2(0, 1), ivec2(0), maxInputPos), 0).xyz;
     {
 
         vec3 samplecolor = topMid;
@@ -232,7 +233,7 @@ void main()
         rectboxvar += (samplecolor * wsample);
         rectboxweight += boxweight;
     }
-    vec3 rightMid = texelFetch(InputColor, InputPos + ivec2(1, 0), 0).xyz;
+    vec3 rightMid = texelFetch(InputColor, clamp(InputPos + ivec2(1, 0), ivec2(0), maxInputPos), 0).xyz;
     {
 
         vec3 samplecolor = rightMid;
@@ -249,7 +250,7 @@ void main()
         rectboxvar += (samplecolor * wsample);
         rectboxweight += boxweight;
     }
-    vec3 leftMid = texelFetch(InputColor, InputPos + ivec2(-1, 0) , 0).xyz;
+    vec3 leftMid = texelFetch(InputColor, clamp(InputPos + ivec2(-1, 0), ivec2(0), maxInputPos) , 0).xyz;
     {
 
         vec3 samplecolor = leftMid;
@@ -266,7 +267,7 @@ void main()
         rectboxvar += (samplecolor * wsample);
         rectboxweight += boxweight;
     }
-    vec3 centerMid = texelFetch(InputColor, InputPos + ivec2(0, 0) , 0).xyz;
+    vec3 centerMid = texelFetch(InputColor, clamp(InputPos + ivec2(0, 0), ivec2(0), maxInputPos) , 0).xyz;
     {
 
         vec3 samplecolor = centerMid;
@@ -283,7 +284,7 @@ void main()
         rectboxvar += (samplecolor * wsample);
         rectboxweight += boxweight;
     }
-    vec3 btmMid = texelFetch(InputColor, InputPos + ivec2(0, -1) , 0).xyz;
+    vec3 btmMid = texelFetch(InputColor, clamp(InputPos + ivec2(0, -1), ivec2(0), maxInputPos) , 0).xyz;
     {
 
         vec3 samplecolor = btmMid;
@@ -305,7 +306,7 @@ void main()
     if (false)  //maybe disable this for ultra performance, true could generate more realistic output
     {
         {
-            vec3 topRight = texelFetch(InputColor, InputPos + ivec2(1, 1), 0).xyz;
+            vec3 topRight = texelFetch(InputColor, clamp(InputPos + ivec2(1, 1), ivec2(0), maxInputPos), 0).xyz;
             vec3 samplecolor = topRight;
             vec2 baseoffset = srcpos_srcOutputPos + vec2(1.0, 1.0);
             float baseoffset_dot = dot(baseoffset, baseoffset);
@@ -321,7 +322,7 @@ void main()
             rectboxweight += boxweight;
         }
         {
-            vec3 topLeft = texelFetch(InputColor, InputPos + ivec2(-1, 1), 0).xyz;
+            vec3 topLeft = texelFetch(InputColor, clamp(InputPos + ivec2(-1, 1), ivec2(0), maxInputPos), 0).xyz;
             vec3 samplecolor = topLeft;
             vec2 baseoffset = srcpos_srcOutputPos + vec2(-1.0, 1.0);
             float baseoffset_dot = dot(baseoffset, baseoffset);
@@ -337,7 +338,7 @@ void main()
             rectboxweight += boxweight;
         }
         {
-            vec3 btmRight = texelFetch(InputColor, InputPos + ivec2(1, -1) , 0).xyz;
+            vec3 btmRight = texelFetch(InputColor, clamp(InputPos + ivec2(1, -1), ivec2(0), maxInputPos) , 0).xyz;
             vec3 samplecolor = btmRight;
             vec2 baseoffset = srcpos_srcOutputPos + vec2(1.0, -1.0);
             float baseoffset_dot = dot(baseoffset, baseoffset);
@@ -354,7 +355,7 @@ void main()
         }
 
         {
-            vec3 btmLeft = texelFetch(InputColor, InputPos + ivec2(-1, -1) , 0).xyz;
+            vec3 btmLeft = texelFetch(InputColor, clamp(InputPos + ivec2(-1, -1), ivec2(0), maxInputPos) , 0).xyz;
             vec3 samplecolor = btmLeft;
             vec2 baseoffset = srcpos_srcOutputPos + vec2(-1.0, -1.0);
             float baseoffset_dot = dot(baseoffset, baseoffset);
