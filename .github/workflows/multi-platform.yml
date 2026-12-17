@@ -60,7 +60,11 @@ jobs:
             if [[ "$shader" == *_vs ]]; then stage=vert; fi
             echo "Compiling $shader as GLES 3.20 ($stage)"
             nl -ba "/tmp/${shader}_gles.glsl" | sed -n "308,322p"
-            glslangValidator -S "$stage" --glsl-version 320es "/tmp/${shader}_gles.glsl"
+            if ! glslangValidator -S "$stage" --glsl-version 320es "/tmp/${shader}_gles.glsl"; then
+              echo "---- failing shader context ----"
+              nl -ba "/tmp/${shader}_gles.glsl" | sed -n "1578,1594p"
+              exit 1
+            fi
           done
 
   build:
