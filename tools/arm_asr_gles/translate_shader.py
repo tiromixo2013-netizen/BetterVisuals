@@ -125,14 +125,16 @@ def translate(source: str) -> tuple[str, dict]:
     # GLSL ES does not allow mixed floating-point and integer vector arithmetic.
     # FSR2 helpers express pixel coordinates as vec2 but keep resource sizes
     # as ivec2; make the conversion explicit before multiplication.
-    src = re.sub(r"\\b(fUv)\\s*\\*\\s*(iTextureSize|iSize)\\b",
+    src = re.sub(r"\b(fUv)\s*\*\s*(iTextureSize|iSize)\b",
                  lambda m: f"{m.group(1)} * vec2({m.group(2)})", src)
     # Pixel-center offsets are floating point, so convert integer pixel vectors
     # before adding the half-pixel offset.
-    src = re.sub(r"\\b(iPxPos|iPxHrPos)\\s*\\+\\s*float\\(\\s*0\\.5\\s*\\)",
+    src = re.sub(r"\b(iPxPos|iPxHrPos)\s*\+\s*float\(\s*0\.5\s*\)",
                  lambda m: f"vec2({m.group(1)}) + vec2(0.5)", src)
-    src = re.sub(r"\\b(iPxPos|iPxHrPos)\\s*\\+\\s*0\\.5f\\b",
+    src = re.sub(r"\b(iPxPos|iPxHrPos)\s*\+\s*0\.5f\b",
                  lambda m: f"vec2({m.group(1)}) + vec2(0.5)", src)
+
+    src = re.sub(r"(\s*/\s*)(iSize|iPxDepthSize)\b", r"\1vec2(\2)", src)
 
     # GLSL ES forbids const locals initialized from runtime expressions.
     # Arm helpers sometimes mark values const even when their initializer
