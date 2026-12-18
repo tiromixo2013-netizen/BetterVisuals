@@ -157,6 +157,20 @@ void main() {}
         self.assertIn("float m = ffxMax(v0, v1);", out)
         self.assertNotIn("const float m =", out)
 
+    def test_arm_scalar_ffxmax_broadcast_lowers_for_gles(self):
+        source = """#version 450
+float ffxMax(float a, float b) { return max(a, b); }
+vec3 Tonemap(vec3 color) {
+    return color / (ffxMax(ffxMax(0.0, color.r), ffxMax(color.g, color.b)) + 1.0).xxx;
+}
+vec3 Contribution(float a, float b) { return ffxMax(a, b).xxx; }
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("vec3((ffxMax(ffxMax(0.0, color.r), ffxMax(color.g, color.b)) + 1.0))", out)
+        self.assertIn("vec3(ffxMax(a, b))", out)
+        self.assertNotIn(".xxx", out)
+
     def test_texture_sampler_and_ubo_conversion(self):
         source = """#version 450
 layout(set = 0, binding = 2, std140) uniform Params { vec4 p; } cb;
