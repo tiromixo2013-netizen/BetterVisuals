@@ -57,7 +57,10 @@ jobs:
             ffxm_fsr2_vs
           do
             stage=frag
-            if [[ "$shader" == *_vs ]]; then stage=vert; fi
+            case "$shader" in
+              *_vs) stage=vert ;;
+              ffxm_fsr2_lock_pass|ffxm_fsr2_compute_luminance_pyramid_pass) stage=comp ;;
+            esac
             echo "Compiling $shader as GLES 3.20 ($stage)"
             nl -ba "/tmp/${shader}_gles.glsl" | sed -n "308,322p"
             if ! glslangValidator -S "$stage" --glsl-version 320es "/tmp/${shader}_gles.glsl" 2> /tmp/${shader}_errors.txt; then
