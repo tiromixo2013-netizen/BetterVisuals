@@ -216,17 +216,39 @@ def translate(source: str) -> tuple[str, dict]:
         src = rename_three_argument_calls(src)
         src = src.replace("__FFXM_BITFIELD_INSERT_HELPER__", helper)
 
-    # Arm's FSR2 GLSL uses scalar-returning ffxMax(...) broadcasts such as
-    # ffxMax(a, b).xxx. Scalar swizzles are rejected by GLSL ES 3.20;
-    # express these scalar broadcasts with an explicit vector constructor.
-    # Keep this deliberately scoped to ffxMax calls: applying it to arbitrary
-    # .xxx swizzles could change valid vector swizzles (v.xxx -> vec3(v.x)).
-    src = re.sub(
-        r"\b(ffxMax\s*\(.*?\))\.xxx\b",
-        r"vec3(\1)",
-        src,
-        flags=re.S,
-    )
+    # Arm FSR2 occasionally broadcasts a scalar parenthesized expression with .xxx.
+    # Parse the immediately preceding balanced parentheses rather than using a
+    # DOTALL regex: a regex can accidentally consume earlier function declarations.
+    cursor = 0
+    while True:
+        swizzle = src.find(".xxx", cursor)
+        if swizzle < 0:
+            break
+        close = swizzle - 1
+        while close >= 0 and src[close].isspace():
+            close -= 1
+        if close < 0 or src[close] != ")":
+            cursor = swizzle + 4
+            continue
+        depth = 0
+        opening = -1
+        for pos in range(close, -1, -1):
+            if src[pos] == ")":
+                depth += 1
+            elif src[pos] == "(":
+                depth -= 1
+                if depth == 0:
+                    opening = pos
+                    break
+        if opening < 0:
+            raise TranslationError("unbalanced scalar .xxx broadcast expression")
+        expression = src[opening + 1:close]
+        if "ffxMax" not in expression:
+            cursor = swizzle + 4
+            continue
+        replacement = "vec3(" + expression + ")"
+        src = src[:opening] + replacement + src[swizzle + 4:]
+        cursor = opening + len(replacement)
 
     textures = {}
     def texture_decl(match):
