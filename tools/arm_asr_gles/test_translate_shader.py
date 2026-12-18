@@ -164,7 +164,7 @@ vec2 PixelUv(ivec2 iPxPos, ivec2 iSize) {
 void main() {}
 """
         out, _ = translate(source)
-        self.assertIn("(vec2(iPxPos) + vec2(0.5)) / iSize", out)
+        self.assertIn("(vec2(iPxPos) + vec2(0.5)) / vec2(iSize)", out)
 
     def test_runtime_ffx_initializer_is_not_const_in_gles(self):
         source = """#version 450
