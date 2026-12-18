@@ -247,7 +247,7 @@ def translate(source: str) -> tuple[str, dict]:
         if "ffxMax" not in expression:
             # Also handle the direct form ffxMax(a, b).xxx, where the
             # balanced parentheses contain only the function arguments.
-            prefix = re.search(r"\\bffxMax\\s*$", src[:opening])
+            prefix = re.search(r"\bffxMax\s*$", src[:opening])
             if not prefix:
                 cursor = swizzle + 4
                 continue
