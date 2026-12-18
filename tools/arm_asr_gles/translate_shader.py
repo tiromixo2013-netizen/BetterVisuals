@@ -222,8 +222,8 @@ def translate(source: str) -> tuple[str, dict]:
     # Keep this deliberately scoped to ffxMax calls: applying it to arbitrary
     # .xxx swizzles could change valid vector swizzles (v.xxx -> vec3(v.x)).
     src = re.sub(
-        r"\\b(ffxMax\\s*\\(.*?\\))\\.xxx\\b",
-        r"vec3(\\1)",
+        r"\b(ffxMax\s*\(.*?\))\.xxx\b",
+        r"vec3(\1)",
         src,
         flags=re.S,
     )
