@@ -144,6 +144,28 @@ void main() {}
         out, _ = translate(source)
         self.assertIn("float perceived = 0.0;", out)
 
+    def test_integer_resource_size_is_cast_before_float_vector_multiply(self):
+        source = """#version 450
+vec2 ClampUv(vec2 fUv, ivec2 iTextureSize) {
+    const vec2 fSampleLocation = fUv * iTextureSize;
+    return fSampleLocation;
+}
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("fUv * vec2(iTextureSize)", out)
+
+    def test_integer_pixel_position_is_cast_before_half_pixel_offset(self):
+        source = """#version 450
+vec2 PixelUv(ivec2 iPxPos, ivec2 iSize) {
+    vec2 fUv = (iPxPos + float(0.5)) / iSize;
+    return fUv;
+}
+void main() {}
+"""
+        out, _ = translate(source)
+        self.assertIn("(vec2(iPxPos) + vec2(0.5)) / iSize", out)
+
     def test_runtime_ffx_initializer_is_not_const_in_gles(self):
         source = """#version 450
 float ffxMax(float a, float b) { return max(a, b); }
