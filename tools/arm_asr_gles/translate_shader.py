@@ -243,12 +243,19 @@ def translate(source: str) -> tuple[str, dict]:
         if opening < 0:
             raise TranslationError("unbalanced scalar .xxx broadcast expression")
         expression = src[opening + 1:close]
+        replace_start = opening
         if "ffxMax" not in expression:
-            cursor = swizzle + 4
-            continue
+            # Also handle the direct form ffxMax(a, b).xxx, where the
+            # balanced parentheses contain only the function arguments.
+            prefix = re.search(r"\\bffxMax\\s*$", src[:opening])
+            if not prefix:
+                cursor = swizzle + 4
+                continue
+            replace_start = prefix.start()
+            expression = src[replace_start:close + 1]
         replacement = "vec3(" + expression + ")"
-        src = src[:opening] + replacement + src[swizzle + 4:]
-        cursor = opening + len(replacement)
+        src = src[:replace_start] + replacement + src[swizzle + 4:]
+        cursor = replace_start + len(replacement)
 
     textures = {}
     def texture_decl(match):
