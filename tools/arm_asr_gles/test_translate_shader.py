@@ -167,7 +167,7 @@ vec3 Contribution(float a, float b) { return ffxMax(a, b).xxx; }
 void main() {}
 """
         out, _ = translate(source)
-        self.assertIn("vec3((ffxMax(ffxMax(0.0, color.r), ffxMax(color.g, color.b)) + 1.0))", out)
+        self.assertIn("vec3(ffxMax(ffxMax(0.0, color.r), ffxMax(color.g, color.b)) + 1.0)", out)
         self.assertIn("vec3(ffxMax(a, b))", out)
         self.assertNotIn(".xxx", out)
 
