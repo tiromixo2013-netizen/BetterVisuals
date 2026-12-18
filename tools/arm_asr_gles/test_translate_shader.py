@@ -163,12 +163,12 @@ float ffxMax(float a, float b) { return max(a, b); }
 vec3 Tonemap(vec3 color) {
     return color / (ffxMax(ffxMax(0.0, color.r), ffxMax(color.g, color.b)) + 1.0).xxx;
 }
-vec3 Contribution(float a, float b) { return ffxMax(a, b).xxx; }
+vec3 Contribution(float a, float b, float c) { return ffxMax(a, ffxMax(b, c)).xxx; }
 void main() {}
 """
         out, _ = translate(source)
         self.assertIn("vec3(ffxMax(ffxMax(0.0, color.r), ffxMax(color.g, color.b)) + 1.0)", out)
-        self.assertIn("vec3(ffxMax(a, b))", out)
+        self.assertIn("vec3(ffxMax(a, ffxMax(b, c)))", out)
         self.assertNotIn(".xxx", out)
 
     def test_texture_sampler_and_ubo_conversion(self):
