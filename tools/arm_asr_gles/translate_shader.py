@@ -216,6 +216,18 @@ def translate(source: str) -> tuple[str, dict]:
         src = rename_three_argument_calls(src)
         src = src.replace("__FFXM_BITFIELD_INSERT_HELPER__", helper)
 
+    # Arm's FSR2 GLSL uses scalar-returning ffxMax(...) broadcasts such as
+    # ffxMax(a, b).xxx. Scalar swizzles are rejected by GLSL ES 3.20;
+    # express these scalar broadcasts with an explicit vector constructor.
+    # Keep this deliberately scoped to ffxMax calls: applying it to arbitrary
+    # .xxx swizzles could change valid vector swizzles (v.xxx -> vec3(v.x)).
+    src = re.sub(
+        r"\\b(ffxMax\\s*\\(.*?\\))\\.xxx\\b",
+        r"vec3(\\1)",
+        src,
+        flags=re.S,
+    )
+
     textures = {}
     def texture_decl(match):
         layout, kind, name = match.groups()
