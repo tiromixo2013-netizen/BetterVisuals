@@ -243,16 +243,17 @@ def translate(source: str) -> tuple[str, dict]:
         if opening < 0:
             raise TranslationError("unbalanced scalar .xxx broadcast expression")
         expression = src[opening + 1:close]
+        # If the balanced parentheses belong to an ffxMax call, include
+        # the function identifier even when its arguments contain nested
+        # ffxMax calls. Otherwise this would produce ffxMaxvec3(...).
+        prefix = re.search(r"\bffxMax\s*$", src[:opening])
         replace_start = opening
-        if "ffxMax" not in expression:
-            # Also handle the direct form ffxMax(a, b).xxx, where the
-            # balanced parentheses contain only the function arguments.
-            prefix = re.search(r"\bffxMax\s*$", src[:opening])
-            if not prefix:
-                cursor = swizzle + 4
-                continue
+        if prefix:
             replace_start = prefix.start()
             expression = src[replace_start:close + 1]
+        elif "ffxMax" not in expression:
+            cursor = swizzle + 4
+            continue
         replacement = "vec3(" + expression + ")"
         src = src[:replace_start] + replacement + src[swizzle + 4:]
         cursor = replace_start + len(replacement)
