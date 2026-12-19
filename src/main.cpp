@@ -1905,8 +1905,11 @@ namespace {
                 // vertices are streamed through a triple-buffered, fenced VBO;
                 // unavailable vectors leave the image-based estimator as fallback.
                 GLuint gameMotionTexture = 0;
-                if (g_motionVectorSidecar.render(g_motionVectorHistory,
-                    std::max<GLsizei>(1, m_width / 4), std::max<GLsizei>(1, m_height / 4)) &&
+                const bool armAsrOwnsMotionSidecar =
+                    g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr;
+                if (!armAsrOwnsMotionSidecar &&
+                    g_motionVectorSidecar.render(g_motionVectorHistory,
+                        std::max<GLsizei>(1, m_width / 4), std::max<GLsizei>(1, m_height / 4)) &&
                     g_motionVectorSidecar.valid()) {
                     gameMotionTexture = g_motionVectorSidecar.texture();
                 }
@@ -1921,7 +1924,7 @@ namespace {
                 }
                 // The sidecar texture has been consumed by the interpolation
                 // pass; it is rebuilt next frame, so its tile output is transient.
-                g_motionVectorSidecar.discardTransientOutput();
+                if (!armAsrOwnsMotionSidecar) g_motionVectorSidecar.discardTransientOutput();
             }
             else if (!m_generationWarningLogged) {
                 m_generationWarningLogged = true;
@@ -2462,7 +2465,8 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             static_cast<CCNode*>(this) == director->getRunningScene();
         bool captureForFrameGeneration = false;
 #ifdef GEODE_IS_ANDROID
-        captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed);
+        captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed) &&
+            g_upscaleMethod.load(std::memory_order_relaxed) != UpscaleMethod::ArmAsr;
 #endif
         bool const captureDepthFrame =
             g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
