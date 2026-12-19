@@ -20,12 +20,13 @@ struct ArmAsrGlesCapabilities {
     bool fourTargetFramebuffer = false;
 
     bool supportsAsrGles32() const {
+        // FSR2's GLES backend uses compute/image load-store for its working
+        // surfaces. Color-renderable float formats and a four-attachment MRT
+        // framebuffer are NOT GLES 3.2 requirements for that path; requiring
+        // them here incorrectly rejects valid Adreno/Mali GLES 3.2 contexts.
         return (majorVersion > 3 || (majorVersion == 3 && minorVersion >= 2)) &&
             computeShaders && imageLoadStore &&
-            maxImageUnits >= 4 && maxTextureUnits >= 16 &&
-            maxDrawBuffers >= 4 && maxColorAttachments >= 4 &&
-            r32fRenderable && rg32fRenderable && rgba16fRenderable &&
-            fourTargetFramebuffer;
+            maxImageUnits >= 4 && maxTextureUnits >= 16;
     }
 };
 
