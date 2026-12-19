@@ -21,6 +21,8 @@ public:
 
     bool initialize(arm::FfxmInterface& interface);
     void reset();
+    void beginDispatch() { m_lastExecutionSucceeded = true; }
+    bool lastExecutionSucceeded() const { return m_lastExecutionSucceeded; }
     GLuint programForPipeline(const arm::FfxmPipelineState& pipeline) const;
 
 private:
@@ -60,6 +62,7 @@ private:
     ArmAsrGlesTransferExecutor m_transfer;
     ArmAsrGlesJobExecutor::SchedulerContext m_schedulerContext{};
     bool m_initialized = false;
+    bool m_lastExecutionSucceeded = true;
 };
 
 } // namespace bv::render
