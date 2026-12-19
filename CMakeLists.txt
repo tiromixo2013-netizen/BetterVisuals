@@ -74,6 +74,23 @@ if (ANDROID)
     set(FFXM_REMOVE_ARM_ASR_VK_STANDALONE_BACKEND ON CACHE BOOL
         "Build Arm ASR API without its standalone Vulkan backend" FORCE)
     add_subdirectory(third_party/ArmASR ${CMAKE_CURRENT_BINARY_DIR}/arm-asr)
+
+    # Arm's shared permutation accessor contains the authoritative FFXM
+    # resource-binding metadata (SRV/UAV/CB names and slots). The GLES backend
+    # uses this metadata only; it never consumes the Vulkan/SPIR-V bytecode.
+    # Keep the upstream accessor sources in the existing API target so the
+    # custom backend can resolve exact pass/permutation layouts.
+    target_sources(Arm_ASR_api PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared/ffxm_shader_blobs.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared/blob_accessors/ffxm_fsr2_shaderblobs.cpp"
+    )
+    target_include_directories(Arm_ASR_api PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/components"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared/blob_accessors"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared/blob_accessors/prebuilt_shaders"
+    )
+    target_compile_definitions(Arm_ASR_api PRIVATE FFXM_FSR=1)
     target_link_libraries(${PROJECT_NAME} EGL android dl Arm_ASR_api)
 endif()
 
