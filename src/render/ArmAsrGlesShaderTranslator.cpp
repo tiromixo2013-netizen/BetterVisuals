@@ -45,19 +45,24 @@ bool lowerUnsignedBitfieldExtractWrapper(std::string& source) {
         R"(\bFfxUInt32\s+bitfieldExtract\s*\()");
     if (!std::regex_search(source, wrapperDeclaration)) return true;
 
+    // Rename the Arm three-argument unsigned wrapper, but preserve the
+    // four-argument GLSL ES built-in it delegates to. Match parameter names
+    // rather than hard-coding src/off/bits: source formatting and identifiers
+    // can vary between expanded include paths.
     const std::regex call(R"(\bbitfieldExtract\s*\()");
     source = std::regex_replace(source, call, "ffxmBitfieldExtract(");
 
     const std::regex builtinCall(
-        R"(return\s+ffxmBitfieldExtract\s*\(\s*src\s*,\s*FfxInt32\s*\(\s*off\s*\)\s*,\s*FfxInt32\s*\(\s*bits\s*\)\s*\)\s*;)");
+        R"(return\s+ffxmBitfieldExtract\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*FfxInt32\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*,\s*FfxInt32\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*\)\s*;)");
     std::size_t const restored = static_cast<std::size_t>(
         std::distance(
             std::sregex_iterator(source.begin(), source.end(), builtinCall),
             std::sregex_iterator()));
     if (restored != 1) return false;
     source = std::regex_replace(source, builtinCall,
-        "return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));");
-    return !std::regex_search(source, wrapperDeclaration);
+        "return bitfieldExtract($1, FfxInt32($2), FfxInt32($3));");
+    return source.find("FfxUInt32 ffxmBitfieldExtract(") != std::string::npos &&
+        source.find("FfxUInt32 bitfieldExtract(") == std::string::npos;
 }
 
 // GLSL ES does not implement token-pasting. Expanded Arm headers can carry
