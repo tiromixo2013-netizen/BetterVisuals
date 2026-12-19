@@ -25,6 +25,7 @@ ANDROID_VULKAN_FILES = {
 OPTIONAL_GLES3_FILES = {
     "src/render/ArmAsrGlesFragmentExecutor.cpp",
     "src/render/ArmAsrGlesTransferExecutor.cpp",
+    "src/render/ArmAsrFfxmResourceBridge.cpp",
     "src/render/ArmAsrGlesImageBinder.hpp",
     "src/render/CpuLowOverheadAtlasInstancedStream.cpp",
     "src/render/QcomMotionEstimator.cpp",
