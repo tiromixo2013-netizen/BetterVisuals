@@ -9,6 +9,9 @@
 #include <cstdint>
 #include <string>
 #include <EGL/egl.h>
+#include <Geode/Geode.hpp>
+
+using namespace geode::prelude;
 
 
 namespace {
