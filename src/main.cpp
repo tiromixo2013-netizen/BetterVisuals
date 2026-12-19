@@ -8,6 +8,7 @@
 #include "render/SmaaRenderer.hpp"
 #include "render/SgsrRenderer.hpp"
 #include "render/Sgsr2Renderer.hpp"
+#include "render/ArmAsrGlesRuntime.hpp"
 #include "render/MwsrRenderer.hpp"
 #include "render/NISRenderer.hpp"
 #include "render/MotionVectorHistory.hpp"
@@ -88,6 +89,7 @@ namespace {
         Nis,
         Sgsr,
         Sgsr2,
+        ArmAsr,
         Mwsr,
     };
 
@@ -201,6 +203,7 @@ namespace {
     std::atomic<bool> g_mwsrChroma444 = false;
     bv::render::SgsrRenderer g_sgsrRenderer;
     bv::render::Sgsr2Renderer g_sgsr2Renderer;
+    bv::render::ArmAsrGlesRuntime g_armAsrRuntime;
 #ifdef GEODE_IS_ANDROID
 #endif
     bv::render::PostProcessRenderer g_casRenderer;
@@ -272,6 +275,7 @@ namespace {
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
         g_sgsr2Renderer.reset();
+        g_armAsrRuntime.reset();
         g_motionVectorSidecar.reset();
         g_depthProxyRenderer.reset();
         g_casRenderer.reset();
@@ -366,6 +370,10 @@ namespace {
         }
         if (value == "SGSR 2") {
             g_upscaleMethod.store(UpscaleMethod::Sgsr2, std::memory_order_relaxed);
+            return;
+        }
+        if (value == "Arm ASR") {
+            g_upscaleMethod.store(UpscaleMethod::ArmAsr, std::memory_order_relaxed);
             return;
         }
         if (value == "MWSR") {
@@ -472,6 +480,7 @@ namespace {
 
         bv::render::GlStateGuard prepareState;
         auto const& config = key.config;
+        if (config.upscaling != UpscaleMethod::ArmAsr) g_armAsrRuntime.reset();
         bool const needsPingPong = key.config.effectCount() > (key.needsPresentation ? 0 : 1);
         bool prepared = g_postProcessPipeline.prepare(key.width, key.height, needsPingPong);
         switch (config.aa) {
@@ -676,6 +685,23 @@ namespace {
                     log::warn("[SGSR2] Renderer unavailable during preparation; linear fallback remains active");
                 }
                 prepared = fallbackPrepared;
+            }
+            else if (config.upscaling == UpscaleMethod::ArmAsr) {
+                g_renderScaleRenderer.reset();
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_uerSpdRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_nisRenderer.reset();
+                g_sgsrRenderer.reset();
+                g_sgsr2Renderer.reset();
+                g_ssaaRenderer.reset();
+                // Keep a spatial presenter ready while the temporal context
+                // validates GLES capabilities and its first complete input set.
+                prepared = g_renderScaleRenderer.prepare(
+                    bv::shaders::kRenderScaleShader, key.width, key.height
+                );
             }
             else if (config.upscaling == UpscaleMethod::Mwsr) {
                 g_fsrRenderer.reset();
@@ -949,7 +975,7 @@ namespace {
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
             config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
             config.upscaling == UpscaleMethod::Sgsr || config.upscaling == UpscaleMethod::Sgsr2 ||
-            config.upscaling == UpscaleMethod::Mwsr;
+            config.upscaling == UpscaleMethod::ArmAsr || config.upscaling == UpscaleMethod::Mwsr;
         auto const renderScale =
             std::clamp(requestedScale, 0.25f, usesSpatialUpscaler ? 1.f : 1.2f);
         // A selected spatial-upscaler quality preset owns the base resolution.
@@ -1025,7 +1051,40 @@ namespace {
         g_captureHeight = internalHeight;
         g_captureFullWidth = width;
         g_captureFullHeight = height;
-        visitNext();
+
+        bool armAsrJitterApplied = false;
+        if (config.upscaling == UpscaleMethod::ArmAsr) {
+            auto* director = CCDirector::get();
+            auto const sceneToken = director ? director->getRunningScene() : nullptr;
+            bool const runtimeReady = g_armAsrRuntime.prepare(
+                internalWidth, internalHeight, width, height, sceneToken);
+            // Do not jitter the first frame: it establishes valid motion/depth
+            // history. Start temporal dispatch only after both sidecars exist.
+            if (runtimeReady && director && g_motionVectorSidecar.valid() &&
+                g_depthProxyRenderer.fsrDepthTexture() != 0) {
+                float jitterX = 0.f, jitterY = 0.f;
+                if (g_armAsrRuntime.nextJitter(jitterX, jitterY)) {
+                    auto const winSize = director->getWinSize();
+                    auto const translateX = jitterX * winSize.width / internalWidth;
+                    auto const translateY = -jitterY * winSize.height / internalHeight;
+                    kmGLMatrixMode(KM_GL_MODELVIEW);
+                    kmGLPushMatrix();
+                    kmGLTranslatef(translateX, translateY, 0.f);
+                    visitNext();
+                    kmGLPopMatrix();
+                    armAsrJitterApplied = true;
+                }
+                else {
+                    visitNext();
+                }
+            }
+            else {
+                visitNext();
+            }
+        }
+        else {
+            visitNext();
+        }
         g_isSceneCaptureActive = false;
         // Generate a separate alpha-aware 2D depth proxy only when temporal
         // input capture is active. Motion-vector history is not modified.
@@ -1154,6 +1213,24 @@ namespace {
                                 internalWidth, internalHeight, width, height);
                         }
                         g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                    }
+                }
+                else if (config.upscaling == UpscaleMethod::ArmAsr) {
+                    const bool inputsReady = armAsrJitterApplied &&
+                        g_motionVectorSidecar.valid() && g_depthProxyRenderer.valid() &&
+                        g_depthProxyRenderer.fsrDepthTexture() != 0;
+                    auto const asrTexture = inputsReady ? g_armAsrRuntime.dispatch(
+                        sourceTexture, g_depthProxyRenderer.fsrDepthTexture(),
+                        g_motionVectorSidecar.texture(), g_depthProxyRenderer.reactiveTexture(),
+                        g_upscaleSharpness.load(std::memory_order_relaxed)
+                    ) : 0;
+                    if (asrTexture) {
+                        g_renderScaleRenderer.apply(
+                            asrTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                    }
+                    else {
+                        g_renderScaleRenderer.apply(
+                            sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                     }
                 }
                 else if (config.upscaling == UpscaleMethod::Mwsr) {
@@ -2303,7 +2380,8 @@ class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
 
         CCSprite::draw();
         g_motionVectorHistory.recordScreen(this, modelViewProjection.mat);
-        if (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2) {
+        if (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr) {
             g_depthProxyHistory.recordScreen(this, modelViewProjection.mat);
         }
     }
@@ -2339,7 +2417,8 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         auto* descendants = getDescendants();
         if (!descendants) return;
         bool const captureDepth =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr;
         auto& depthSprites = g_depthSpritesScratch;
         if (captureDepth) {
             depthSprites.clear();
@@ -2386,7 +2465,8 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed);
 #endif
         bool const captureDepthFrame =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr;
         g_depthProxyFrameActive = isRunningScene && captureDepthFrame;
         bool const captureMotionFrame = isRunningScene &&
             (captureDepthFrame || captureForFrameGeneration);
