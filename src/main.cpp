@@ -1149,6 +1149,7 @@ namespace {
                     config.upscaling == UpscaleMethod::UltraScaleUer ||
                     config.upscaling == UpscaleMethod::Nis ||
                     config.upscaling == UpscaleMethod::Sgsr ||
+                    config.upscaling == UpscaleMethod::ArmAsr ||
                     config.upscaling == UpscaleMethod::Mwsr;
                 glTexParameteri(
                     GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linearSampling ? GL_LINEAR : GL_NEAREST
