@@ -58,7 +58,10 @@ bool lowerUnsignedBitfieldExtractWrapper(std::string& source) {
         std::distance(
             std::sregex_iterator(source.begin(), source.end(), builtinCall),
             std::sregex_iterator()));
-    if (restored != 1) return false;
+    // Expanded shader translation units can include the same common GLSL
+    // wrapper more than once before conditional compilation. Restore every
+    // matching built-in delegation; requiring exactly one is too strict.
+    if (restored == 0) return false;
     source = std::regex_replace(source, builtinCall,
         "return bitfieldExtract($1, FfxInt32($2), FfxInt32($3));");
     return source.find("FfxUInt32 ffxmBitfieldExtract(") != std::string::npos &&
