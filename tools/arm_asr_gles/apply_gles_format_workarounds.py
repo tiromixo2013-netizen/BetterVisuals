@@ -130,6 +130,13 @@ def main() -> int:
         "return FfxUInt16x2(ffxmBitfieldExtract(a, 1u, 3u), bitfieldInsertMask(ffxmBitfieldExtract(a, 3u, 3u), a, 1u));",
     )
 
+    # All remaining uint call sites in the GLSL GPU-common helpers must use
+    # the renamed wrapper too (the wave-reduction path has additional calls).
+    for header in (gpu_common, gpu_common_half):
+        source = header.read_text(encoding="utf-8")
+        source = source.replace("bitfieldExtract(", "ffxmBitfieldExtract(")
+        header.write_text(source, encoding="utf-8")
+
     replace_exact(
         callbacks,
         "#if FFXM_SHADER_PLATFORM_GLES_3_2\n"
