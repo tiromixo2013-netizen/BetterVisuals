@@ -528,6 +528,15 @@ def main() -> int:
             f"{spd_header}: expected 6 tex declarations and 18 assignments; "
             f"found declarations={tex_declarations}, assignments={tex_assignments}"
         )
+    # The entire source-coordinate expression must stay uvec2; converting only
+    # the temporary declaration leaves an ivec2 operand in the vector addition.
+    spd_source = spd_header.read_text(encoding="utf-8")
+    spd_lines = []
+    for line in spd_source.splitlines(keepends=True):
+        if re.search(r"\\b(?:FfxUInt32x2\\s+tex|tex\\s*=)", line):
+            line = line.replace("FfxInt32x2", "FfxUInt32x2")
+        spd_lines.append(line)
+    spd_header.write_text("".join(spd_lines), encoding="utf-8")
 
     # Match the portable GLES image formats used by the callback shader
     # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
