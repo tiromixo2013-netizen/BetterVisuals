@@ -549,6 +549,21 @@ def main() -> int:
         raise RuntimeError(
             f"{spd_header}: expected 21 unsigned SPD comparisons; found {unsigned_comparisons}"
         )
+    spd_source, modulo_comparisons = re.subn(
+        r"(\blocalInvocationIndex\s*%\s*\d+u?\s*\)?\s*==\s*)(\d+)(?![A-Za-z0-9_.])",
+        lambda match: match.group(1) + match.group(2) + "u",
+        spd_source,
+    )
+    if modulo_comparisons == 0:
+        if len(re.findall(
+            r"\blocalInvocationIndex\s*%\s*\d+u\s*\)?\s*==\s*\d+u(?![A-Za-z0-9_.])",
+            spd_source,
+        )) != 10:
+            raise RuntimeError(f"{spd_header}: SPD modulo comparisons were not normalized")
+    elif modulo_comparisons != 10:
+        raise RuntimeError(
+            f"{spd_header}: expected 10 unsigned SPD modulo comparisons; found {modulo_comparisons}"
+        )
     spd_header.write_text(spd_source, encoding="utf-8")
 
     # The entire source-coordinate expression must stay uvec2; converting only
