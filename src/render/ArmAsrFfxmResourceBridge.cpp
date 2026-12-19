@@ -1,6 +1,7 @@
 #include "ArmAsrFfxmResourceBridge.hpp"
 
 #include "Gl.hpp"
+#include "GlStateGuard.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -30,6 +31,12 @@
 #endif
 #ifndef GL_RED_INTEGER
 #define GL_RED_INTEGER 0x8D94
+#endif
+#ifndef GL_UNIFORM_BUFFER_BINDING
+#define GL_UNIFORM_BUFFER_BINDING 0x8A28
+#endif
+#ifndef GL_SHADER_STORAGE_BUFFER_BINDING
+#define GL_SHADER_STORAGE_BUFFER_BINDING 0x90D3
 #endif
 
 namespace bv::render {
