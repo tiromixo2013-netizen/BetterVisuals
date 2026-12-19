@@ -8,9 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
-#ifdef GEODE_IS_ANDROID
 #include <EGL/egl.h>
-#endif
 
 
 namespace {
@@ -152,7 +150,6 @@ ArmAsrGlesBackend::ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi)
       m_fragment(m_resources.registry()),
       m_transfer(m_resources.registry()) {
     ArmAsrGlesBindingApi bindingApi{};
-#ifdef GEODE_IS_ANDROID
     bindingApi.getIntegeri = reinterpret_cast<ArmAsrGlesBindingApi::GetIntegeri>(
         eglGetProcAddress("glGetIntegeri_v"));
     bindingApi.bindBufferBase = reinterpret_cast<ArmAsrGlesBindingApi::BindBufferBase>(
@@ -167,7 +164,6 @@ ArmAsrGlesBackend::ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi)
         computeApi.memoryBarrier = reinterpret_cast<ArmAsrGlesComputeApi::MemoryBarrier>(
             eglGetProcAddress("glMemoryBarrier"));
     }
-#endif
     m_binder.setApi(bindingApi);
     computeApi.resolveProgram = &ArmAsrGlesBackend::resolveComputeProgram;
     computeApi.bindResources = &ArmAsrGlesBackend::bindComputeResources;
