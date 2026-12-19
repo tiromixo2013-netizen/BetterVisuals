@@ -17,6 +17,11 @@ def replace_exact(path: Path, old: str, new: str, expected: int = 1) -> None:
     source = path.read_text(encoding="utf-8")
     old_count = source.count(old)
     new_count = source.count(new)
+    # When the replacement embeds the original declaration (e.g. adding a
+    # second format constant after an existing one), old_count also sees the
+    # substring inside the replacement. Prefer the completed replacement.
+    if old in new and new_count >= expected:
+        return
     if old_count == expected:
         path.write_text(source.replace(old, new), encoding="utf-8")
         return
