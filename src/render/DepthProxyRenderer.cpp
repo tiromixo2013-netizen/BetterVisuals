@@ -25,6 +25,12 @@
 #ifndef GL_COLOR
 #define GL_COLOR 0x1800
 #endif
+#ifndef GL_MAX_DRAW_BUFFERS
+#define GL_MAX_DRAW_BUFFERS 0x8824
+#endif
+#ifndef GL_MAX_COLOR_ATTACHMENTS
+#define GL_MAX_COLOR_ATTACHMENTS 0x8CDF
+#endif
 
 #ifdef __ANDROID__
 namespace {
@@ -162,7 +168,12 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
 #ifdef __ANDROID__
     auto const drawBuffersProc = resolveDrawBuffers();
     auto const clearBufferfvProc = resolveClearBufferfv();
-    if (drawBuffersProc && clearBufferfvProc) {
+    GLint maxDrawBuffers = 0;
+    GLint maxColorAttachments = 0;
+    glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
+    glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxColorAttachments);
+    if (drawBuffersProc && clearBufferfvProc &&
+        maxDrawBuffers >= 2 && maxColorAttachments >= 2) {
         glBindTexture(GL_TEXTURE_2D, m_fsrDepthTexture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
