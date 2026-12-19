@@ -205,6 +205,14 @@ void removeGlesIncompatibleExtensionDirectives(std::string& source) {
     source.swap(output);
 }
 
+void lowerVectorBraceInitializers(std::string& source) {
+    // Desktop GLSL accepts C-style aggregate initialization for vectors in
+    // some toolchains; GLSL ES 3.20 requires the vector constructor form.
+    const std::regex initializer(
+        R"(((Ffx(?:Float|Int|UInt)32x[234]|[biu]?vec[234])[ \\t]+[A-Za-z_][A-Za-z0-9_]*[ \\t]*=[ \\t]*)\\{([^{}]*)\\}([ \\t]*;))");
+    source = std::regex_replace(source, initializer, "$1$2($3)$4");
+}
+
 void lowerSimpleArrayBraceInitializers(std::string& source) {
     const std::regex declaration(
         R"((^[ \t]*)([A-Za-z_][A-Za-z0-9_]*)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\[[ \t]*([0-9]+)[ \t]*\][ \t]*=[ \t]*\{)",
@@ -445,6 +453,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     normalizeFfxFloat32IntegerLiterals(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
+    lowerVectorBraceInitializers(source);
     if (!lowerUnsignedBitfieldExtractWrapper(source)) {
         result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
         return result;
