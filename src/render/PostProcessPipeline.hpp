@@ -44,7 +44,8 @@ namespace bv::render {
         FullscreenQuad m_quad;
         GLsizei m_width = 0;
         GLsizei m_height = 0;
-        std::size_t m_currentIndex = 0;\n        bool m_needsPingPong = false;
+        std::size_t m_currentIndex = 0;
+        bool m_needsPingPong = false;
     };
 
 } // namespace bv::render
