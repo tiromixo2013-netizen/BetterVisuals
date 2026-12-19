@@ -1061,13 +1061,6 @@ namespace {
         if (config.upscaling == UpscaleMethod::ArmAsr) {
             auto* director = CCDirector::get();
             auto const sceneToken = director ? director->getRunningScene() : nullptr;
-            if (sceneToken != g_armAsrSceneToken) {
-                // Discard prior-scene sprite transforms and the old motion
-                // texture before temporal accumulation begins in a new level.
-                g_armAsrSceneToken = sceneToken;
-                g_motionVectorHistory.reset();
-                g_motionVectorSidecar.reset();
-            }
             bool const runtimeReady = g_armAsrRuntime.prepare(
                 internalWidth, internalHeight, width, height, sceneToken);
             // Do not jitter the first frame: it establishes valid motion/depth
@@ -2484,6 +2477,16 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         bool const captureDepthFrame =
             g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
             g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr;
+        if (isRunningScene && g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr) {
+            auto const sceneToken = director->getRunningScene();
+            if (sceneToken != g_armAsrSceneToken) {
+                // Reset before beginFrame() so the first sprites in the new
+                // scene can establish a valid first history frame.
+                g_armAsrSceneToken = sceneToken;
+                g_motionVectorHistory.reset();
+                g_motionVectorSidecar.reset();
+            }
+        }
         g_depthProxyFrameActive = isRunningScene && captureDepthFrame;
         bool const captureMotionFrame = isRunningScene &&
             (captureDepthFrame || captureForFrameGeneration);
