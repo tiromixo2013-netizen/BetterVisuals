@@ -111,8 +111,8 @@ def main() -> int:
     # name and update the two uint call sites in the quad-remap helpers.
     replace_exact(
         glsl_core,
-        "FfxUInt32 bitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)\\n{\\n    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));\\n}",
-        "FfxUInt32 ffxmBitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)\\n{\\n    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));\\n}",
+        "FfxUInt32 bitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)\n{\n    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));\n}",
+        "FfxUInt32 ffxmBitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)\n{\n    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));\n}",
     )
     replace_exact(
         gpu_common,
