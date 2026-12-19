@@ -214,6 +214,10 @@ bool DepthProxyRenderer::render(
     glClearDepthf(1.f);
     glStencilMask(~0u);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    if (m_fsrDepthValid) {
+        constexpr GLfloat farDepth = 1.f;
+        glClearBufferfv(GL_COLOR, 1, &farDepth);
+    }
     glClearDepthf(previousDepthClear);
 
     // A scene with no textured sprites still has a valid far-depth input.
