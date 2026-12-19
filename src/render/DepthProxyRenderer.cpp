@@ -175,7 +175,9 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
         glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxColorAttachments);
     }
-    bool const mrtSupported = glGetError() == GL_NO_ERROR &&
+    auto const capabilityQueryError = glGetError();
+    while (glGetError() != GL_NO_ERROR) {}
+    bool const mrtSupported = capabilityQueryError == GL_NO_ERROR &&
         maxDrawBuffers >= 2 && maxColorAttachments >= 2;
     if (drawBuffersProc && clearBufferfvProc && mrtSupported) {
         glBindTexture(GL_TEXTURE_2D, m_fsrDepthTexture);
