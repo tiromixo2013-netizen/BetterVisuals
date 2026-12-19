@@ -4,6 +4,7 @@
 #include "ArmAsrGlesFragmentExecutor.hpp"
 #include "ArmAsrGlesJobExecutor.hpp"
 #include "ArmAsrGlesJobScheduler.hpp"
+#include "ArmAsrGlesPipelineRegistry.hpp"
 #include "ArmAsrGlesTransferExecutor.hpp"
 #include "../../third_party/ArmASR/include/host/ffxm_interface.h"
 
@@ -23,6 +24,7 @@ public:
 
     bool initialize(arm::FfxmInterface& interface);
     void reset();
+    GLuint programForPipeline(const arm::FfxmPipelineState& pipeline) const;
 
 private:
     static ArmAsrGlesBackend* self(arm::FfxmInterface*);
@@ -48,6 +50,7 @@ private:
 
     arm::FfxmInterface* m_interface = nullptr;
     ArmAsrFfxmResourceBridge m_resources;
+    ArmAsrGlesPipelineRegistry m_pipelines;
     ArmAsrGlesJobScheduler m_scheduler;
     ArmAsrGlesJobExecutor m_compute;
     ArmAsrGlesFragmentExecutor m_fragment;
