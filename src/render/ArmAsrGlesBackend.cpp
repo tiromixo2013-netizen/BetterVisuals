@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#ifdef GEODE_IS_ANDROID
+#include <EGL/egl.h>
+#endif
 
 
 namespace {
@@ -144,18 +147,40 @@ bool buildUniformBlocks(const arm::FfxmShaderBlob& blob,
 
 namespace bv::render {
 
-ArmAsrGlesBackend::ArmAsrGlesBackend(
-    ArmAsrGlesComputeApi computeApi, ArmAsrGlesFragmentApi fragmentApi,
-    void* computeUserData, void* fragmentUserData)
-    : m_compute(computeApi),
-      m_fragment(m_resources.registry(), fragmentApi),
-      m_transfer(m_resources.registry()),
-      m_computeUserData(computeUserData),
-      m_fragmentUserData(fragmentUserData) {
-    m_pipelines.setApi({glGetUniformBlockIndex, glUniformBlockBinding});
+ArmAsrGlesBackend::ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi)
+    : m_binder(m_resources.registry()),
+      m_fragment(m_resources.registry()),
+      m_transfer(m_resources.registry()) {
+    ArmAsrGlesBindingApi bindingApi{};
+#ifdef GEODE_IS_ANDROID
+    bindingApi.getIntegeri = reinterpret_cast<ArmAsrGlesBindingApi::GetIntegeri>(
+        eglGetProcAddress("glGetIntegeri_v"));
+    bindingApi.bindBufferBase = reinterpret_cast<ArmAsrGlesBindingApi::BindBufferBase>(
+        eglGetProcAddress("glBindBufferBase"));
+    bindingApi.bindImageTexture = reinterpret_cast<ArmAsrGlesBindingApi::BindImageTexture>(
+        eglGetProcAddress("glBindImageTexture"));
+    if (!computeApi.dispatchCompute) {
+        computeApi.dispatchCompute = reinterpret_cast<ArmAsrGlesComputeApi::DispatchCompute>(
+            eglGetProcAddress("glDispatchCompute"));
+    }
+    if (!computeApi.memoryBarrier) {
+        computeApi.memoryBarrier = reinterpret_cast<ArmAsrGlesComputeApi::MemoryBarrier>(
+            eglGetProcAddress("glMemoryBarrier"));
+    }
+#endif
+    m_binder.setApi(bindingApi);
+    computeApi.resolveProgram = &ArmAsrGlesBackend::resolveComputeProgram;
+    computeApi.bindResources = &ArmAsrGlesBackend::bindComputeResources;
+    computeApi.restoreResources = &ArmAsrGlesBackend::restoreBoundResources;
+    m_compute.setApi(computeApi);
     m_compute.setResources(&m_resources.registry());
+    m_fragment.setApi({
+        &ArmAsrGlesBackend::resolveFragmentProgram,
+        &ArmAsrGlesBackend::bindFragmentResources,
+        &ArmAsrGlesBackend::restoreBoundResources
+    });
     m_schedulerContext.executor = &m_compute;
-    m_schedulerContext.backendUserData = m_computeUserData;
+    m_schedulerContext.backendUserData = this;
     m_schedulerContext.executeFragment = &ArmAsrGlesBackend::executeFragment;
     m_schedulerContext.fragmentUserData = this;
     m_schedulerContext.executeUtilityJob = &ArmAsrGlesBackend::executeUtility;
@@ -377,10 +402,39 @@ arm::FfxmErrorCode ArmAsrGlesBackend::executeJobs(
         ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
 }
 
+GLuint ArmAsrGlesBackend::resolveComputeProgram(
+    const arm::FfxmPipelineState& pipeline, void* userData) {
+    auto* backend = static_cast<ArmAsrGlesBackend*>(userData);
+    return backend ? backend->programForPipeline(pipeline) : 0;
+}
+
+GLuint ArmAsrGlesBackend::resolveFragmentProgram(
+    const arm::FfxmPipelineState& pipeline, void* userData) {
+    auto* backend = static_cast<ArmAsrGlesBackend*>(userData);
+    return backend ? backend->programForPipeline(pipeline) : 0;
+}
+
+bool ArmAsrGlesBackend::bindComputeResources(
+    const arm::FfxmComputeJobDescription& job, GLuint program, void* userData) {
+    auto* backend = static_cast<ArmAsrGlesBackend*>(userData);
+    return backend && backend->m_binder.bind(job, program);
+}
+
+bool ArmAsrGlesBackend::bindFragmentResources(
+    const arm::FfxmFragmentJobDescription& job, GLuint program, void* userData) {
+    auto* backend = static_cast<ArmAsrGlesBackend*>(userData);
+    return backend && backend->m_binder.bind(job, program);
+}
+
+void ArmAsrGlesBackend::restoreBoundResources(void* userData) {
+    auto* backend = static_cast<ArmAsrGlesBackend*>(userData);
+    if (backend) backend->m_binder.restore();
+}
+
 bool ArmAsrGlesBackend::executeFragment(
     const arm::FfxmFragmentJobDescription& job, void* userData) {
     auto* backend = static_cast<ArmAsrGlesBackend*>(userData);
-    return backend && backend->m_fragment.execute(job, backend->m_fragmentUserData);
+    return backend && backend->m_fragment.execute(job, backend);
 }
 
 bool ArmAsrGlesBackend::executeUtility(
