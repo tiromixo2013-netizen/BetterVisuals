@@ -1,8 +1,100 @@
 #include "ArmAsrGlesBackend.hpp"
 
 #include "ArmAsrGlesCapabilities.hpp"
+#include "ArmAsrGlesShaderCatalog.hpp"
+#include "ArmAsrGlesShaderTranslator.hpp"
+#include "ffxm_shader_blobs.h"
 
-#include <cstring>
+#include <algorithm>
+#include <cstdint>
+#include <string>
+
+
+namespace {
+constexpr std::string_view kFullscreenVertex = R"(#version 320 es
+precision highp float;
+layout(location = 0) in vec2 aPosition;
+layout(location = 1) in vec2 aTexCoord;
+out vec2 vTexCoord;
+void main() { vTexCoord = aTexCoord; gl_Position = vec4(aPosition, 0.0, 1.0); }
+)";
+
+bool copyBindings(arm::FfxmResourceBinding* dst, std::size_t cap,
+    std::uint32_t count, const char** names, const std::uint32_t* slots,
+    const std::uint32_t* counts, const std::uint32_t* sets,
+    std::uint32_t& setCount) {
+    if (count > cap || (count && (!names || !slots || !counts || !sets))) return false;
+    for (std::uint32_t i=0; i<count; ++i) {
+        if (!names[i] || !counts[i]) return false;
+        auto& b=dst[i]; b={}; b.slotIndex=slots[i]; b.bindCount=counts[i]; b.bindSet=sets[i];
+        for (std::size_t c=0; names[i][c] && c<63; ++c)
+            b.name[c]=static_cast<unsigned char>(names[i][c]);
+        setCount=std::max(setCount, sets[i]+1);
+    }
+    return true;
+}
+
+bool populateMetadata(arm::FfxmEffect effect, arm::FfxmPass pass,
+    std::uint32_t options, arm::FfxmPipelineState& out, arm::FfxmShaderBlob& blob) {
+    blob={};
+    if (arm::ffxmGetPermutationBlobByIndex(effect,pass,options,&blob,nullptr)!=arm::FFXM_OK ||
+        !blob.data || !blob.size) return false;
+    out={};
+    out.srvTextureCount=blob.srvTextureCount; out.srvBufferCount=blob.srvBufferCount;
+    out.uavTextureCount=blob.uavTextureCount; out.uavBufferCount=blob.uavBufferCount;
+    out.constCount=blob.cbvCount; out.rtCount=blob.rtTextureCount;
+    std::uint32_t sets=0;
+    if (!copyBindings(out.srvTextureBindings,FFXM_MAX_NUM_SRVS,blob.srvTextureCount,
+            blob.boundSRVTextureNames,blob.boundSRVTextures,blob.boundSRVTextureCounts,blob.boundSRVTextureSets,sets) ||
+        !copyBindings(out.srvBufferBindings,FFXM_MAX_NUM_SRVS,blob.srvBufferCount,
+            blob.boundSRVBufferNames,blob.boundSRVBuffers,blob.boundSRVBufferCounts,blob.boundSRVBufferSets,sets) ||
+        !copyBindings(out.uavTextureBindings,FFXM_MAX_NUM_UAVS,blob.uavTextureCount,
+            blob.boundUAVTextureNames,blob.boundUAVTextures,blob.boundUAVTextureCounts,blob.boundUAVTextureSets,sets) ||
+        !copyBindings(out.uavBufferBindings,FFXM_MAX_NUM_UAVS,blob.uavBufferCount,
+            blob.boundUAVBufferNames,blob.boundUAVBuffers,blob.boundUAVBufferCounts,blob.boundUAVBufferSets,sets) ||
+        !copyBindings(out.constantBufferBindings,FFXM_MAX_NUM_CONST_BUFFERS,blob.cbvCount,
+            blob.boundConstantBufferNames,blob.boundConstantBuffers,blob.boundConstantBufferCounts,blob.boundConstantBufferSets,sets) ||
+        !copyBindings(out.rtBindings,FFXM_MAX_NUM_RTS,blob.rtTextureCount,
+            blob.boundRTTextureNames,blob.boundRTTextures,blob.boundRTTextureCounts,blob.boundRTTextureSets,sets))
+        return false;
+    out.descriptorSetCount=sets;
+    return true;
+}
+
+bool buildSamplerBindings(const arm::FfxmShaderBlob& blob,
+    const arm::FfxmPipelineDescription& desc,
+    const ArmAsrGlesShaderTranslation& translated,
+    std::vector<ArmAsrSamplerBinding>& output) {
+    output.clear();
+    for (const auto& pair : translated.samplerPairs) {
+        std::uint32_t unit=UINT32_MAX;
+        for (std::uint32_t i=0;i<blob.srvTextureCount;++i)
+            if (blob.boundSRVTextureNames && blob.boundSRVTextureNames[i] &&
+                pair.textureName==blob.boundSRVTextureNames[i]) { unit=i; break; }
+        bool samplerFound=false;
+        for (std::uint32_t i=0;i<blob.samplerCount && blob.boundSamplerNames && blob.boundSamplers;++i) {
+            if (!blob.boundSamplerNames[i] || pair.samplerName!=blob.boundSamplerNames[i]) continue;
+            for (std::size_t j=0;j<desc.samplerCount;++j)
+                if (desc.samplers && desc.samplers[j].binding==blob.boundSamplers[i]) samplerFound=true;
+            break;
+        }
+        if (unit==UINT32_MAX || !samplerFound) return false;
+        output.push_back({pair.uniformName,static_cast<GLint>(unit)});
+    }
+    return true;
+}
+
+bool buildUniformBlocks(const arm::FfxmShaderBlob& blob,
+    std::vector<ArmAsrUniformBlockBinding>& output) {
+    output.clear();
+    if (blob.cbvCount && (!blob.boundConstantBufferNames || !blob.boundConstantBuffers)) return false;
+    for (std::uint32_t i=0;i<blob.cbvCount;++i) {
+        if (!blob.boundConstantBufferNames[i]) return false;
+        output.push_back({blob.boundConstantBufferNames[i],blob.boundConstantBuffers[i]});
+    }
+    return true;
+}
+} // namespace
 
 namespace bv::render {
 
@@ -14,6 +106,7 @@ ArmAsrGlesBackend::ArmAsrGlesBackend(
       m_transfer(m_resources.registry()),
       m_computeUserData(computeUserData),
       m_fragmentUserData(fragmentUserData) {
+    m_pipelines.setApi({glGetUniformBlockIndex, glUniformBlockBinding});
     m_compute.setResources(&m_resources.registry());
     m_schedulerContext.executor = &m_compute;
     m_schedulerContext.backendUserData = m_computeUserData;
@@ -54,6 +147,7 @@ void ArmAsrGlesBackend::reset() {
     if (!m_initialized) return;
     m_scheduler.clear();
     m_resources.clear();
+    m_pipelines.clear();
     if (m_interface && m_interface->device == this) m_interface->device = nullptr;
     m_interface = nullptr;
     m_initialized = false;
@@ -153,48 +247,71 @@ arm::FfxmErrorCode ArmAsrGlesBackend::destroyResource(
         ? arm::FFXM_OK : arm::FFXM_ERROR_INVALID_ARGUMENT;
 }
 
+
 arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
-    arm::FfxmInterface* interface, arm::FfxmEffect, arm::FfxmPass,
-    arm::FfxmShaderQuality, uint32_t, const arm::FfxmPipelineDescription* description,
+    arm::FfxmInterface* interface, arm::FfxmEffect effect, arm::FfxmPass pass,
+    arm::FfxmShaderQuality, uint32_t options, const arm::FfxmPipelineDescription* desc,
     arm::FfxmUInt32 contextId, arm::FfxmPipelineState* output) {
-    if (!self(interface) || !description || !output) return arm::FFXM_ERROR_INVALID_POINTER;
-    // Clear the caller's state before any validation or failure path. FFXM
-    // may reuse pipeline storage across context retries; stale handles must
-    // never survive a rejected GLES pipeline request.
-    *output = {};
-    if (!self(interface)->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
-    // Do not substitute Vulkan SPIR-V or an unrelated shader. The GLES 3.2
-    // permutation catalog must provide the exact Arm ASR pass source first.
-    return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    auto* backend=self(interface);
+    if(!backend||!desc||!output) return arm::FFXM_ERROR_INVALID_POINTER;
+    *output={};
+    if(!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
+    const auto* entry=ArmAsrGlesShaderCatalog::find(effect,pass);
+    if(!entry||entry->stage!=ArmAsrGlesProgramStage::Compute) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    arm::FfxmShaderBlob blob{};
+    if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    auto translated=ArmAsrGlesShaderTranslator::translateCompute(ArmAsrGlesShaderCatalog::source(*entry));
+    if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Compute; pd.computeSource=translated.source;
+    if(!buildSamplerBindings(blob,*desc,translated,pd.samplers)||!buildUniformBlocks(blob,pd.uniformBlocks)) {
+        *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
+    const auto handle=backend->m_pipelines.create(pd);
+    if(!handle) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    output->pipeline=reinterpret_cast<arm::FfxmPipeline>(static_cast<std::uintptr_t>(handle));
+    return arm::FFXM_OK;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
     arm::FfxmInterface* interface, arm::FfxmEffect effect, arm::FfxmPass pass,
-    arm::FfxmShaderQuality quality, uint32_t permutationOptions,
-    const arm::FfxmPipelineDescription* description,
+    arm::FfxmShaderQuality, uint32_t options, const arm::FfxmPipelineDescription* desc,
     arm::FfxmUInt32 contextId, arm::FfxmPipelineState* output) {
-    // Preserve the ASR pass identity and permutation metadata. The shared
-    // pipeline resolver must distinguish graphics from compute when the GLES
-    // shader catalog is connected; never silently replace these with zeros.
-    (void)effect;
-    (void)pass;
-    (void)quality;
-    (void)permutationOptions;
-    if (!self(interface) || !description || !output)
-        return arm::FFXM_ERROR_INVALID_POINTER;
-    // Match compute-pipeline failure semantics: never leave a previous GL
-    // program handle in the FFXM output structure after a rejected request.
-    *output = {};
-    if (!self(interface)->validContext(contextId))
-        return arm::FFXM_ERROR_INVALID_ARGUMENT;
-    // Keep graphics pipeline creation fail-closed until the GLES catalog and
-    // graphics-program linker are available.
-    return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    auto* backend=self(interface);
+    if(!backend||!desc||!output) return arm::FFXM_ERROR_INVALID_POINTER;
+    *output={};
+    if(!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
+    const auto* entry=ArmAsrGlesShaderCatalog::find(effect,pass);
+    if(!entry||entry->stage!=ArmAsrGlesProgramStage::Fragment) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    arm::FfxmShaderBlob blob{};
+    if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    auto translated=ArmAsrGlesShaderTranslator::translateFragment(ArmAsrGlesShaderCatalog::source(*entry));
+    if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Graphics;
+    pd.vertexSource=kFullscreenVertex; pd.fragmentSource=translated.source;
+    if(!buildSamplerBindings(blob,*desc,translated,pd.samplers)||!buildUniformBlocks(blob,pd.uniformBlocks)) {
+        *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
+    const auto handle=backend->m_pipelines.create(pd);
+    if(!handle) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    output->pipeline=reinterpret_cast<arm::FfxmPipeline>(static_cast<std::uintptr_t>(handle));
+    return arm::FFXM_OK;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::destroyPipeline(
-    arm::FfxmInterface* interface, arm::FfxmPipelineState*, arm::FfxmUInt32) {
-    return self(interface) ? arm::FFXM_ERROR_INVALID_ARGUMENT : arm::FFXM_ERROR_INVALID_POINTER;
+    arm::FfxmInterface* interface, arm::FfxmPipelineState* pipeline, arm::FfxmUInt32 contextId) {
+    auto* backend=self(interface);
+    if(!backend||!pipeline) return arm::FFXM_ERROR_INVALID_POINTER;
+    if(!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
+    if(!pipeline->pipeline) return arm::FFXM_ERROR_INVALID_ARGUMENT;
+    const auto handle=static_cast<ArmAsrPipelineHandle>(reinterpret_cast<std::uintptr_t>(pipeline->pipeline));
+    if(!backend->m_pipelines.destroy(handle)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
+    pipeline->pipeline=nullptr;
+    return arm::FFXM_OK;
+}
+
+GLuint ArmAsrGlesBackend::programForPipeline(const arm::FfxmPipelineState& pipeline) const {
+    const auto handle=static_cast<ArmAsrPipelineHandle>(reinterpret_cast<std::uintptr_t>(pipeline.pipeline));
+    return m_pipelines.program(handle);
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::scheduleJob(
