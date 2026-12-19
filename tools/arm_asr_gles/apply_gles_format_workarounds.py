@@ -62,13 +62,13 @@ def main() -> int:
     # uint and int operands in bitwise expressions.
     replace_exact(
         reactive_pass,
-        "GenReactiveFlags() & FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_TONEMAP",
-        "GenReactiveFlags() & uint(FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_TONEMAP) != 0u",
+        "if ((GenReactiveFlags() & FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_TONEMAP) != 0)",
+        "if ((GenReactiveFlags() & uint(FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_TONEMAP)) != 0u)",
     )
     replace_exact(
         reactive_pass,
-        "GenReactiveFlags() & FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_INVERSETONEMAP",
-        "GenReactiveFlags() & uint(FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_INVERSETONEMAP) != 0u",
+        "if ((GenReactiveFlags() & FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_INVERSETONEMAP) != 0)",
+        "if ((GenReactiveFlags() & uint(FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_INVERSETONEMAP)) != 0u)",
     )
 
     # RCAS constants are uints. The upstream integer zero literals compile
