@@ -499,6 +499,20 @@ def main() -> int:
     patched_arithmetic = patch_unsigned_spd_arithmetic(spd_header)
     print(f"Normalized {patched_multipliers} SPD uint-vector multiplier literal(s)")
     print(f"Normalized {patched_arithmetic} SPD uint arithmetic operand(s)")
+    # The SPD source-load helper takes uvec2 coordinates; its two downsample
+    # variants accidentally declare the temporary as ivec2 before calling it.
+    replace_exact(
+        spd_header,
+        "FfxInt32x2 tex = FfxInt32x2(",
+        "FfxUInt32x2 tex = FfxUInt32x2(",
+        expected=2,
+    )
+    replace_exact(
+        spd_header,
+        "tex  = FfxInt32x2(",
+        "tex  = FfxUInt32x2(",
+        expected=6,
+    )
 
     # Match the portable GLES image formats used by the callback shader
     # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
