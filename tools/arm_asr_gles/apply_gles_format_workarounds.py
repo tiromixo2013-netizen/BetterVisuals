@@ -197,6 +197,12 @@ def main() -> int:
         "return fBaseAccumulation.xxx;",
         "return FfxFloat32x3(fBaseAccumulation);",
     )
+    # GLSL ES does not implicitly compare a float with an integer literal.
+    replace_exact(
+        accumulate_header,
+        "fCurrentFrameLumaHistory[N_MINUS_4] != 0",
+        "fCurrentFrameLumaHistory[N_MINUS_4] != 0.0f",
+    )
 
     # RenderSize() is an integer vector in the pinned FSR2 source. GLES
     # rejects integer-vector / float-scalar arithmetic, so convert before
