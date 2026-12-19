@@ -45,9 +45,11 @@ bool ArmAsrGlesRuntime::prepare(
     if (renderWidth <= 0 || renderHeight <= 0 ||
         displayWidth <= 0 || displayHeight <= 0) return false;
 
-    if (valid() && renderWidth == m_renderWidth &&
+    const bool sameDimensions = renderWidth == m_renderWidth &&
         renderHeight == m_renderHeight && displayWidth == m_displayWidth &&
-        displayHeight == m_displayHeight) {
+        displayHeight == m_displayHeight;
+    if (m_failed && sameDimensions) return false;
+    if (valid() && sameDimensions) {
         if (sceneToken != m_sceneToken) {
             m_sceneToken = sceneToken;
             m_frameIndex = 0;
@@ -90,8 +92,7 @@ bool ArmAsrGlesRuntime::prepare(
         m_backend.reset();
         m_interface = {};
         m_context = {};
-        m_renderWidth = m_renderHeight = m_displayWidth = m_displayHeight = 0;
-        m_sceneToken = nullptr;
+        m_failed = true;
         return false;
     }
     m_contextCreated = true;
@@ -124,8 +125,7 @@ bool ArmAsrGlesRuntime::prepare(
         m_backend.reset();
         m_interface = {};
         m_context = {};
-        m_renderWidth = m_renderHeight = m_displayWidth = m_displayHeight = 0;
-        m_sceneToken = nullptr;
+        m_failed = true;
         return false;
     }
 
@@ -257,6 +257,7 @@ void ArmAsrGlesRuntime::reset() {
     m_jitterX = m_jitterY = 0.f;
     m_resetNext = true;
     m_skipJitterOnce = true;
+    m_failed = false;
     m_lastDispatch = {};
 }
 
