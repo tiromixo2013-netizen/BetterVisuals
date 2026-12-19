@@ -218,6 +218,7 @@ void ArmAsrGlesBackend::reset() {
     if (m_interface && m_interface->device == this) m_interface->device = nullptr;
     m_interface = nullptr;
     m_initialized = false;
+    m_lastExecutionSucceeded = true;
 }
 
 arm::FfxmUInt32 ArmAsrGlesBackend::getSdkVersion(arm::FfxmInterface*) {
@@ -395,9 +396,10 @@ arm::FfxmErrorCode ArmAsrGlesBackend::executeJobs(
     arm::FfxmInterface* interface, arm::FfxmCommandList) {
     auto* backend = self(interface);
     if (!backend) return arm::FFXM_ERROR_INVALID_POINTER;
-    return backend->m_scheduler.execute(&ArmAsrGlesJobExecutor::schedulerCallback,
-        &backend->m_schedulerContext)
-        ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
+    const bool success = backend->m_scheduler.execute(
+        &ArmAsrGlesJobExecutor::schedulerCallback, &backend->m_schedulerContext);
+    backend->m_lastExecutionSucceeded = backend->m_lastExecutionSucceeded && success;
+    return success ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
 }
 
 GLuint ArmAsrGlesBackend::resolveComputeProgram(
