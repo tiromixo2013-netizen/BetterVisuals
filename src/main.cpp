@@ -204,6 +204,7 @@ namespace {
     bv::render::SgsrRenderer g_sgsrRenderer;
     bv::render::Sgsr2Renderer g_sgsr2Renderer;
     bv::render::ArmAsrGlesRuntime g_armAsrRuntime;
+    const void* g_armAsrSceneToken = nullptr;
 #ifdef GEODE_IS_ANDROID
 #endif
     bv::render::PostProcessRenderer g_casRenderer;
@@ -276,6 +277,7 @@ namespace {
         g_sgsrRenderer.reset();
         g_sgsr2Renderer.reset();
         g_armAsrRuntime.reset();
+        g_armAsrSceneToken = nullptr;
         g_motionVectorSidecar.reset();
         g_depthProxyRenderer.reset();
         g_casRenderer.reset();
@@ -480,7 +482,10 @@ namespace {
 
         bv::render::GlStateGuard prepareState;
         auto const& config = key.config;
-        if (config.upscaling != UpscaleMethod::ArmAsr) g_armAsrRuntime.reset();
+        if (config.upscaling != UpscaleMethod::ArmAsr) {
+            g_armAsrRuntime.reset();
+            g_armAsrSceneToken = nullptr;
+        }
         bool const needsPingPong = key.config.effectCount() > (key.needsPresentation ? 0 : 1);
         bool prepared = g_postProcessPipeline.prepare(key.width, key.height, needsPingPong);
         switch (config.aa) {
@@ -1056,6 +1061,13 @@ namespace {
         if (config.upscaling == UpscaleMethod::ArmAsr) {
             auto* director = CCDirector::get();
             auto const sceneToken = director ? director->getRunningScene() : nullptr;
+            if (sceneToken != g_armAsrSceneToken) {
+                // Discard prior-scene sprite transforms and the old motion
+                // texture before temporal accumulation begins in a new level.
+                g_armAsrSceneToken = sceneToken;
+                g_motionVectorHistory.reset();
+                g_motionVectorSidecar.reset();
+            }
             bool const runtimeReady = g_armAsrRuntime.prepare(
                 internalWidth, internalHeight, width, height, sceneToken);
             // Do not jitter the first frame: it establishes valid motion/depth
