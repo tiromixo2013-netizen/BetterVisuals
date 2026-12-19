@@ -23,15 +23,15 @@ constexpr std::uint32_t kPermutationPerformance = 1u << 9;
 constexpr std::uint32_t kPermutationUltraPerformance = 1u << 10;
 
 std::string applyPermutationDefines(std::string_view source, std::uint32_t options) {
-    const auto versionEnd = source.find('\\n');
+    const auto versionEnd = source.find('\n');
     if (versionEnd == std::string_view::npos) return {};
     std::size_t insertAt = versionEnd + 1;
     // GLSL requires extension directives before ordinary declarations.
     while (insertAt < source.size()) {
-        const auto lineEnd = source.find('\\n', insertAt);
+        const auto lineEnd = source.find('\n', insertAt);
         const auto end = lineEnd == std::string_view::npos ? source.size() : lineEnd;
         auto line = source.substr(insertAt, end - insertAt);
-        const auto first = line.find_first_not_of(" \\t");
+        const auto first = line.find_first_not_of(" \t");
         if (first == std::string_view::npos || line.substr(first, 10) != "#extension")
             break;
         insertAt = lineEnd == std::string_view::npos ? source.size() : lineEnd + 1;
@@ -39,16 +39,16 @@ std::string applyPermutationDefines(std::string_view source, std::uint32_t optio
     auto flag = [options](std::uint32_t bit) { return (options & bit) ? 1 : 0; };
     std::string defines;
     defines.reserve(640);
-    defines += "#define FFXM_HALF " + std::to_string(flag(kPermutationFp16)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_REPROJECT_USE_LANCZOS_TYPE " + std::to_string(flag(kPermutationUseLanczos)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_HDR_COLOR_INPUT " + std::to_string(flag(kPermutationHdr)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS " + std::to_string(flag(kPermutationLowResMotion)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_JITTERED_MOTION_VECTORS " + std::to_string(flag(kPermutationJitteredMotion)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_INVERTED_DEPTH " + std::to_string(flag(kPermutationInvertedDepth)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_APPLY_SHARPENING " + std::to_string(flag(kPermutationSharpen)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_BALANCED " + std::to_string(flag(kPermutationBalanced)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_PERFORMANCE " + std::to_string(flag(kPermutationPerformance)) + "\\n";
-    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_ULTRA_PERFORMANCE " + std::to_string(flag(kPermutationUltraPerformance)) + "\\n";
+    defines += "#define FFXM_HALF " + std::to_string(flag(kPermutationFp16)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_REPROJECT_USE_LANCZOS_TYPE " + std::to_string(flag(kPermutationUseLanczos)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_HDR_COLOR_INPUT " + std::to_string(flag(kPermutationHdr)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS " + std::to_string(flag(kPermutationLowResMotion)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_JITTERED_MOTION_VECTORS " + std::to_string(flag(kPermutationJitteredMotion)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_INVERTED_DEPTH " + std::to_string(flag(kPermutationInvertedDepth)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_APPLY_SHARPENING " + std::to_string(flag(kPermutationSharpen)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_BALANCED " + std::to_string(flag(kPermutationBalanced)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_PERFORMANCE " + std::to_string(flag(kPermutationPerformance)) + "\n";
+    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_ULTRA_PERFORMANCE " + std::to_string(flag(kPermutationUltraPerformance)) + "\n";
     std::string result;
     result.reserve(source.size() + defines.size());
     result.append(source.substr(0, insertAt));
