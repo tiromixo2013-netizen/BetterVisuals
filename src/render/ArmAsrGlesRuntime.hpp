@@ -48,6 +48,7 @@ private:
     float m_jitterX = 0.f;
     float m_jitterY = 0.f;
     bool m_contextCreated = false;
+    bool m_failed = false;
     bool m_resetNext = true;
     bool m_skipJitterOnce = true;
     std::chrono::steady_clock::time_point m_lastDispatch{};
