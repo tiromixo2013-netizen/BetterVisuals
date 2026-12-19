@@ -180,6 +180,13 @@ def main() -> int:
         "FfxFloat32x2 fLockStatus32 = {fLockStatus.x, fLockStatus.y};",
         "FfxFloat32x2 fLockStatus32 = FfxFloat32x2(fLockStatus.x, fLockStatus.y);",
     )
+    # GLSL ES 3.20 forbids scalar swizzles such as scalar.xxx. Expand
+    # the scalar epsilon explicitly to a float3 in the temporal accumulation pass.
+    replace_exact(
+        accumulate_header,
+        "fAccumulation = ffxMax(FSR2_EPSILON.xxx, fAccumulation + fUpsampledColorAndWeight.www);",
+        "fAccumulation = ffxMax(FfxFloat32x3(FSR2_EPSILON), fAccumulation + fUpsampledColorAndWeight.www);",
+    )
 
     # RenderSize() is an integer vector in the pinned FSR2 source. GLES
     # rejects integer-vector / float-scalar arithmetic, so convert before
