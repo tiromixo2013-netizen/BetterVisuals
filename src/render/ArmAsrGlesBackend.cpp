@@ -119,7 +119,7 @@ bool buildSamplerBindings(const arm::FfxmShaderBlob& blob,
         std::uint32_t unit=UINT32_MAX;
         for (std::uint32_t i=0;i<blob.srvTextureCount;++i)
             if (blob.boundSRVTextureNames && blob.boundSRVTextureNames[i] &&
-                pair.textureName==blob.boundSRVTextureNames[i]) { unit=i; break; }
+                pair.textureName==blob.boundSRVTextureNames[i]) { unit=blob.boundSRVTextures[i]; break; }
         bool samplerFound=false;
         for (std::uint32_t i=0;i<blob.samplerCount && blob.boundSamplerNames && blob.boundSamplers;++i) {
             if (!blob.boundSamplerNames[i] || pair.samplerName!=blob.boundSamplerNames[i]) continue;
