@@ -52,9 +52,12 @@ def main() -> int:
     accumulate_header = root / "include/gpu/fsr2/ffxm_fsr2_accumulate.h"
     fsr2_depth_clip = root / "include/gpu/fsr2/ffxm_fsr2_depth_clip.h"
     fsr1_common = root / "include/gpu/fsr1/ffxm_fsr1.h"
+    glsl_core = root / "include/gpu/ffxm_core_glsl.h"
+    gpu_common = root / "include/gpu/ffxm_core_gpu_common.h"
+    gpu_common_half = root / "include/gpu/ffxm_core_gpu_common_half.h"
     rcas_pass = root / "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_rcas_pass_fs.glsl"
     reactive_pass = root / "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_autogen_reactive_pass_fs.glsl"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file() or not fsr1_common.is_file() or not rcas_pass.is_file() or not reactive_pass.is_file():
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file() or not fsr1_common.is_file() or not glsl_core.is_file() or not gpu_common.is_file() or not gpu_common_half.is_file() or not rcas_pass.is_file() or not reactive_pass.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
@@ -100,6 +103,26 @@ def main() -> int:
         fsr1_common,
         "     con[2] = 0;\n     con[3] = 0;",
         "     con[2] = 0u;\n     con[3] = 0u;",
+    )
+
+    # GLSL ES exposes bitfieldExtract as a built-in overload with signed
+    # offset/count. The upstream uint overload reuses the built-in name,
+    # which glslang rejects as a redeclaration. Give the wrapper a distinct
+    # name and update the two uint call sites in the quad-remap helpers.
+    replace_exact(
+        glsl_core,
+        "FfxUInt32 bitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)\\n{\\n    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));\\n}",
+        "FfxUInt32 ffxmBitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)\\n{\\n    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));\\n}",
+    )
+    replace_exact(
+        gpu_common,
+        "return FfxUInt32x2(bitfieldExtract(a, 1u, 3u), bitfieldInsertMask(bitfieldExtract(a, 3u, 3u), a, 1u));",
+        "return FfxUInt32x2(ffxmBitfieldExtract(a, 1u, 3u), bitfieldInsertMask(ffxmBitfieldExtract(a, 3u, 3u), a, 1u));",
+    )
+    replace_exact(
+        gpu_common_half,
+        "return FfxUInt16x2(bitfieldExtract(a, 1u, 3u), bitfieldInsertMask(bitfieldExtract(a, 3u, 3u), a, 1u));",
+        "return FfxUInt16x2(ffxmBitfieldExtract(a, 1u, 3u), bitfieldInsertMask(ffxmBitfieldExtract(a, 3u, 3u), a, 1u));",
     )
 
     replace_exact(
