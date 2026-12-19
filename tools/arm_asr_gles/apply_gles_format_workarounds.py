@@ -597,13 +597,13 @@ def main() -> int:
         lambda match: match.group(1) + match.group(2) + "u" + match.group(3),
         spd_source,
     )
-    if store_mips not in (0, 18):
+    if store_mips not in (0, 36):
         raise RuntimeError(
-            f"{spd_header}: expected 18 literal SpdStore mip arguments; found {store_mips}"
+            f"{spd_header}: expected 36 literal SpdStore/SpdStoreH mip arguments; found {store_mips}"
         )
     if store_mips == 0 and len(re.findall(
         r"SpdStore\(.*?,\s*\d+u\s*,\s*slice\s*\)", spd_source
-    )) != 18:
+    )) != 36:
         raise RuntimeError(f"{spd_header}: SpdStore mip literal normalization is incomplete")
     spd_source, intermediate_args = re.subn(
         r"((?:SpdStoreIntermediate|SpdLoadIntermediate)\([^,\n]*,\s*)(\d+)(\s*(?:,|\)))",
