@@ -602,7 +602,7 @@ def main() -> int:
             f"{spd_header}: expected 36 literal SpdStore/SpdStoreH mip arguments; found {store_mips}"
         )
     if store_mips == 0 and len(re.findall(
-        r"SpdStoreH?\(.*?,\s*\d+u\s*,\s*slice\s*\)",
+        r"SpdStoreH?\(.*?,\s*\d+u\s*,\s*slice\s*\)", spd_source
     )) != 36:
         raise RuntimeError(f"{spd_header}: SpdStore mip literal normalization is incomplete")
     spd_source, intermediate_args = re.subn(
