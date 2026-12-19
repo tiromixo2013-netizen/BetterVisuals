@@ -241,6 +241,9 @@ GLuint ArmAsrGlesRuntime::dispatch(
 
 void ArmAsrGlesRuntime::reset() {
     if (m_contextCreated) {
+        // Context teardown releases temporal history and backend-owned GL
+        // resources; wait only on resize/disable, never on the frame path.
+        if (glGetString(GL_VERSION)) glFinish();
         auto const result = arm::ffxmFsr2ContextDestroy(&m_context);
         if (result != arm::FFXM_OK)
             log::warn("[Arm ASR] FSR2 context destroy returned {}", static_cast<int>(result));
