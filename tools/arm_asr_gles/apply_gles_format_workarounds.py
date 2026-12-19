@@ -63,7 +63,7 @@ def main() -> int:
     reactive_source = reactive_pass.read_text(encoding="utf-8")
     reactive_source, reactive_flag_count = re.subn(
         r"(GenReactiveFlags\(\)\s*&\s*)(FFXM_FSR2_AUTOREACTIVEFLAGS_[A-Z0-9_]+)(\s*\)\s*!=\s*)0(?=\s*\))",
-        r"\1uint(\2)\3" + "0u",
+        lambda match: f"{match.group(1)}uint({match.group(2)}){match.group(3)}0u",
         reactive_source,
     )
     if reactive_flag_count < 4:
