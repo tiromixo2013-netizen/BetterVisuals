@@ -536,7 +536,23 @@ def main() -> int:
         if re.search(r"\b(?:FfxUInt32x2\s+tex|tex\s*=)", line):
             line = line.replace("FfxInt32x2", "FfxUInt32x2")
         spd_lines.append(line)
-    spd_header.write_text("".join(spd_lines), encoding="utf-8")
+    spd_source = "".join(spd_lines)
+    # SpdStore's mip parameter is uint; the upstream literal mip indices are
+    # signed integer tokens and fail strict GLES overload resolution.
+    spd_source, store_mips = re.subn(
+        r"(SpdStore\\(.*?,\\s*)(\\d+)(\\s*,\\s*slice\\s*\\))",
+        lambda match: match.group(1) + match.group(2) + "u" + match.group(3),
+        spd_source,
+    )
+    if store_mips not in (0, 18):
+        raise RuntimeError(
+            f"{spd_header}: expected 18 literal SpdStore mip arguments; found {store_mips}"
+        )
+    if store_mips == 0 and len(re.findall(
+        r"SpdStore\\(.*?,\\s*\\d+u\\s*,\\s*slice\\s*\\)", spd_source
+    )) != 18:
+        raise RuntimeError(f"{spd_header}: SpdStore mip literal normalization is incomplete")
+    spd_header.write_text(spd_source, encoding="utf-8")
 
     # Match the portable GLES image formats used by the callback shader
     # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
