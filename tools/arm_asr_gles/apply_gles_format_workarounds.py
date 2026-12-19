@@ -591,13 +591,13 @@ def main() -> int:
     )) != 18:
         raise RuntimeError(f"{spd_header}: SpdStore mip literal normalization is incomplete")
     spd_source, intermediate_args = re.subn(
-        r"((?:SpdStoreIntermediate|SpdLoadIntermediate)\([^,\\n]*,\\s*)(\\d+)(\\s*(?:,|\\)))",
+        r"((?:SpdStoreIntermediate|SpdLoadIntermediate)\([^,\n]*,\s*)(\d+)(\s*(?:,|\)))",
         lambda match: match.group(1) + match.group(2) + "u" + match.group(3),
         spd_source,
     )
     if intermediate_args == 0:
         already_normalized = len(re.findall(
-            r"(?:SpdStoreIntermediate|SpdLoadIntermediate)\([^,\\n]*,\\s*\\d+u\\s*(?:,|\\))",
+            r"(?:SpdStoreIntermediate|SpdLoadIntermediate)\([^,\n]*,\s*\d+u\s*(?:,|\))",
             spd_source,
         ))
         if already_normalized != 3:
