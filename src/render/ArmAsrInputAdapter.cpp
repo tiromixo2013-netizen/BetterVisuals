@@ -68,7 +68,7 @@ namespace bv::render {
 bool ArmAsrInputAdapter::prepare() {
     if (m_attempted) return m_depthProgram && m_motionProgram && m_reactiveProgram;
     m_attempted = true;
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
     if (!probeArmAsrGlesCapabilities().supportsAsrGles32()) return false;
 #else
     return false;
