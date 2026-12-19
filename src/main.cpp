@@ -472,7 +472,7 @@ namespace {
 
         bv::render::GlStateGuard prepareState;
         auto const& config = key.config;
-        bool prepared = g_postProcessPipeline.prepare(key.width, key.height);
+        bool const needsPingPong = key.config.effectCount() > (key.needsPresentation ? 0 : 1);\n        bool prepared = g_postProcessPipeline.prepare(key.width, key.height, needsPingPong);
         switch (config.aa) {
             case AntiAliasingMethod::Fxaa:
                 g_smaaRenderer.reset();
