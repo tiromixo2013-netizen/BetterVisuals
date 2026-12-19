@@ -11,8 +11,7 @@
 
 namespace bv::render {
 
-// FFXM callback table and GLES resource/job bridge. Pipeline creation deliberately
-// fails closed until the official GLES 3.2 shader permutation catalog is supplied.
+// FFXM callback table and GLES resource/job bridge for the supported FSR2 pass catalog.
 class ArmAsrGlesBackend final {
 public:
     explicit ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi = {});
@@ -42,7 +41,8 @@ private:
     static arm::FfxmErrorCode scheduleJob(arm::FfxmInterface*, const arm::FfxmGpuJobDescription*);
     static arm::FfxmErrorCode executeJobs(arm::FfxmInterface*, arm::FfxmCommandList);
     static bool executeFragment(const arm::FfxmFragmentJobDescription&, void*);
-    static GLuint resolveComputeProgram(const arm::FfxmPipelineState&, void*);\n    static GLuint resolveFragmentProgram(const arm::FfxmPipelineState&, void*);
+    static GLuint resolveComputeProgram(const arm::FfxmPipelineState&, void*);
+    static GLuint resolveFragmentProgram(const arm::FfxmPipelineState&, void*);
     static bool bindComputeResources(const arm::FfxmComputeJobDescription&, GLuint, void*);
     static bool bindFragmentResources(const arm::FfxmFragmentJobDescription&, GLuint, void*);
     static void restoreBoundResources(void*);
@@ -53,13 +53,12 @@ private:
     arm::FfxmInterface* m_interface = nullptr;
     ArmAsrFfxmResourceBridge m_resources;
     ArmAsrGlesPipelineRegistry m_pipelines;
+    ArmAsrGlesComputeBinder m_binder;
     ArmAsrGlesJobScheduler m_scheduler;
     ArmAsrGlesJobExecutor m_compute;
     ArmAsrGlesFragmentExecutor m_fragment;
     ArmAsrGlesTransferExecutor m_transfer;
     ArmAsrGlesJobExecutor::SchedulerContext m_schedulerContext{};
-    void* m_computeUserData = nullptr;
-    void* m_fragmentUserData = nullptr;
     bool m_initialized = false;
 };
 
