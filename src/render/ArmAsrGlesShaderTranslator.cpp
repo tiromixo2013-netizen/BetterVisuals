@@ -264,6 +264,16 @@ void lowerSimpleArrayBraceInitializers(std::string& source) {
     }
 }
 
+// The bundled EASU setup helper initializes a uint4 constant vector
+// through a chained assignment. GLSL ES does not implicitly convert the
+// integer literal 0 to uint, so retain the value with an unsigned suffix.
+void normalizeUnsignedEasuZeroInitializer(std::string& source) {
+    const std::regex chainedZero(
+        R"(\bcon3\s*\[\s*2\s*\]\s*=\s*con3\s*\[\s*3\s*\]\s*=\s*0\s*;)");
+    source = std::regex_replace(source, chainedZero,
+        "con3[2] = con3[3] = 0u;");
+}
+
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // GLSL ES does not implicitly convert an integer operand in a mixed
     // float expression. Arm's FfxFloat32 Lanczos helpers contain tails such
@@ -433,6 +443,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // separate texture/sampler expressions have been translated.
     removeGlesIncompatibleExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
+    normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
     if (!lowerUnsignedBitfieldExtractWrapper(source)) {
         result.error = "unable to lower Arm unsigned bitfieldExtract wrapper for GLES";
