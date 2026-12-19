@@ -58,7 +58,7 @@ def patch_unsigned_spd_arithmetic(path: Path) -> int:
         count += replacements
     patched_source = "".join(output)
     remaining = re.search(
-        r"\\b(?:x|y|i|workGroupID|localInvocationIndex|mip|slice)\\b[^\\n]*[+*/%\\-]\\s*\\d+(?![A-Za-z0-9_.])",
+        r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|slice)\b[^\n]*[+*/%\-]\s*\d+(?![A-Za-z0-9_.])",
         patched_source,
     )
     if count < 8 and remaining:
