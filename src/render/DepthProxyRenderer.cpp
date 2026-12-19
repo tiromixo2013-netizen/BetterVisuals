@@ -16,6 +16,9 @@
 #ifndef GL_R32F
 #define GL_R32F 0x822E
 #endif
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
 #ifndef GL_COLOR_ATTACHMENT1
 #define GL_COLOR_ATTACHMENT1 0x8CE1
 #endif
@@ -176,7 +179,13 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
     GLenum drawBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 #ifdef GEODE_IS_ANDROID
-    if (fsrDepthAllocated) {
+    if (drawBuffersProc) {
+        // Detach any stale R32F target before reallocating or falling back.
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+            GL_TEXTURE_2D, 0, 0);
+        drawBuffersProc(1, drawBuffers);
+    }
+    if (fsrDepthAllocated && drawBuffersProc) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
             GL_TEXTURE_2D, m_fsrDepthTexture, 0);
         drawBuffersProc(2, drawBuffers);
