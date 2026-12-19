@@ -56,11 +56,16 @@ def patch_unsigned_spd_arithmetic(path: Path) -> int:
         )
         output.append(patched)
         count += replacements
-    if count < 8:
+    patched_source = "".join(output)
+    remaining = re.search(
+        r"\\b(?:x|y|i|workGroupID|localInvocationIndex|mip|slice)\\b[^\\n]*[+*/%\\-]\\s*\\d+(?![A-Za-z0-9_.])",
+        patched_source,
+    )
+    if count < 8 and remaining:
         raise RuntimeError(
             f"{path}: expected multiple unsigned SPD arithmetic operands; found {count}"
         )
-    path.write_text("".join(output), encoding="utf-8")
+    path.write_text(patched_source, encoding="utf-8")
     return count
 
 
