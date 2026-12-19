@@ -15,10 +15,7 @@ namespace bv::render {
 // fails closed until the official GLES 3.2 shader permutation catalog is supplied.
 class ArmAsrGlesBackend final {
 public:
-    ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi,
-                      ArmAsrGlesFragmentApi fragmentApi,
-                      void* computeUserData = nullptr,
-                      void* fragmentUserData = nullptr);
+    explicit ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi = {});
 
     ArmAsrGlesBackend(const ArmAsrGlesBackend&) = delete;
     ArmAsrGlesBackend& operator=(const ArmAsrGlesBackend&) = delete;
@@ -45,7 +42,7 @@ private:
     static arm::FfxmErrorCode scheduleJob(arm::FfxmInterface*, const arm::FfxmGpuJobDescription*);
     static arm::FfxmErrorCode executeJobs(arm::FfxmInterface*, arm::FfxmCommandList);
     static bool executeFragment(const arm::FfxmFragmentJobDescription&, void*);
-    static GLuint resolveComputeProgram(const arm::FfxmPipelineState&, void*);
+    static GLuint resolveComputeProgram(const arm::FfxmPipelineState&, void*);\n    static GLuint resolveFragmentProgram(const arm::FfxmPipelineState&, void*);
     static bool bindComputeResources(const arm::FfxmComputeJobDescription&, GLuint, void*);
     static bool bindFragmentResources(const arm::FfxmFragmentJobDescription&, GLuint, void*);
     static void restoreBoundResources(void*);
