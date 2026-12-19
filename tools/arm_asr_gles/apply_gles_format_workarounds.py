@@ -515,7 +515,7 @@ def main() -> int:
     elif tex_declarations == 0 and tex_assignments == 0:
         already_patched = (
             len(re.findall(r"FfxUInt32x2\s+tex\s*=\s*FfxUInt32x2\(", spd_source)) == 6
-            and len(re.findall(r"\btex\s*=\s*FfxUInt32x2\(", spd_source)) == 30
+            and len(re.findall(r"\btex\s*=\s*FfxUInt32x2\(", spd_source)) == 24
         )
         if not already_patched:
             raise RuntimeError(
