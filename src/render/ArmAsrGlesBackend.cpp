@@ -83,7 +83,6 @@ bool copyBindings(arm::FfxmResourceBinding* dst, std::size_t cap,
 
 bool populateMetadata(arm::FfxmEffect effect, arm::FfxmPass pass,
     std::uint32_t options, arm::FfxmPipelineState& out, arm::FfxmShaderBlob& blob) {
-    blob={};
     if (arm::ffxmGetPermutationBlobByIndex(effect,pass,options,&blob,nullptr)!=arm::FFXM_OK ||
         !blob.data || !blob.size) return false;
     out={};
@@ -110,8 +109,8 @@ bool populateMetadata(arm::FfxmEffect effect, arm::FfxmPass pass,
 
 bool buildSamplerBindings(const arm::FfxmShaderBlob& blob,
     const arm::FfxmPipelineDescription& desc,
-    const ArmAsrGlesShaderTranslation& translated,
-    std::vector<ArmAsrSamplerBinding>& output) {
+    const bv::render::ArmAsrGlesShaderTranslation& translated,
+    std::vector<bv::render::ArmAsrSamplerBinding>& output) {
     output.clear();
     for (const auto& pair : translated.samplerPairs) {
         std::uint32_t unit=UINT32_MAX;
@@ -132,7 +131,7 @@ bool buildSamplerBindings(const arm::FfxmShaderBlob& blob,
 }
 
 bool buildUniformBlocks(const arm::FfxmShaderBlob& blob,
-    std::vector<ArmAsrUniformBlockBinding>& output) {
+    std::vector<bv::render::ArmAsrUniformBlockBinding>& output) {
     output.clear();
     if (blob.cbvCount && (!blob.boundConstantBufferNames || !blob.boundConstantBuffers)) return false;
     for (std::uint32_t i=0;i<blob.cbvCount;++i) {
