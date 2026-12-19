@@ -50,6 +50,9 @@ bool ArmAsrFfxmResourceBridge::convertFormat(
             out.internalFormat = GL_RGBA32F; out.format = GL_RGBA; out.type = GL_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT:
             out.internalFormat = GL_RGBA16F; out.format = GL_RGBA; out.type = GL_HALF_FLOAT; return true;
+        case arm::FFXM_SURFACE_FORMAT_R11G11B10_FLOAT:
+            // GLES fallback for FSR2 Balanced/Performance internal color targets.
+            out.internalFormat = GL_RGBA16F; out.format = GL_RGBA; out.type = GL_HALF_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R32G32_FLOAT:
             out.internalFormat = GL_RG32F; out.format = GL_RG; out.type = GL_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R16G16_FLOAT:
