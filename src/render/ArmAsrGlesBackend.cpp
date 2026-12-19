@@ -236,7 +236,15 @@ arm::FfxmErrorCode ArmAsrGlesBackend::getCapabilities(
     arm::FfxmInterface* interface, arm::FfxmDeviceCapabilities* capabilities) {
     if (!self(interface) || !capabilities) return arm::FFXM_ERROR_INVALID_POINTER;
     const auto caps = probeArmAsrGlesCapabilities();
-    if (!caps.supportsAsrGles32()) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    log::info("[Arm ASR][GLES caps] version={}.{} compute={} imageLoadStore={} imageUnits={} textureUnits={} maxInvocations={} drawBuffers={} colorAttachments={} R32F={} RG32F={} RGBA16F={} MRT4={}",
+        caps.majorVersion, caps.minorVersion, caps.computeShaders, caps.imageLoadStore,
+        caps.maxImageUnits, caps.maxTextureUnits, caps.maxComputeInvocations,
+        caps.maxDrawBuffers, caps.maxColorAttachments, caps.r32fRenderable,
+        caps.rg32fRenderable, caps.rgba16fRenderable, caps.fourTargetFramebuffer);
+    if (!caps.supportsAsrGles32()) {
+        log::warn("[Arm ASR][GLES caps] Required GLES 3.2 compute/image limits are unavailable");
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     *capabilities = {};
     // FFXM's shader-model field is API-neutral metadata; Arm's Vulkan backend
     // reports 5.1 as its conservative minimum for a non-DX backend.
