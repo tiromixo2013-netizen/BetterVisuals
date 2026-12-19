@@ -97,20 +97,28 @@ def main() -> int:
         lambda match: f"{match.group(1)}uint({match.group(2)}){match.group(3)}0u",
         reactive_source,
     )
-    if reactive_flag_count < 4:
+    normalized_flag_count = len(re.findall(
+        r"GenReactiveFlags\(\)\s*&\s*uint\(FFXM_FSR2_AUTOREACTIVEFLAGS_[A-Z0-9_]+\)\s*\)\s*!=\s*0u",
+        reactive_source,
+    ))
+    if normalized_flag_count < 4:
         raise RuntimeError(
             f"{reactive_pass}: expected at least four normalized reactive flag tests; "
-            f"found {reactive_flag_count}"
+            f"found {normalized_flag_count}"
         )
     reactive_source, threshold_literal_count = re.subn(
         r"(\?\s*)0(\s*:\s*GenReactiveBinaryValue\(\))",
         r"\g<1>0.0f\g<2>",
         reactive_source,
     )
-    if threshold_literal_count != 1:
+    normalized_threshold_count = len(re.findall(
+        r"\?\s*0\.0f\s*:\s*GenReactiveBinaryValue\(\)",
+        reactive_source,
+    ))
+    if normalized_threshold_count != 1:
         raise RuntimeError(
-            f"{reactive_pass}: expected one float threshold ternary literal; "
-            f"found {threshold_literal_count}"
+            f"{reactive_pass}: expected one normalized float threshold ternary; "
+            f"found {normalized_threshold_count}"
         )
     reactive_pass.write_text(reactive_source, encoding="utf-8")
 
