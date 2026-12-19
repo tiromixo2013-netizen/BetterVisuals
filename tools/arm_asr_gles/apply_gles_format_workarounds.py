@@ -52,12 +52,22 @@ def main() -> int:
     accumulate_header = root / "include/gpu/fsr2/ffxm_fsr2_accumulate.h"
     fsr2_depth_clip = root / "include/gpu/fsr2/ffxm_fsr2_depth_clip.h"
     fsr1_common = root / "include/gpu/fsr1/ffxm_fsr1.h"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file() or not fsr1_common.is_file():
+    rcas_pass = root / "src/backends/vk/shaders/fsr2/glsl/ffxm_fsr2_rcas_pass_fs.glsl"
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file() or not fsr1_common.is_file() or not rcas_pass.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
     # RCAS constants are uints. The upstream integer zero literals compile
     # on desktop GLSL but fail strict GLSL ES 3.20 type checking.
+    # RCAS() accepts an unsigned pixel coordinate (uvec2). Keep the
+    # fragment entrypoint argument type consistent with that API.
+    replace_exact(
+        rcas_pass,
+        "FfxInt32x2 uPixelCoord = FfxInt32x2(gl_FragCoord.xy);\n"
+        "    RCASOutputs result = RCAS(uPixelCoord);",
+        "FfxUInt32x2 uPixelCoord = FfxUInt32x2(gl_FragCoord.xy);\n"
+        "    RCASOutputs result = RCAS(uPixelCoord);",
+    )
     replace_exact(
         fsr1_common,
         "     con[2] = 0;\n     con[3] = 0;",
