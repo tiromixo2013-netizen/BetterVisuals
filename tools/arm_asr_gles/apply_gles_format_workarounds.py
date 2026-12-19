@@ -71,6 +71,16 @@ def main() -> int:
             f"{reactive_pass}: expected at least four normalized reactive flag tests; "
             f"found {reactive_flag_count}"
         )
+    reactive_source, threshold_literal_count = re.subn(
+        r"(\?\s*)0(\s*:\s*GenReactiveBinaryValue\(\))",
+        r"\g<1>0.0f\g<2>",
+        reactive_source,
+    )
+    if threshold_literal_count != 1:
+        raise RuntimeError(
+            f"{reactive_pass}: expected one float threshold ternary literal; "
+            f"found {threshold_literal_count}"
+        )
     reactive_pass.write_text(reactive_source, encoding="utf-8")
 
     # Reactive flags are uint values. GLSL ES does not implicitly mix
