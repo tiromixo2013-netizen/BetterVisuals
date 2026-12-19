@@ -144,6 +144,18 @@ void main() {
     assert(bitfieldTranslated.source.find("FfxUInt32 bitfieldExtract(") == std::string::npos);
     assert(bitfieldTranslated.source.find("uint v = ffxmBitfieldExtract(255u, 0u, 4u);") != std::string::npos);
 
+    constexpr char vectorBraceInitializer[] = R"glsl(#version 450
+layout(location = 0) out vec4 o_color;
+void main() {
+    vec2 sharpness = {0.25, 0.75};
+    o_color = vec4(sharpness, 0.0, 1.0);
+}
+)glsl";
+    auto vectorBraceTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(vectorBraceInitializer);
+    assert(static_cast<bool>(vectorBraceTranslated));
+    assert(vectorBraceTranslated.source.find("vec2 sharpness = vec2(0.25, 0.75);") != std::string::npos);
+
     constexpr char continuedMacroPaste[] = R"glsl(#version 450
 #define FFXM_HLSL_TYPE_ALIAS(Prefix) \
     typedef FFXM_MIN16_F Prefix##_F;
