@@ -44,8 +44,6 @@ def patch_unsigned_spd_arithmetic(path: Path) -> int:
     output = []
     count = 0
     unsigned_names = re.compile(r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|mips|baseMip|numWorkGroups|slice)\b")
-        r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|slice)\b"
-    )
     integer_operand = re.compile(r"([+*/%\\-]\s*)(\d+)(?![A-Za-z0-9_.])")
     for line in source.splitlines(keepends=True):
         if line.lstrip().startswith("//") or not unsigned_names.search(line):
