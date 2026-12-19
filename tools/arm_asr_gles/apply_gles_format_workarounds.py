@@ -512,7 +512,7 @@ def main() -> int:
         r"\1FfxUInt32x2(",
         spd_source,
     )
-    if tex_declarations == 6 and tex_assignments == 24:
+    if tex_declarations == 6 and tex_assignments == 18:
         spd_header.write_text(spd_source, encoding="utf-8")
     elif tex_declarations == 0 and tex_assignments == 0:
         already_patched = (
@@ -525,7 +525,7 @@ def main() -> int:
             )
     else:
         raise RuntimeError(
-            f"{spd_header}: expected 6 tex declarations and 24 assignments; "
+            f"{spd_header}: expected 6 tex declarations and 18 assignments; "
             f"found declarations={tex_declarations}, assignments={tex_assignments}"
         )
 
