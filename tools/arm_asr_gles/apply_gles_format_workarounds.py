@@ -115,6 +115,11 @@ def main() -> int:
         "FfxUInt32 ffxmBitfieldExtract(FfxUInt32 src, FfxUInt32 off, FfxUInt32 bits)\n{\n    return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));\n}",
     )
     replace_exact(
+        glsl_core,
+        "FfxUInt32 bitfieldInsert(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 mask)\n{\n    return (ins & mask) | (src & (~mask));\n}",
+        "FfxUInt32 ffxmBitfieldInsert(FfxUInt32 src, FfxUInt32 ins, FfxUInt32 mask)\n{\n    return (ins & mask) | (src & (~mask));\n}",
+    )
+    replace_exact(
         gpu_common,
         "return FfxUInt32x2(bitfieldExtract(a, 1u, 3u), bitfieldInsertMask(bitfieldExtract(a, 3u, 3u), a, 1u));",
         "return FfxUInt32x2(ffxmBitfieldExtract(a, 1u, 3u), bitfieldInsertMask(ffxmBitfieldExtract(a, 3u, 3u), a, 1u));",
