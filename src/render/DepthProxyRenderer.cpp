@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <string_view>
 
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
 #include <EGL/egl.h>
 #endif
 
@@ -26,7 +26,7 @@
 #define GL_COLOR 0x1800
 #endif
 
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
 namespace {
 using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
 using ClearBufferfvProc = void (GL_APIENTRYP)(GLenum, GLint, const GLfloat*);
@@ -159,7 +159,7 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     if (glGetError() != GL_NO_ERROR) return false;
 
     bool fsrDepthAllocated = false;
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
     auto const drawBuffersProc = resolveDrawBuffers();
     auto const clearBufferfvProc = resolveClearBufferfv();
     if (drawBuffersProc && clearBufferfvProc) {
@@ -178,7 +178,7 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
     GLenum drawBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
     if (drawBuffersProc) {
         // Detach any stale R32F target before reallocating or falling back.
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
@@ -193,7 +193,7 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
 #endif
     auto status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     m_fsrDepthValid = fsrDepthAllocated && status == GL_FRAMEBUFFER_COMPLETE;
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
     if (!m_fsrDepthValid && drawBuffersProc) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
             GL_TEXTURE_2D, 0, 0);
@@ -254,7 +254,7 @@ bool DepthProxyRenderer::render(
     glClearDepthf(1.f);
     glStencilMask(~0u);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-#ifdef GEODE_IS_ANDROID
+#ifdef __ANDROID__
     if (m_fsrDepthValid) {
         constexpr GLfloat farDepth = 1.f;
         if (auto const clearBufferfvProc = resolveClearBufferfv())
