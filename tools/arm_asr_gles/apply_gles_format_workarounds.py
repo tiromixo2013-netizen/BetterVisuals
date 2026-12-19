@@ -675,7 +675,7 @@ def main() -> int:
             )
         fsr2_source = fsr2_source.replace(
             old_rg16_declaration,
-            old_rg16_declaration + "\\n    " + rg8_declaration,
+            old_rg16_declaration + "\n    " + rg8_declaration,
         )
         fsr2_cpp.write_text(fsr2_source, encoding="utf-8")
     elif rg8_declaration_count != 1:
