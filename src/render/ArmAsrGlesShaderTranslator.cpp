@@ -52,19 +52,28 @@ bool lowerUnsignedBitfieldExtractWrapper(std::string& source) {
     const std::regex call(R"(\bbitfieldExtract\s*\()");
     source = std::regex_replace(source, call, "ffxmBitfieldExtract(");
 
-    const std::regex builtinCall(
-        R"(return\s+ffxmBitfieldExtract\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*FfxInt32\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*,\s*FfxInt32\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*\)\s*;)");
-    std::size_t const restored = static_cast<std::size_t>(
-        std::distance(
-            std::sregex_iterator(source.begin(), source.end(), builtinCall),
-            std::sregex_iterator()));
-    // Expanded shader translation units can include the same common GLSL
-    // wrapper more than once before conditional compilation. Restore every
-    // matching built-in delegation; requiring exactly one is too strict.
-    if (restored == 0) return false;
-    source = std::regex_replace(source, builtinCall,
-        "return bitfieldExtract($1, FfxInt32($2), FfxInt32($3));");
-    return source.find("FfxUInt32 ffxmBitfieldExtract(") != std::string::npos &&
+    // Restore the built-in call inside the renamed wrapper without
+    // assuming the exact spelling/casts of its three parameters. Upstream
+    // revisions use both explicit FfxInt32 casts and equivalent aliases.
+    const std::regex wrapperBody(
+        R"((\bFfxUInt32\s+ffxmBitfieldExtract\s*\([^)]*\)\s*\{)([^}]*)(\}))");
+    bool restored = false;
+    for (std::sregex_iterator it(source.begin(), source.end(), wrapperBody), end;
+         it != end; ++it) {
+        auto const& match = *it;
+        auto body = match[2].str();
+        const std::regex delegatedCall(R"(\bffxmBitfieldExtract\s*\(([^;]*)\))");
+        if (!std::regex_search(body, delegatedCall)) continue;
+        body = std::regex_replace(body, delegatedCall, "bitfieldExtract($1)",
+            std::regex_constants::format_first_only);
+        auto replacementBody = match[1].str() + body + match[3].str();
+        source.replace(static_cast<std::size_t>(match.position()),
+            static_cast<std::size_t>(match.length()), replacementBody);
+        restored = true;
+        break;
+    }
+    return restored &&
+        source.find("FfxUInt32 ffxmBitfieldExtract(") != std::string::npos &&
         source.find("FfxUInt32 bitfieldExtract(") == std::string::npos;
 }
 
