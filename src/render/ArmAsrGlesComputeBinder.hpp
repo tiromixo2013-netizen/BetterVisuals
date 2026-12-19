@@ -31,7 +31,8 @@ public:
     ArmAsrGlesComputeBinder& operator=(const ArmAsrGlesComputeBinder&) = delete;
 
     void setApi(ArmAsrGlesBindingApi api) { m_api = api; }
-    bool bind(const arm::FfxmComputeJobDescription& job, GLuint program);\n    bool bind(const arm::FfxmFragmentJobDescription& job, GLuint program);
+    bool bind(const arm::FfxmComputeJobDescription& job, GLuint program);
+    bool bind(const arm::FfxmFragmentJobDescription& job, GLuint program);
     void restore();
     static void restoreCallback(void* userData);
 
