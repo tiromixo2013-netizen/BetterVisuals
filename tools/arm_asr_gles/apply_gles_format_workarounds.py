@@ -503,21 +503,21 @@ def main() -> int:
     # variants accidentally declare the temporary as ivec2 before calling it.
     spd_source = spd_header.read_text(encoding="utf-8")
     spd_source, tex_declarations = re.subn(
-        r"FfxInt32x2(\\s+tex\\s*=\\s*)FfxInt32x2\\(",
-        r"FfxUInt32x2\\1FfxUInt32x2(",
+        r"FfxInt32x2(\s+tex\s*=\s*)FfxInt32x2\(",
+        r"FfxUInt32x2\1FfxUInt32x2(",
         spd_source,
     )
     spd_source, tex_assignments = re.subn(
-        r"(\\btex\\s*=\\s*)FfxInt32x2\\(",
-        r"\\1FfxUInt32x2(",
+        r"(\btex\s*=\s*)FfxInt32x2\(",
+        r"\1FfxUInt32x2(",
         spd_source,
     )
     if tex_declarations == 6 and tex_assignments == 24:
         spd_header.write_text(spd_source, encoding="utf-8")
     elif tex_declarations == 0 and tex_assignments == 0:
         already_patched = (
-            len(re.findall(r"FfxUInt32x2\\s+tex\\s*=\\s*FfxUInt32x2\\(", spd_source)) == 6
-            and len(re.findall(r"\\btex\\s*=\\s*FfxUInt32x2\\(", spd_source)) == 30
+            len(re.findall(r"FfxUInt32x2\s+tex\s*=\s*FfxUInt32x2\(", spd_source)) == 6
+            and len(re.findall(r"\btex\s*=\s*FfxUInt32x2\(", spd_source)) == 30
         )
         if not already_patched:
             raise RuntimeError(
