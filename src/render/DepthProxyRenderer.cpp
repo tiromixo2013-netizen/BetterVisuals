@@ -9,11 +9,31 @@
 #include <cstddef>
 #include <string_view>
 
+#ifdef GEODE_IS_ANDROID
+#include <EGL/egl.h>
+#endif
+
 #ifndef GL_R32F
 #define GL_R32F 0x822E
 #endif
 #ifndef GL_COLOR_ATTACHMENT1
 #define GL_COLOR_ATTACHMENT1 0x8CE1
+#endif
+#ifndef GL_COLOR
+#define GL_COLOR 0x1800
+#endif
+
+#ifdef GEODE_IS_ANDROID
+namespace {
+using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
+using ClearBufferfvProc = void (GL_APIENTRYP)(GLenum, GLint, const GLfloat*);
+DrawBuffersProc resolveDrawBuffers() {
+    return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers"));
+}
+ClearBufferfvProc resolveClearBufferfv() {
+    return reinterpret_cast<ClearBufferfvProc>(eglGetProcAddress("glClearBufferfv"));
+}
+}
 #endif
 
 using namespace geode::prelude;
@@ -135,12 +155,19 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
     if (glGetError() != GL_NO_ERROR) return false;
 
-    glBindTexture(GL_TEXTURE_2D, m_fsrDepthTexture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, width, height, 0,
-        GL_RED, GL_FLOAT, nullptr);
-    bool const fsrDepthAllocated = glGetError() == GL_NO_ERROR;
+    bool fsrDepthAllocated = false;
+#ifdef GEODE_IS_ANDROID
+    auto const drawBuffersProc = resolveDrawBuffers();
+    auto const clearBufferfvProc = resolveClearBufferfv();
+    if (drawBuffersProc && clearBufferfvProc) {
+        glBindTexture(GL_TEXTURE_2D, m_fsrDepthTexture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, width, height, 0,
+            GL_RED, GL_FLOAT, nullptr);
+        fsrDepthAllocated = glGetError() == GL_NO_ERROR;
+    }
+#endif
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -148,19 +175,23 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
     GLenum drawBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+#ifdef GEODE_IS_ANDROID
     if (fsrDepthAllocated) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
             GL_TEXTURE_2D, m_fsrDepthTexture, 0);
-        glDrawBuffers(2, drawBuffers);
+        drawBuffersProc(2, drawBuffers);
     }
+#endif
     auto status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     m_fsrDepthValid = fsrDepthAllocated && status == GL_FRAMEBUFFER_COMPLETE;
-    if (!m_fsrDepthValid) {
+#ifdef GEODE_IS_ANDROID
+    if (!m_fsrDepthValid && drawBuffersProc) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
             GL_TEXTURE_2D, 0, 0);
-        glDrawBuffers(1, drawBuffers);
+        drawBuffersProc(1, drawBuffers);
         status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     }
+#endif
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         log::warn("[Depth proxy] D24S8 framebuffer unavailable ({:#x})", status);
         return false;
@@ -214,10 +245,15 @@ bool DepthProxyRenderer::render(
     glClearDepthf(1.f);
     glStencilMask(~0u);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+#ifdef GEODE_IS_ANDROID
     if (m_fsrDepthValid) {
         constexpr GLfloat farDepth = 1.f;
-        glClearBufferfv(GL_COLOR, 1, &farDepth);
+        if (auto const clearBufferfvProc = resolveClearBufferfv())
+            clearBufferfvProc(GL_COLOR, 1, &farDepth);
+        else
+            m_fsrDepthValid = false;
     }
+#endif
     glClearDepthf(previousDepthClear);
 
     // A scene with no textured sprites still has a valid far-depth input.
