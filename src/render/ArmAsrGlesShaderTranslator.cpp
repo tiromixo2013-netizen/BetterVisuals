@@ -209,11 +209,11 @@ void normalizeRcasUnsignedZeroInitializers(std::string& source) {
     // FsrRcasCon writes a uint4 constant vector. Desktop GLSL accepts an
     // untyped integer zero here, while the GLES compiler requires uint zero.
     const std::regex functionBody(
-        R"((\\bFsrRcasCon\\s*\\([^)]*\\)\\s*\\{)([^}]*)(\\}))");
+        R"((\bFsrRcasCon\s*\([^)]*\)\s*\{)([^}]*)(\}))");
     std::smatch match;
     if (!std::regex_search(source, match, functionBody)) return;
     auto body = match[2].str();
-    const std::regex zeroAssignment(R"((\\bcon\\s*\\[\\s*[0-9]+\\s*\\]\\s*=\\s*)0(\\s*;))");
+    const std::regex zeroAssignment(R"((\bcon\s*\[\s*[0-9]+\s*\]\s*=\s*)0(\s*;))");
     body = std::regex_replace(body, zeroAssignment, "$10u$2");
     source.replace(static_cast<std::size_t>(match.position()),
         static_cast<std::size_t>(match.length()), match[1].str() + body + match[3].str());
