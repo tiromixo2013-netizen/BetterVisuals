@@ -90,6 +90,8 @@ bool ArmAsrGlesComputeBinder::bind(
     glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS, &maxUboBindings);
     m_savedTextureUnits = static_cast<GLuint>(std::min(maxTextureUnits, FFXM_MAX_NUM_SRVS));
     m_savedUboBindings = static_cast<GLuint>(std::min(maxUboBindings, FFXM_MAX_NUM_CONST_BUFFERS));
+    m_savedSsboBindings = 0;
+    m_savedImageUnits = 0;
     for (GLuint slot = 0; slot < m_savedTextureUnits; ++slot) {
         glActiveTexture(GL_TEXTURE0 + slot);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_oldTextures[slot]);
