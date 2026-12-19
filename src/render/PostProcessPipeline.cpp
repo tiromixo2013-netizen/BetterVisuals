@@ -42,6 +42,8 @@ namespace bv::render {
                 return false;
             }
             gl::configureTexture(m_textures[1]);
+            m_width = 0;
+            m_height = 0;
         }
         else if (!m_needsPingPong && m_framebuffers[1] != 0) {
             glDeleteFramebuffers(1, &m_framebuffers[1]);
