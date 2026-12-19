@@ -187,6 +187,11 @@ def main() -> int:
         "fAccumulation = ffxMax(FSR2_EPSILON.xxx, fAccumulation + fUpsampledColorAndWeight.www);",
         "fAccumulation = ffxMax(FfxFloat32x3(FSR2_EPSILON), fAccumulation + fUpsampledColorAndWeight.www);",
     )
+    replace_exact(
+        accumulate_header,
+        "FfxFloat32x3 fHistoryContribution = ffxMax(fLumaInstabilityFactor, fLockContributionThisFrame).xxx;",
+        "FfxFloat32x3 fHistoryContribution = FfxFloat32x3(ffxMax(fLumaInstabilityFactor, fLockContributionThisFrame));",
+    )
 
     # RenderSize() is an integer vector in the pinned FSR2 source. GLES
     # rejects integer-vector / float-scalar arithmetic, so convert before
