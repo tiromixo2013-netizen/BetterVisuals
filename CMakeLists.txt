@@ -84,6 +84,9 @@ if (ANDROID)
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared/ffxm_shader_blobs.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared/blob_accessors/ffxm_fsr2_shaderblobs.cpp"
     )
+    target_include_directories(${PROJECT_NAME} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared"
+    )
     target_include_directories(Arm_ASR_api PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/components"
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ArmASR/src/backends/shared"
