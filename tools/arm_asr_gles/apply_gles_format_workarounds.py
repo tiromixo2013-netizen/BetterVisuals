@@ -38,6 +38,31 @@ def patch_unsigned_workgroup_vector_multipliers(path: Path) -> int:
         raise RuntimeError(f"{path}: failed to normalize unsigned workgroup multipliers")
     return count
 
+def patch_unsigned_spd_arithmetic(path: Path) -> int:
+    """Suffix integer arithmetic operands used with SPD uint coordinates."""
+    source = path.read_text(encoding="utf-8")
+    output = []
+    count = 0
+    unsigned_names = re.compile(
+        r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|slice)\b"
+    )
+    integer_operand = re.compile(r"([+*/%\\-]\s*)(\d+)(?![A-Za-z0-9_.])")
+    for line in source.splitlines(keepends=True):
+        if line.lstrip().startswith("//") or not unsigned_names.search(line):
+            output.append(line)
+            continue
+        patched, replacements = integer_operand.subn(
+            lambda match: match.group(1) + match.group(2) + "u", line
+        )
+        output.append(patched)
+        count += replacements
+    if count < 8:
+        raise RuntimeError(
+            f"{path}: expected multiple unsigned SPD arithmetic operands; found {count}"
+        )
+    path.write_text("".join(output), encoding="utf-8")
+    return count
+
 
 def main() -> int:
     root = Path(__file__).resolve().parents[2] / "third_party" / "ArmASR"
@@ -466,7 +491,9 @@ def main() -> int:
         "(numWorkGroups - 1u)",
     )
     patched_multipliers = patch_unsigned_workgroup_vector_multipliers(spd_header)
+    patched_arithmetic = patch_unsigned_spd_arithmetic(spd_header)
     print(f"Normalized {patched_multipliers} SPD uint-vector multiplier literal(s)")
+    print(f"Normalized {patched_arithmetic} SPD uint arithmetic operand(s)")
 
     # Match the portable GLES image formats used by the callback shader
     # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
