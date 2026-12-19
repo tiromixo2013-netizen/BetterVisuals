@@ -268,8 +268,6 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createResource(
     auto* backend = self(interface);
     if (!backend || !description || !output) return arm::FFXM_ERROR_INVALID_POINTER;
     if (!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
-    if (description->initDataSize || description->initData)
-        return arm::FFXM_ERROR_INVALID_ARGUMENT;
     return backend->m_resources.createResource(*description, *output)
         ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
 }
