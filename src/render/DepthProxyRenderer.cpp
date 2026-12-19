@@ -9,6 +9,13 @@
 #include <cstddef>
 #include <string_view>
 
+#ifndef GL_R32F
+#define GL_R32F 0x822E
+#endif
+#ifndef GL_COLOR_ATTACHMENT1
+#define GL_COLOR_ATTACHMENT1 0x8CE1
+#endif
+
 using namespace geode::prelude;
 
 namespace {
@@ -37,11 +44,13 @@ in highp vec2 v_uv;
 in highp float v_depth;
 in highp float v_alpha;
 layout(location = 0) out vec4 outColor;
+layout(location = 1) out float outDepth;
 void main() {
     float coverage = texture(u_sprite, v_uv).a * v_alpha;
     if (coverage <= 0.01) discard;
     float reactive = (coverage < 0.99) ? coverage : 0.0;
     outColor = vec4(reactive, 0.0, 0.0, 1.0);
+    outDepth = clamp(v_depth, 0.0, 1.0);
     gl_FragDepth = clamp(v_depth, 0.0, 1.0);
 }
 )glsl";
@@ -81,7 +90,7 @@ void restoreAttribute(GLuint index, AttributeState const& state) {
 namespace bv::render {
 
 bool DepthProxyRenderer::initialize() {
-    if (m_program && m_vbo && m_depthStencilTexture && m_colorTexture && m_framebuffer) return true;
+    if (m_program && m_vbo && m_depthStencilTexture && m_colorTexture && m_fsrDepthTexture && m_framebuffer) return true;
 
     std::array<std::string_view, 1> vertex{kVertex};
     std::array<std::string_view, 1> fragment{kFragment};
@@ -93,8 +102,9 @@ bool DepthProxyRenderer::initialize() {
     glGenBuffers(1, &m_vbo);
     glGenTextures(1, &m_depthStencilTexture);
     glGenTextures(1, &m_colorTexture);
+    glGenTextures(1, &m_fsrDepthTexture);
     glGenFramebuffers(1, &m_framebuffer);
-    if (!m_vbo || !m_depthStencilTexture || !m_colorTexture || !m_framebuffer) {
+    if (!m_vbo || !m_depthStencilTexture || !m_colorTexture || !m_fsrDepthTexture || !m_framebuffer) {
         destroy();
         return false;
     }
@@ -125,12 +135,32 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
     if (glGetError() != GL_NO_ERROR) return false;
 
+    glBindTexture(GL_TEXTURE_2D, m_fsrDepthTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, width, height, 0,
+        GL_RED, GL_FLOAT, nullptr);
+    bool const fsrDepthAllocated = glGetError() == GL_NO_ERROR;
+
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_TEXTURE_2D, m_colorTexture, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
-    auto const status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    GLenum drawBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+    if (fsrDepthAllocated) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+            GL_TEXTURE_2D, m_fsrDepthTexture, 0);
+        glDrawBuffers(2, drawBuffers);
+    }
+    auto status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    m_fsrDepthValid = fsrDepthAllocated && status == GL_FRAMEBUFFER_COMPLETE;
+    if (!m_fsrDepthValid) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+            GL_TEXTURE_2D, 0, 0);
+        glDrawBuffers(1, drawBuffers);
+        status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    }
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         log::warn("[Depth proxy] D24S8 framebuffer unavailable ({:#x})", status);
         return false;
@@ -235,12 +265,14 @@ void DepthProxyRenderer::destroy() {
     if (m_vbo) glDeleteBuffers(1, &m_vbo);
     if (m_depthStencilTexture) glDeleteTextures(1, &m_depthStencilTexture);
     if (m_colorTexture) glDeleteTextures(1, &m_colorTexture);
+    if (m_fsrDepthTexture) glDeleteTextures(1, &m_fsrDepthTexture);
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
-    m_program = m_vbo = m_depthStencilTexture = m_colorTexture = m_framebuffer = 0;
+    m_program = m_vbo = m_depthStencilTexture = m_colorTexture = m_fsrDepthTexture = m_framebuffer = 0;
     m_spriteUniform = -1;
     m_width = m_height = 0;
     m_valid = false;
     m_isGeometricDepth = false;
+    m_fsrDepthValid = false;
 }
 
 } // namespace bv::render
