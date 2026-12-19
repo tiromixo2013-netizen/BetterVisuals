@@ -11,6 +11,52 @@
 
 
 namespace {
+constexpr std::uint32_t kPermutationUseLanczos = 1u << 0;
+constexpr std::uint32_t kPermutationHdr = 1u << 1;
+constexpr std::uint32_t kPermutationLowResMotion = 1u << 2;
+constexpr std::uint32_t kPermutationJitteredMotion = 1u << 3;
+constexpr std::uint32_t kPermutationInvertedDepth = 1u << 4;
+constexpr std::uint32_t kPermutationSharpen = 1u << 5;
+constexpr std::uint32_t kPermutationFp16 = 1u << 7;
+constexpr std::uint32_t kPermutationBalanced = 1u << 8;
+constexpr std::uint32_t kPermutationPerformance = 1u << 9;
+constexpr std::uint32_t kPermutationUltraPerformance = 1u << 10;
+
+std::string applyPermutationDefines(std::string_view source, std::uint32_t options) {
+    const auto versionEnd = source.find('\\n');
+    if (versionEnd == std::string_view::npos) return {};
+    std::size_t insertAt = versionEnd + 1;
+    // GLSL requires extension directives before ordinary declarations.
+    while (insertAt < source.size()) {
+        const auto lineEnd = source.find('\\n', insertAt);
+        const auto end = lineEnd == std::string_view::npos ? source.size() : lineEnd;
+        auto line = source.substr(insertAt, end - insertAt);
+        const auto first = line.find_first_not_of(" \\t");
+        if (first == std::string_view::npos || line.substr(first, 10) != "#extension")
+            break;
+        insertAt = lineEnd == std::string_view::npos ? source.size() : lineEnd + 1;
+    }
+    auto flag = [options](std::uint32_t bit) { return (options & bit) ? 1 : 0; };
+    std::string defines;
+    defines.reserve(640);
+    defines += "#define FFXM_HALF " + std::to_string(flag(kPermutationFp16)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_REPROJECT_USE_LANCZOS_TYPE " + std::to_string(flag(kPermutationUseLanczos)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_HDR_COLOR_INPUT " + std::to_string(flag(kPermutationHdr)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS " + std::to_string(flag(kPermutationLowResMotion)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_JITTERED_MOTION_VECTORS " + std::to_string(flag(kPermutationJitteredMotion)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_INVERTED_DEPTH " + std::to_string(flag(kPermutationInvertedDepth)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_APPLY_SHARPENING " + std::to_string(flag(kPermutationSharpen)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_BALANCED " + std::to_string(flag(kPermutationBalanced)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_PERFORMANCE " + std::to_string(flag(kPermutationPerformance)) + "\\n";
+    defines += "#define FFXM_FSR2_OPTION_SHADER_OPT_ULTRA_PERFORMANCE " + std::to_string(flag(kPermutationUltraPerformance)) + "\\n";
+    std::string result;
+    result.reserve(source.size() + defines.size());
+    result.append(source.substr(0, insertAt));
+    result += defines;
+    result.append(source.substr(insertAt));
+    return result;
+}
+
 constexpr std::string_view kFullscreenVertex = R"(#version 320 es
 precision highp float;
 layout(location = 0) in vec2 aPosition;
@@ -260,7 +306,7 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
     if(!entry||entry->stage!=ArmAsrGlesProgramStage::Compute) return arm::FFXM_ERROR_BACKEND_API_ERROR;
     arm::FfxmShaderBlob blob{};
     if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
-    auto translated=ArmAsrGlesShaderTranslator::translateCompute(ArmAsrGlesShaderCatalog::source(*entry));
+    auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);\n    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;\n    auto translated=ArmAsrGlesShaderTranslator::translateCompute(permutationSource);
     if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
     ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Compute; pd.computeSource=translated.source;
     if(!buildSamplerBindings(blob,*desc,translated,pd.samplers)||!buildUniformBlocks(blob,pd.uniformBlocks)) {
@@ -284,7 +330,7 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
     if(!entry||entry->stage!=ArmAsrGlesProgramStage::Fragment) return arm::FFXM_ERROR_BACKEND_API_ERROR;
     arm::FfxmShaderBlob blob{};
     if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
-    auto translated=ArmAsrGlesShaderTranslator::translateFragment(ArmAsrGlesShaderCatalog::source(*entry));
+    auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);\n    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;\n    auto translated=ArmAsrGlesShaderTranslator::translateFragment(permutationSource);
     if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
     ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Graphics;
     pd.vertexSource=kFullscreenVertex; pd.fragmentSource=translated.source;
