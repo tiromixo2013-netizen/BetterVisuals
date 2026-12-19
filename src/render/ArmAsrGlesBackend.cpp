@@ -327,7 +327,9 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
     if(!entry||entry->stage!=ArmAsrGlesProgramStage::Compute) return arm::FFXM_ERROR_BACKEND_API_ERROR;
     arm::FfxmShaderBlob blob{};
     if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
-    auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);\n    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;\n    auto translated=ArmAsrGlesShaderTranslator::translateCompute(permutationSource);
+    auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);
+    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    auto translated=ArmAsrGlesShaderTranslator::translateCompute(permutationSource);
     if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
     ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Compute; pd.computeSource=translated.source;
     if(!buildSamplerBindings(blob,*desc,translated,pd.samplers)||!buildUniformBlocks(blob,pd.uniformBlocks)) {
@@ -351,7 +353,9 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
     if(!entry||entry->stage!=ArmAsrGlesProgramStage::Fragment) return arm::FFXM_ERROR_BACKEND_API_ERROR;
     arm::FfxmShaderBlob blob{};
     if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
-    auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);\n    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;\n    auto translated=ArmAsrGlesShaderTranslator::translateFragment(permutationSource);
+    auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);
+    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    auto translated=ArmAsrGlesShaderTranslator::translateFragment(permutationSource);
     if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
     ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Graphics;
     pd.vertexSource=kFullscreenVertex; pd.fragmentSource=translated.source;
