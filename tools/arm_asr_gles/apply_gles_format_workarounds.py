@@ -530,7 +530,7 @@ def main() -> int:
         )
     spd_source = spd_header.read_text(encoding="utf-8")
     spd_source, unsigned_comparisons = re.subn(
-        r"(\\b(?:mip|localInvocationIndex)\\s*(?:==|!=|<=|>=|<|>)\\s*)(\\d+)(?![A-Za-z0-9_.])",
+        r"(\b(?:mip|localInvocationIndex)\s*(?:==|!=|<=|>=|<|>)\s*)(\d+)(?![A-Za-z0-9_.])",
         lambda match: match.group(1) + match.group(2) + "u",
         spd_source,
     )
@@ -541,7 +541,7 @@ def main() -> int:
         )
     elif unsigned_comparisons == 0:
         if len(re.findall(
-            r"\\b(?:mip|localInvocationIndex)\\s*(?:==|!=|<=|>=|<|>)\\s*\\d+u(?![A-Za-z0-9_.])",
+            r"\b(?:mip|localInvocationIndex)\s*(?:==|!=|<=|>=|<|>)\s*\d+u(?![A-Za-z0-9_.])",
             spd_source,
         )) != 21:
             raise RuntimeError(f"{spd_header}: unsigned SPD comparisons were not fully normalized")
