@@ -200,6 +200,8 @@ void main() {
     assert(computeTranslated.source.find("#define FFXM_HALF 0") != std::string::npos);
     assert(computeTranslated.source.find("#define FFXM_HALF 1") == std::string::npos);
     assert(computeTranslated.source.find("#define FFXM_FSR2_OPTION_INVERTED_DEPTH 0") != std::string::npos);
+    assert(computeTranslated.source.find("#ifndef FFXM_FSR2_OPTION_HDR_COLOR_INPUT\n#define FFXM_FSR2_OPTION_HDR_COLOR_INPUT 0\n#endif\n") != std::string::npos);
+    assert(computeTranslated.source.find("\\n") == std::string::npos);
     assert(computeTranslated.source.find("layout(local_size_x = 8)") != std::string::npos);
     assert(computeTranslated.source.find("precision highp image2D;") != std::string::npos);
     assert(computeTranslated.source.find("precision highp uimage2D;") != std::string::npos);
