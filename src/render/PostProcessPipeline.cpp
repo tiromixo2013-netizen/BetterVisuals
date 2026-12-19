@@ -164,11 +164,13 @@ namespace bv::render {
     }
 
     RenderTarget PostProcessPipeline::nextTarget() const {
-        assert(m_needsPingPong && m_framebuffers[1] != 0 &&\n            m_textures[m_currentIndex] != m_textures[1 - m_currentIndex]);
+        assert(m_needsPingPong && m_framebuffers[1] != 0 &&
+            m_textures[m_currentIndex] != m_textures[1 - m_currentIndex]);
         return {m_framebuffers[1 - m_currentIndex], 0, 0, m_width, m_height};
     }
 
     void PostProcessPipeline::advanceStage() {
+        assert(m_needsPingPong && m_framebuffers[1] != 0);
         m_currentIndex = 1 - m_currentIndex;
     }
 
@@ -191,6 +193,7 @@ namespace bv::render {
         m_width = 0;
         m_height = 0;
         m_currentIndex = 0;
+        m_needsPingPong = false;
     }
 
 } // namespace bv::render
