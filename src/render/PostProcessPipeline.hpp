@@ -22,7 +22,7 @@ namespace bv::render {
         PostProcessPipeline(PostProcessPipeline const&) = delete;
         PostProcessPipeline& operator=(PostProcessPipeline const&) = delete;
 
-        bool prepare(GLsizei width, GLsizei height);
+        bool prepare(GLsizei width, GLsizei height, bool needPingPong = false);
         void beginSceneCapture();
         void bindQuad() const;
         RenderTarget nextTarget() const;
@@ -44,7 +44,7 @@ namespace bv::render {
         FullscreenQuad m_quad;
         GLsizei m_width = 0;
         GLsizei m_height = 0;
-        std::size_t m_currentIndex = 0;
+        std::size_t m_currentIndex = 0;\n        bool m_needsPingPong = false;
     };
 
 } // namespace bv::render
