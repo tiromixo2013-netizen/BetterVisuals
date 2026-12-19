@@ -196,10 +196,22 @@ jobs:
           # Arm's FSR2 context substitutes R16F and R8 UAV resources with
           # R32F on GLES 3.2. Auto exposure stores its two scalar values in
           # adjacent R32F texels so GLES can read/write the image legally.
-          if ", r16f)" not in source or ", r8)" not in source:
-              raise SystemExit("expected GLES fallback image formats not found")
-          source = source.replace(", r16f)", ", r32f)")
-          source = source.replace(", r8)", ", r32f)")
+          # The pinned-source workaround already rewrites these storage
+          # qualifiers before include expansion. Validate the GLES-safe forms
+          # here; checking for the upstream r16f/r8 forms made this step fail
+          # precisely when the workaround had succeeded.
+          required_formats = (
+              "binding = FSR2_BIND_UAV_DILATED_DEPTH, r32f)",
+              "binding = FSR2_BIND_UAV_LOCK_INPUT_LUMA, r32f)",
+              "binding = FSR2_BIND_UAV_NEW_LOCKS, r32f)",
+              "binding = FSR2_BIND_UAV_EXPOSURE_MIP_LUMA_CHANGE, r32f)",
+              "binding = FSR2_BIND_UAV_EXPOSURE_MIP_5, r32f)",
+          )
+          missing_formats = [item for item in required_formats if item not in source]
+          if missing_formats:
+              raise SystemExit("missing GLES fallback image formats: " + ", ".join(missing_formats))
+          if "binding = FSR2_BIND_UAV_DILATED_DEPTH, r16f)" in source or "binding = FSR2_BIND_UAV_NEW_LOCKS, r8)" in source:
+              raise SystemExit("unsupported upstream image format remains in GLES shader")
           if "#define FFXM_UAV_AUTO_EXPOSURE_QUALIFIER r32f" not in source:
               raise SystemExit("Arm FSR2 GLES R32F auto-exposure qualifier is missing")
           if "imageLoad(rw_auto_exposure, ivec2(1, 0)).x" not in source:
