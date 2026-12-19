@@ -46,7 +46,8 @@ def patch_unsigned_spd_arithmetic(path: Path) -> int:
     unsigned_names = re.compile(r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|mips|baseMip|numWorkGroups|slice)\b")
     integer_operand = re.compile(r"([+*/%\\-]\s*)(\d+)(?![A-Za-z0-9_.])")
     for line in source.splitlines(keepends=True):
-        if line.lstrip().startswith("//") or not unsigned_names.search(line):
+        stripped = line.lstrip()
+        if stripped.startswith(("//", "/*", "*", "*/")) or not unsigned_names.search(line):
             output.append(line)
             continue
         patched, replacements = integer_operand.subn(
@@ -55,9 +56,14 @@ def patch_unsigned_spd_arithmetic(path: Path) -> int:
         output.append(patched)
         count += replacements
     patched_source = "".join(output)
-    remaining = re.search(
-        r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|mips|baseMip|numWorkGroups|slice)\b[^\n]*[+*/%-]\s*\d+(?![A-Za-z0-9_.])",
-        patched_source,
+    remaining = next(
+        (
+            line for line in patched_source.splitlines()
+            if not line.lstrip().startswith(("//", "/*", "*", "*/"))
+            and unsigned_names.search(line)
+            and integer_operand.search(line)
+        ),
+        None,
     )
     if count < 8 and remaining:
         raise RuntimeError(
