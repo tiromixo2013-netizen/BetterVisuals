@@ -590,6 +590,22 @@ def main() -> int:
         r"SpdStore\(.*?,\s*\d+u\s*,\s*slice\s*\)", spd_source
     )) != 18:
         raise RuntimeError(f"{spd_header}: SpdStore mip literal normalization is incomplete")
+    spd_source, intermediate_args = re.subn(
+        r"((?:SpdStoreIntermediate|SpdLoadIntermediate)\([^,\\n]*,\\s*)(\\d+)(\\s*(?:,|\\)))",
+        lambda match: match.group(1) + match.group(2) + "u" + match.group(3),
+        spd_source,
+    )
+    if intermediate_args == 0:
+        already_normalized = len(re.findall(
+            r"(?:SpdStoreIntermediate|SpdLoadIntermediate)\([^,\\n]*,\\s*\\d+u\\s*(?:,|\\))",
+            spd_source,
+        ))
+        if already_normalized != 3:
+            raise RuntimeError(f"{spd_header}: intermediate uint arguments are incomplete")
+    elif intermediate_args != 3:
+        raise RuntimeError(
+            f"{spd_header}: expected three literal intermediate uint arguments; found {intermediate_args}"
+        )
     spd_header.write_text(spd_source, encoding="utf-8")
 
     # Match the portable GLES image formats used by the callback shader
