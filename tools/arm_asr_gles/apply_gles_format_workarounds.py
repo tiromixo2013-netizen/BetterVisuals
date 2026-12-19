@@ -534,7 +534,7 @@ def main() -> int:
         lambda match: match.group(1) + match.group(2) + "u",
         spd_source,
     )
-    if unsigned_comparisons == 21:
+    if unsigned_comparisons == 20:
         spd_source = spd_source.replace(
             "for (FfxUInt32 i = 0; i < 4; i++)",
             "for (FfxUInt32 i = 0u; i < 4u; i++)",
@@ -547,7 +547,7 @@ def main() -> int:
             raise RuntimeError(f"{spd_header}: unsigned SPD comparisons were not fully normalized")
     else:
         raise RuntimeError(
-            f"{spd_header}: expected 21 unsigned SPD comparisons; found {unsigned_comparisons}"
+            f"{spd_header}: expected 20 remaining unsigned SPD comparisons; found {unsigned_comparisons}"
         )
     spd_source, modulo_comparisons = re.subn(
         r"(\blocalInvocationIndex\s*%\s*\d+u?\s*\)?\s*==\s*)(\d+)(?![A-Za-z0-9_.])",
