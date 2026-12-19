@@ -58,19 +58,23 @@ def main() -> int:
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
 
+    # Reactive flags are uint values. Normalize every bit-test in this pass,
+    # not only the two tonemap flags: upstream also tests component-max and threshold.
+    reactive_source = reactive_pass.read_text(encoding="utf-8")
+    reactive_source, reactive_flag_count = re.subn(
+        r"(GenReactiveFlags\\(\\)\\s*&\\s*)(FFXM_FSR2_AUTOREACTIVEFLAGS_[A-Z0-9_]+)(\\s*\\)\\s*!=\\s*)0(?=\\s*\\))",
+        r"\\1uint(\\2)\\3" + "0u",
+        reactive_source,
+    )
+    if reactive_flag_count < 4:
+        raise RuntimeError(
+            f"{reactive_pass}: expected at least four normalized reactive flag tests; "
+            f"found {reactive_flag_count}"
+        )
+    reactive_pass.write_text(reactive_source, encoding="utf-8")
+
     # Reactive flags are uint values. GLSL ES does not implicitly mix
     # uint and int operands in bitwise expressions.
-    replace_exact(
-        reactive_pass,
-        "if ((GenReactiveFlags() & FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_TONEMAP) != 0)",
-        "if ((GenReactiveFlags() & uint(FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_TONEMAP)) != 0u)",
-    )
-    replace_exact(
-        reactive_pass,
-        "if ((GenReactiveFlags() & FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_INVERSETONEMAP) != 0)",
-        "if ((GenReactiveFlags() & uint(FFXM_FSR2_AUTOREACTIVEFLAGS_APPLY_INVERSETONEMAP)) != 0u)",
-    )
-
     # RCAS constants are uints. The upstream integer zero literals compile
     # on desktop GLSL but fail strict GLSL ES 3.20 type checking.
     # RCAS() accepts an unsigned pixel coordinate (uvec2). Keep the
