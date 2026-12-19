@@ -528,6 +528,29 @@ def main() -> int:
             f"{spd_header}: expected 6 tex declarations and 18 assignments; "
             f"found declarations={tex_declarations}, assignments={tex_assignments}"
         )
+    spd_source = spd_header.read_text(encoding="utf-8")
+    spd_source, unsigned_comparisons = re.subn(
+        r"(\\b(?:mip|localInvocationIndex)\\s*(?:==|!=|<=|>=|<|>)\\s*)(\\d+)(?![A-Za-z0-9_.])",
+        lambda match: match.group(1) + match.group(2) + "u",
+        spd_source,
+    )
+    if unsigned_comparisons == 21:
+        spd_source = spd_source.replace(
+            "for (FfxUInt32 i = 0; i < 4; i++)",
+            "for (FfxUInt32 i = 0u; i < 4u; i++)",
+        )
+    elif unsigned_comparisons == 0:
+        if len(re.findall(
+            r"\\b(?:mip|localInvocationIndex)\\s*(?:==|!=|<=|>=|<|>)\\s*\\d+u(?![A-Za-z0-9_.])",
+            spd_source,
+        )) != 21:
+            raise RuntimeError(f"{spd_header}: unsigned SPD comparisons were not fully normalized")
+    else:
+        raise RuntimeError(
+            f"{spd_header}: expected 21 unsigned SPD comparisons; found {unsigned_comparisons}"
+        )
+    spd_header.write_text(spd_source, encoding="utf-8")
+
     # The entire source-coordinate expression must stay uvec2; converting only
     # the temporary declaration leaves an ivec2 operand in the vector addition.
     spd_source = spd_header.read_text(encoding="utf-8")
