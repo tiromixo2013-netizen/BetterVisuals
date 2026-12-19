@@ -2,6 +2,7 @@
 
 #include "ArmAsrFfxmResourceBridge.hpp"
 #include "ArmAsrGlesFragmentExecutor.hpp"
+#include "ArmAsrGlesComputeBinder.hpp"
 #include "ArmAsrGlesJobExecutor.hpp"
 #include "ArmAsrGlesJobScheduler.hpp"
 #include "ArmAsrGlesPipelineRegistry.hpp"
@@ -44,6 +45,10 @@ private:
     static arm::FfxmErrorCode scheduleJob(arm::FfxmInterface*, const arm::FfxmGpuJobDescription*);
     static arm::FfxmErrorCode executeJobs(arm::FfxmInterface*, arm::FfxmCommandList);
     static bool executeFragment(const arm::FfxmFragmentJobDescription&, void*);
+    static GLuint resolveComputeProgram(const arm::FfxmPipelineState&, void*);
+    static bool bindComputeResources(const arm::FfxmComputeJobDescription&, GLuint, void*);
+    static bool bindFragmentResources(const arm::FfxmFragmentJobDescription&, GLuint, void*);
+    static void restoreBoundResources(void*);
     static bool executeUtility(const arm::FfxmGpuJobDescription&, void*);
 
     bool validContext(arm::FfxmUInt32 id) const { return m_initialized && id == 0; }
