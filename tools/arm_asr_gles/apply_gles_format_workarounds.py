@@ -628,11 +628,11 @@ def main() -> int:
         if len(re.findall(
             r"SpdDownsampleNextFourH?\(.*?,\s*\d+u\s*,\s*mips\s*,\s*slice\s*\)",
             spd_source,
-        )) != 2:
+        )) != 4:
             raise RuntimeError(f"{spd_header}: SPD base mip call arguments were not normalized")
-    elif base_mip_args != 2:
+    elif base_mip_args != 4:
         raise RuntimeError(
-            f"{spd_header}: expected two unsigned base-mip arguments; found {base_mip_args}"
+            f"{spd_header}: expected four unsigned base-mip arguments; found {base_mip_args}"
         )
     spd_header.write_text(spd_source, encoding="utf-8")
 
