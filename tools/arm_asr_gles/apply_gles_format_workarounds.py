@@ -658,12 +658,30 @@ def main() -> int:
     # Match the portable GLES image formats used by the callback shader
     # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
     # R32F; the two-channel reactive mask uses RGBA8 storage.
-    replace_exact(
-        fsr2_cpp,
-        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;",
-        "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;\n"
-        "    const FfxmSurfaceFormat formatRG8Workaround = isOpenGLES ? FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM : FFXM_SURFACE_FORMAT_R8G8_UNORM;",
+    fsr2_source = fsr2_cpp.read_text(encoding="utf-8")
+    rg8_declaration = (
+        "const FfxmSurfaceFormat formatRG8Workaround = isOpenGLES ? "
+        "FFXM_SURFACE_FORMAT_R8G8B8A8_UNORM : FFXM_SURFACE_FORMAT_R8G8_UNORM;"
     )
+    rg8_declaration_count = fsr2_source.count(rg8_declaration)
+    if rg8_declaration_count == 0:
+        old_rg16_declaration = (
+            "const FfxmSurfaceFormat formatRG16FWorkaround = isOpenGLES ? "
+            "FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT : FFXM_SURFACE_FORMAT_R16G16_FLOAT;"
+        )
+        if fsr2_source.count(old_rg16_declaration) != 1:
+            raise RuntimeError(
+                f"{fsr2_cpp}: expected one RG16F workaround declaration before RG8 insertion"
+            )
+        fsr2_source = fsr2_source.replace(
+            old_rg16_declaration,
+            old_rg16_declaration + "\\n    " + rg8_declaration,
+        )
+        fsr2_cpp.write_text(fsr2_source, encoding="utf-8")
+    elif rg8_declaration_count != 1:
+        raise RuntimeError(
+            f"{fsr2_cpp}: expected one RG8 workaround declaration; found {rg8_declaration_count}"
+        )
     replace_exact(
         fsr2_cpp,
         "FFXM_SURFACE_FORMAT_R16G16_FLOAT, contextDescription",
