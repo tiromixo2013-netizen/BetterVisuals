@@ -79,6 +79,76 @@ void ArmAsrGlesComputeBinder::restore() {
 }
 
 bool ArmAsrGlesComputeBinder::bind(
+    const arm::FfxmFragmentJobDescription& job, GLuint program
+) {
+    if (!program || !m_api.ready() || !job.pipeline) return false;
+    restore();
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &m_oldActiveTexture);
+    glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &m_oldUniformBuffer);
+    GLint maxTextureUnits = 0, maxUboBindings = 0;
+    glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &maxTextureUnits);
+    glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS, &maxUboBindings);
+    m_savedTextureUnits = static_cast<GLuint>(std::min(maxTextureUnits, FFXM_MAX_NUM_SRVS));
+    m_savedUboBindings = static_cast<GLuint>(std::min(maxUboBindings, FFXM_MAX_NUM_CONST_BUFFERS));
+    for (GLuint slot = 0; slot < m_savedTextureUnits; ++slot) {
+        glActiveTexture(GL_TEXTURE0 + slot);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_oldTextures[slot]);
+    }
+    for (GLuint slot = 0; slot < m_savedUboBindings; ++slot)
+        m_api.getIntegeri(GL_UNIFORM_BUFFER_BINDING, slot, &m_oldUbo[slot]);
+    m_bound = true;
+
+    const auto& pipeline = *job.pipeline;
+    if (pipeline.srvTextureCount > FFXM_MAX_NUM_SRVS ||
+        pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
+        pipeline.srvBufferCount || pipeline.uavBufferCount || pipeline.uavTextureCount)
+        goto fail;
+
+    for (GLuint i = 0; i < pipeline.srvTextureCount; ++i) {
+        const auto& binding = pipeline.srvTextureBindings[i];
+        if (binding.bindSet != 1 || binding.bindCount != 1 ||
+            binding.slotIndex >= m_savedTextureUnits) goto fail;
+        const auto* resource = m_resources.find(
+            static_cast<ArmAsrResourceHandle>(job.srvTextures[i].internalIndex));
+        if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D) goto fail;
+        std::string name;
+        if (!asciiName(job.srvTextureNames[i], name)) {
+            for (auto p = binding.name; *p; ++p) {
+                if (*p > 0x7f) goto fail;
+                name.push_back(static_cast<char>(*p));
+            }
+        }
+        const auto location = glGetUniformLocation(program, name.c_str());
+        if (location < 0) goto fail;
+        glActiveTexture(GL_TEXTURE0 + binding.slotIndex);
+        glBindTexture(GL_TEXTURE_2D, resource->object);
+        glUniform1i(location, static_cast<GLint>(binding.slotIndex));
+    }
+
+    for (GLuint i = 0; i < pipeline.constCount; ++i) {
+        const auto slot = pipeline.constantBufferBindings[i].slotIndex;
+        if (pipeline.constantBufferBindings[i].bindSet != 0 ||
+            pipeline.constantBufferBindings[i].bindCount != 1 ||
+            slot >= m_savedUboBindings) goto fail;
+        const auto bytes = job.cbs[i].num32BitEntries * sizeof(uint32_t);
+        if (!bytes || bytes > sizeof(job.cbs[i].data)) goto fail;
+        if (!m_constantBuffers[slot]) glGenBuffers(1, &m_constantBuffers[slot]);
+        if (!m_constantBuffers[slot]) goto fail;
+        glBindBuffer(GL_UNIFORM_BUFFER, m_constantBuffers[slot]);
+        glBufferData(GL_UNIFORM_BUFFER, bytes, job.cbs[i].data, GL_STREAM_DRAW);
+        m_api.bindBufferBase(GL_UNIFORM_BUFFER, slot, m_constantBuffers[slot]);
+    }
+
+    glActiveTexture(static_cast<GLenum>(m_oldActiveTexture));
+    if (glGetError() != GL_NO_ERROR) { restore(); return false; }
+    return true;
+
+fail:
+    restore();
+    return false;
+}
+
+bool ArmAsrGlesComputeBinder::bind(
     const arm::FfxmComputeJobDescription& job, GLuint program
 ) {
     if (!program || !m_api.ready()) return false;
