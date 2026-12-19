@@ -533,7 +533,7 @@ def main() -> int:
     spd_source = spd_header.read_text(encoding="utf-8")
     spd_lines = []
     for line in spd_source.splitlines(keepends=True):
-        if re.search(r"\\b(?:FfxUInt32x2\\s+tex|tex\\s*=)", line):
+        if re.search(r"\b(?:FfxUInt32x2\s+tex|tex\s*=)", line):
             line = line.replace("FfxInt32x2", "FfxUInt32x2")
         spd_lines.append(line)
     spd_header.write_text("".join(spd_lines), encoding="utf-8")
