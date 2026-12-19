@@ -209,6 +209,11 @@ def main() -> int:
         "FfxFloat32x2 fHrUv = (iPxHrPos + 0.5f) / DisplaySize();",
         "FfxFloat32x2 fHrUv = (FfxFloat32x2(iPxHrPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(DisplaySize());",
     )
+    replace_exact(
+        accumulate_header,
+        "FfxFloat32x2 fLrUvJittered = fHrUv + Jitter() / RenderSize();",
+        "FfxFloat32x2 fLrUvJittered = fHrUv + Jitter() / FfxFloat32x2(RenderSize());",
+    )
 
     # RenderSize() is an integer vector in the pinned FSR2 source. GLES
     # rejects integer-vector / float-scalar arithmetic, so convert before
