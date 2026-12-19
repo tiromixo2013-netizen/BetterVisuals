@@ -182,11 +182,12 @@
     "upscale-method": {
       "type": "string",
       "name": "Upscale Method",
-      "description": "Selects the reconstruction method used to present the internally rendered scene. SGSR 2 is an experimental temporal GLES 3.2 path using motion vectors, an alpha-aware 2D painter-order depth proxy and temporal history; it falls back to spatial scaling if any input is unavailable. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
+      "description": "Selects the reconstruction method used to present the internally rendered scene. Arm ASR is an experimental FSR2-derived temporal GLES 3.2 path using scene jitter, motion vectors, an engine-derived 32-bit depth proxy and temporal history; it falls back to spatial scaling if its context or inputs are unavailable. SGSR 2 remains a separate experimental temporal path. NVIDIA NIS requires Android OpenGL ES 3.1 compute and falls back safely outside its supported 1x-2x upscale range.",
       "default": "Bilinear",
       "one-of": [
         "SGSR 1",
         "SGSR 2",
+        "Arm ASR",
         "MWSR",
         "FSR Lite (6-Tap)",
         "NVIDIA NIS",
@@ -199,7 +200,7 @@
     "upscale-sharpness": {
       "type": "float",
       "name": "Upscale Sharpness",
-      "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Each method applies it in its own reconstruction path.",
+      "description": "One shared sharpness control for Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2, Arm ASR and MWSR. Each method applies it in its own reconstruction path.",
       "default": 1,
       "min": 0,
       "max": 1,
@@ -213,7 +214,7 @@
     "upscale-quality-preset": {
       "type": "string",
       "name": "Upscaling Quality Preset",
-      "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2 and MWSR. Custom uses the Render Scale slider.",
+      "description": "One shared input-resolution preset for every upscaling method. The selected ratio is applied identically to Nearest, Bilinear, FSR 1, FSR Lite, UltraScale UER, NVIDIA NIS, SGSR 1, SGSR 2, Arm ASR and MWSR. Custom uses the Render Scale slider.",
       "default": "Custom",
       "one-of": [
         "Custom",
