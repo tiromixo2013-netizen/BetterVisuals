@@ -549,6 +549,21 @@ def main() -> int:
         raise RuntimeError(
             f"{spd_header}: expected 20 remaining unsigned SPD comparisons; found {unsigned_comparisons}"
         )
+    spd_source, mips_comparisons = re.subn(
+        r"(\\bmips\\s*(?:<=|<)\\s*)(\\d+)(?![A-Za-z0-9_.])",
+        lambda match: match.group(1) + match.group(2) + "u",
+        spd_source,
+    )
+    if mips_comparisons == 0:
+        if len(re.findall(
+            r"\\bmips\\s*(?:<=|<)\\s*\\d+u(?![A-Za-z0-9_.])",
+            spd_source,
+        )) != 6:
+            raise RuntimeError(f"{spd_header}: unsigned SPD mip-count comparisons were not normalized")
+    elif mips_comparisons != 6:
+        raise RuntimeError(
+            f"{spd_header}: expected six unsigned mip-count comparisons; found {mips_comparisons}"
+        )
     spd_source, modulo_comparisons = re.subn(
         r"(\blocalInvocationIndex\s*%\s*\d+u?\s*\)?\s*==\s*)(\d+)(?![A-Za-z0-9_.])",
         lambda match: match.group(1) + match.group(2) + "u",
