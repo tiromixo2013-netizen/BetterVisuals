@@ -43,7 +43,7 @@ def patch_unsigned_spd_arithmetic(path: Path) -> int:
     source = path.read_text(encoding="utf-8")
     output = []
     count = 0
-    unsigned_names = re.compile(r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|mips|baseMip|slice)\b")
+    unsigned_names = re.compile(r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|mips|baseMip|numWorkGroups|slice)\b")
         r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|slice)\b"
     )
     integer_operand = re.compile(r"([+*/%\\-]\s*)(\d+)(?![A-Za-z0-9_.])")
@@ -58,7 +58,7 @@ def patch_unsigned_spd_arithmetic(path: Path) -> int:
         count += replacements
     patched_source = "".join(output)
     remaining = re.search(
-        r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|mips|baseMip|slice)\b[^\n]*[+*/%-]\s*\d+(?![A-Za-z0-9_.])",
+        r"\b(?:x|y|i|workGroupID|localInvocationIndex|mip|mips|baseMip|numWorkGroups|slice)\b[^\n]*[+*/%-]\s*\d+(?![A-Za-z0-9_.])",
         patched_source,
     )
     if count < 8 and remaining:
