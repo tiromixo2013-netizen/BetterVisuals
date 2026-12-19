@@ -52,6 +52,7 @@ bool ArmAsrGlesRuntime::prepare(
             m_sceneToken = sceneToken;
             m_frameIndex = 0;
             m_resetNext = true;
+            m_skipJitterOnce = true;
         }
         return true;
     }
@@ -132,6 +133,7 @@ bool ArmAsrGlesRuntime::prepare(
     m_jitterPhaseCount = arm::ffxmFsr2GetJitterPhaseCount(renderWidth, displayWidth);
     m_jitterX = m_jitterY = 0.f;
     m_resetNext = true;
+    m_skipJitterOnce = true;
     m_lastDispatch = {};
     log::info("[Arm ASR] FSR2 GLES context created: {}x{} -> {}x{}",
         renderWidth, renderHeight, displayWidth, displayHeight);
@@ -140,6 +142,10 @@ bool ArmAsrGlesRuntime::prepare(
 
 bool ArmAsrGlesRuntime::nextJitter(float& x, float& y) {
     if (!valid()) return false;
+    if (m_skipJitterOnce) {
+        m_skipJitterOnce = false;
+        return false;
+    }
     if (m_jitterPhaseCount <= 0)
         m_jitterPhaseCount = arm::ffxmFsr2GetJitterPhaseCount(m_renderWidth, m_displayWidth);
     if (m_jitterPhaseCount <= 0) return false;
@@ -223,6 +229,7 @@ GLuint ArmAsrGlesRuntime::dispatch(
         log::warn("[Arm ASR] Dispatch failed: result={} backend={} gl={:#x}",
             static_cast<int>(result), m_backend.lastExecutionSucceeded(), dispatchError);
         m_resetNext = true;
+        m_skipJitterOnce = true;
         return 0;
     }
 
@@ -249,6 +256,7 @@ void ArmAsrGlesRuntime::reset() {
     m_frameIndex = m_jitterPhaseCount = 0;
     m_jitterX = m_jitterY = 0.f;
     m_resetNext = true;
+    m_skipJitterOnce = true;
     m_lastDispatch = {};
 }
 
