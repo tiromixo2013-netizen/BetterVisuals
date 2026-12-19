@@ -622,13 +622,13 @@ def main() -> int:
             f"{spd_header}: expected three literal intermediate uint arguments; found {intermediate_args}"
         )
     spd_source, base_mip_args = re.subn(
-        r"(SpdDownsampleNextFourH?\\(.*?,\\s*)(\\d+)(\\s*,\\s*mips\\s*,\\s*slice\\s*\\))",
+        r"(SpdDownsampleNextFourH?\(.*?,\s*)(\d+)(\s*,\s*mips\s*,\s*slice\s*\))",
         lambda match: match.group(1) + match.group(2) + "u" + match.group(3),
         spd_source,
     )
     if base_mip_args == 0:
         if len(re.findall(
-            r"SpdDownsampleNextFourH?\\(.*?,\\s*\\d+u\\s*,\\s*mips\\s*,\\s*slice\\s*\\)",
+            r"SpdDownsampleNextFourH?\(.*?,\s*\d+u\s*,\s*mips\s*,\s*slice\s*\)",
             spd_source,
         )) != 2:
             raise RuntimeError(f"{spd_header}: SPD base mip call arguments were not normalized")
