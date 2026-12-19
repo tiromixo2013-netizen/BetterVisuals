@@ -243,11 +243,9 @@ arm::FfxmErrorCode ArmAsrGlesBackend::getCapabilities(
     capabilities->minimumSupportedShaderModel = arm::FFXM_SHADER_MODEL_5_1;
     capabilities->waveLaneCountMin = 1;
     capabilities->waveLaneCountMax = 1;
-    const auto* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
-    if (extensions) {
-        const char* fp16 = std::strstr(extensions, "GL_EXT_shader_explicit_arithmetic_types_float16");
-        capabilities->fp16Supported = fp16 != nullptr;
-    }
+    // Keep the validated GLES path on FP32 until the FP16 permutation set
+    // is compiled and checked on the target drivers.
+    capabilities->fp16Supported = false;
     capabilities->raytracingSupported = false;
     return arm::FFXM_OK;
 }
