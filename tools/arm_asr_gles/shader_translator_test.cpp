@@ -156,6 +156,20 @@ void main() {
     assert(static_cast<bool>(vectorBraceTranslated));
     assert(vectorBraceTranslated.source.find("vec2 sharpness = vec2(0.25, 0.75);") != std::string::npos);
 
+    constexpr char rcasUnsignedZeros[] = R"glsl(#version 450
+layout(location = 0) out vec4 o_color;
+void FsrRcasCon(uvec4 con, float sharpness) {
+    con[2] = 0;
+    con[3] = 0;
+}
+void main() { o_color = vec4(1.0); }
+)glsl";
+    auto rcasZeroTranslated =
+        ArmAsrGlesShaderTranslator::translateFragment(rcasUnsignedZeros);
+    assert(static_cast<bool>(rcasZeroTranslated));
+    assert(rcasZeroTranslated.source.find("con[2] = 0u;") != std::string::npos);
+    assert(rcasZeroTranslated.source.find("con[3] = 0u;") != std::string::npos);
+
     constexpr char continuedMacroPaste[] = R"glsl(#version 450
 #define FFXM_HLSL_TYPE_ALIAS(Prefix) \
     typedef FFXM_MIN16_F Prefix##_F;
