@@ -612,10 +612,10 @@ def main() -> int:
     )
     if intermediate_args == 0:
         already_normalized = len(re.findall(
-            r"(?:SpdStoreIntermediateH?|SpdLoadIntermediateH?)\([^,\n]*,\s*\d+u\s*(?:,|\))", spd_source
+            r"(?:SpdStoreIntermediateH?|SpdLoadIntermediateH?)\([^,\n]*,\s*\d+u\s*(?:,|\))",
             spd_source,
         ))
-        if already_normalized != 3:
+        if already_normalized != 6:
             raise RuntimeError(f"{spd_header}: intermediate uint arguments are incomplete")
     elif intermediate_args != 6:
         raise RuntimeError(
