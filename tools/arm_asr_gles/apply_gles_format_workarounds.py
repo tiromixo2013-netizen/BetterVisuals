@@ -501,18 +501,33 @@ def main() -> int:
     print(f"Normalized {patched_arithmetic} SPD uint arithmetic operand(s)")
     # The SPD source-load helper takes uvec2 coordinates; its two downsample
     # variants accidentally declare the temporary as ivec2 before calling it.
-    replace_exact(
-        spd_header,
-        "FfxInt32x2 tex = FfxInt32x2(",
-        "FfxUInt32x2 tex = FfxUInt32x2(",
-        expected=2,
+    spd_source = spd_header.read_text(encoding="utf-8")
+    spd_source, tex_declarations = re.subn(
+        r"FfxInt32x2(\\s+tex\\s*=\\s*)FfxInt32x2\\(",
+        r"FfxUInt32x2\\1FfxUInt32x2(",
+        spd_source,
     )
-    replace_exact(
-        spd_header,
-        "tex  = FfxInt32x2(",
-        "tex  = FfxUInt32x2(",
-        expected=6,
+    spd_source, tex_assignments = re.subn(
+        r"(\\btex\\s*=\\s*)FfxInt32x2\\(",
+        r"\\1FfxUInt32x2(",
+        spd_source,
     )
+    if tex_declarations == 6 and tex_assignments == 24:
+        spd_header.write_text(spd_source, encoding="utf-8")
+    elif tex_declarations == 0 and tex_assignments == 0:
+        already_patched = (
+            len(re.findall(r"FfxUInt32x2\\s+tex\\s*=\\s*FfxUInt32x2\\(", spd_source)) == 6
+            and len(re.findall(r"\\btex\\s*=\\s*FfxUInt32x2\\(", spd_source)) == 30
+        )
+        if not already_patched:
+            raise RuntimeError(
+                f"{spd_header}: expected six unsigned tex declarations and 24 assignments"
+            )
+    else:
+        raise RuntimeError(
+            f"{spd_header}: expected 6 tex declarations and 24 assignments; "
+            f"found declarations={tex_declarations}, assignments={tex_assignments}"
+        )
 
     # Match the portable GLES image formats used by the callback shader
     # declarations. RG16F UAVs use RGBA16F storage; scalar R16F/R8 UAVs use
