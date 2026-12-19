@@ -203,6 +203,12 @@ def main() -> int:
         "fCurrentFrameLumaHistory[N_MINUS_4] != 0",
         "fCurrentFrameLumaHistory[N_MINUS_4] != 0.0f",
     )
+    # InitParams combines integer pixel coordinates with floating UV offsets.
+    replace_exact(
+        accumulate_header,
+        "FfxFloat32x2 fHrUv = (iPxHrPos + 0.5f) / DisplaySize();",
+        "FfxFloat32x2 fHrUv = (FfxFloat32x2(iPxHrPos) + FfxFloat32x2(0.5f)) / FfxFloat32x2(DisplaySize());",
+    )
 
     # RenderSize() is an integer vector in the pinned FSR2 source. GLES
     # rejects integer-vector / float-scalar arithmetic, so convert before
