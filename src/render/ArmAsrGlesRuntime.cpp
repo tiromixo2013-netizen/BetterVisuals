@@ -188,7 +188,7 @@ GLuint ArmAsrGlesRuntime::dispatch(
     // FSR2 consumes previous-minus-current displacement in pixel units.
     params.motionVectorScale = {
         -0.5f * static_cast<float>(m_renderWidth),
-        -0.5f * static_cast<float>(m_renderHeight)
+         0.5f * static_cast<float>(m_renderHeight)
     };
     params.renderSize = {
         static_cast<std::uint32_t>(m_renderWidth),
