@@ -194,8 +194,11 @@ GLuint ArmAsrGlesRuntime::dispatch(
         static_cast<std::uint32_t>(m_renderWidth),
         static_cast<std::uint32_t>(m_renderHeight)
     };
-    params.enableSharpening = sharpness > 0.f;
-    params.sharpness = std::clamp(sharpness, 0.f, 1.f);
+    // The final presentation pass owns the shared sharpness control. Keep
+    // FSR2 RCAS disabled so it does not add a second full-screen sharpening pass.
+    params.enableSharpening = false;
+    params.sharpness = 0.f;
+    (void)sharpness;
 
     auto const now = std::chrono::steady_clock::now();
     params.frameTimeDelta = m_lastDispatch.time_since_epoch().count() == 0
