@@ -51,9 +51,18 @@ def main() -> int:
     reproject_header = root / "include/gpu/fsr2/ffxm_fsr2_reproject.h"
     accumulate_header = root / "include/gpu/fsr2/ffxm_fsr2_accumulate.h"
     fsr2_depth_clip = root / "include/gpu/fsr2/ffxm_fsr2_depth_clip.h"
-    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file():
+    fsr1_common = root / "include/gpu/fsr1/ffxm_fsr1.h"
+    if not callbacks.is_file() or not fsr2_common.is_file() or not luma_header.is_file() or not spd_header.is_file() or not fsr2_cpp.is_file() or not fsr2_sample.is_file() or not upsample_header.is_file() or not reproject_header.is_file() or not accumulate_header.is_file() or not fsr2_depth_clip.is_file() or not fsr1_common.is_file():
         print("Arm ASR submodule is missing expected FSR2 sources", file=sys.stderr)
         return 2
+
+    # RCAS constants are uints. The upstream integer zero literals compile
+    # on desktop GLSL but fail strict GLSL ES 3.20 type checking.
+    replace_exact(
+        fsr1_common,
+        "     con[2] = 0;\n     con[3] = 0;",
+        "     con[2] = 0u;\n     con[3] = 0u;",
+    )
 
     replace_exact(
         callbacks,
