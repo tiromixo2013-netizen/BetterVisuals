@@ -420,11 +420,11 @@ void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // Keep these substitutions line-local and narrowly scoped. The previous
     // broad declaration matcher crossed function boundaries in expanded GLSL.
     const std::regex lockFloatStore(
-        R"((\\bfLockStatus\\s*\\[[^\\]]+\\]\\s*=\\s*)0(\\s*;))");
+        R"((\bfLockStatus\s*\[[^\]]+\]\s*=\s*)0(\s*;))");
     source = std::regex_replace(source, lockFloatStore,
         "$1" + std::string("0.0") + "$2");
     const std::regex perceivedLuminanceStore(
-        R"((\\bFfxFloat32\\s+fPercievedLuminance\\s*=\\s*)0(\\s*;))");
+        R"((\bFfxFloat32\s+fPercievedLuminance\s*=\s*)0(\s*;))");
     source = std::regex_replace(source, perceivedLuminanceStore,
         "$1" + std::string("0.0") + "$2");
     const std::regex floatInitializerTail(
