@@ -46,6 +46,13 @@
       "description": "Skips only the sprite's own draw when its transformed bounds are more than 256 points outside the viewport. Updates, children, physics, collisions, and nearby effects remain untouched.",
       "default": false
     },
+    "alpha-mesh-render-enabled": {
+      "type": "bool",
+      "name": "Render alpha-silhouette meshes (experimental)",
+      "description": "Uses conservative 8x8 occupied-tile meshes only for standalone, full-texture, unrotated sprites. Atlas, trimmed, flipped and vertex-modified sprites use the original Cocos quad. Disable if any visual artifact appears.",
+      "default": false,
+      "enable-if": "enabled"
+    },
     "alpha-mesh-probe-enabled": {
       "type": "bool",
       "name": "Measure alpha mesh candidates",
