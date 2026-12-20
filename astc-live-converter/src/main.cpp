@@ -636,20 +636,20 @@ namespace astc_live {
 bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
                           unsigned int start, std::vector<MeshRect> const& rects) {
     if (!atlas || !quadCount) return false;
+    auto* texture = atlas->getTexture();
+    auto* quads = atlas->getQuads();
+    auto const totalQuads = atlas->getTotalQuads();
+    if (!texture || !quads || start > totalQuads || quadCount > totalQuads - start ||
+        texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0) return false;
     if (rects.empty()) {
         // The ASTC source scan proved that every texel is fully transparent.
-        // Skip this entire atlas submission without touching GL state.
+        // Skip this entire validated atlas submission without touching GL state.
         g_batchMeshEmptySkips.fetch_add(1, std::memory_order_relaxed);
         g_batchMeshQuadsSkipped.fetch_add(quadCount, std::memory_order_relaxed);
         g_batchMeshDraws.fetch_add(1, std::memory_order_relaxed);
         g_batchMeshQuads.fetch_add(quadCount, std::memory_order_relaxed);
         return true;
     }
-    auto* texture = atlas->getTexture();
-    auto* quads = atlas->getQuads();
-    auto const totalQuads = atlas->getTotalQuads();
-    if (!texture || !quads || start > totalQuads || quadCount > totalQuads - start ||
-        texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0) return false;
 
     thread_local std::vector<ccV3F_C4B_T2F> vertices;
     vertices.clear();
