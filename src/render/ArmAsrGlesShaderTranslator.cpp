@@ -508,6 +508,15 @@ void normalizeTextureLodLevel(std::string& source) {
     }
 }
 
+// StoreNewLocks is declared with a float value parameter in Arm's GLSL
+// callbacks. Keep the zero argument floating-point; GLES does not implicitly
+// convert an integer literal to the scalar float parameter.
+void normalizeStoreNewLocksValue(std::string& source) {
+    const std::regex zeroValue(
+        R"((\\bStoreNewLocks\\s*\\(\\s*[A-Za-z_][A-Za-z0-9_]*\\s*,\\s*)0([uU]?)(\\s*\\)))");
+    source = std::regex_replace(source, zeroValue, "$1" + std::string("0.0") + "$3");
+}
+
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // Normalize integer literals only inside known float-valued expressions.
     // Do not rewrite function signatures or unrelated integer assignments.
@@ -727,6 +736,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     normalizeTexelFetchIntegerArguments(source);
     normalizeTextureGatherComponent(source);
     normalizeTextureLodLevel(source);
+    normalizeStoreNewLocksValue(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
     lowerVectorBraceInitializers(source);
