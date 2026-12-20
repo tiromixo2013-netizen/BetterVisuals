@@ -1,6 +1,7 @@
 #include "render/BloomRenderer.hpp"
 #include "render/FrameInterpolationRenderer.hpp"
 #include "render/GlStateGuard.hpp"
+#include "render/Gl.hpp"
 #include "render/CpuLowOverheadCapabilities.hpp"
 #include "render/PostProcessPipeline.hpp"
 #include "render/PostProcessRenderer.hpp"
@@ -1146,6 +1147,12 @@ namespace {
                     internalWidth, internalHeight);
             }
         }
+        // The game has finished using the capture target's depth/stencil.
+        // Upscaling samples only its color texture, so discard depth/stencil
+        // now to avoid storing tile-local attachment data on mobile GPUs.
+        bv::render::gl::discardFramebufferAttachment(
+            GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT
+        );
 #ifdef GEODE_IS_ANDROID
         g_renderGpuProfiler.endCapture();
         if (!needsPresentation) g_renderGpuProfiler.finishWithoutUpscale();
