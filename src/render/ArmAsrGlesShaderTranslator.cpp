@@ -422,10 +422,21 @@ void injectGlesSpdFallback(std::string& source) {
             auto const length = end == std::string::npos ? source.size() - cursor : end - cursor;
             auto const line = source.substr(cursor, length);
             auto const first = line.find_first_not_of(" \t");
-            bool const startsDefine = first != std::string::npos &&
-                line.compare(first, 7, "#define") == 0;
-            if (startsDefine && line.find(macroName, first + 7) != std::string::npos)
-                skipping = true;
+            // Accept all legal preprocessor spacing forms (#define and
+            // # define), and match the macro identifier rather than a
+            // substring in an unrelated macro name.
+            static const std::regex definePrefix(R"(^[ \\t]*#[ \\t]*define[ \\t]+)");
+            std::smatch defineMatch;
+            bool const startsDefine = std::regex_search(line, defineMatch, definePrefix);
+            if (startsDefine) {
+                auto nameStart = static_cast<std::size_t>(defineMatch.length());
+                auto nameEnd = nameStart;
+                while (nameEnd < line.size() &&
+                    (std::isalnum(static_cast<unsigned char>(line[nameEnd])) ||
+                     line[nameEnd] == '_')) ++nameEnd;
+                if (line.substr(nameStart, nameEnd - nameStart) == macroName)
+                    skipping = true;
+            }
             if (!skipping) {
                 output += line;
                 if (end != std::string::npos) output += '\n';
@@ -1172,6 +1183,13 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     // Re-hoist after injected precision/sampler declarations.
     hoistGlesExtensionDirectives(source);
     source = removeLocalConstInitializers(std::move(source));
+
+    // Some FFXM source variants append or reintroduce SPD macro definitions
+    // while the expanded translation unit is normalized. Install the GLES
+    // workgroup-barrier fallback as the final source rewrite, after every
+    // include/precision/sampler transformation, so the driver always sees
+    // the function-like macro before ffxSpdWorkgroupShuffleBarrier().
+    injectGlesSpdFallback(source);
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
