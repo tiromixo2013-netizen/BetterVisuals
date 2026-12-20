@@ -645,10 +645,13 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
             float const v1 = std::min(maxV, r.y1);
             if (u1 <= u0 || v1 <= v0) continue;
 
-            float const x0 = (u0 - uBL) / (uBR - uBL);
-            float const x1 = (u1 - uBL) / (uBR - uBL);
-            float const y0 = (v0 - vBL) / (vTL - vBL);
-            float const y1 = (v1 - vBL) / (vTL - vBL);
+            float const xa = (u0 - uBL) / (uBR - uBL);
+            float const xb = (u1 - uBL) / (uBR - uBL);
+            float const ya = (v0 - vBL) / (vTL - vBL);
+            float const yb = (v1 - vBL) / (vTL - vBL);
+            // Keep triangle winding consistent when a sprite is flipped.
+            float const x0 = std::min(xa, xb), x1 = std::max(xa, xb);
+            float const y0 = std::min(ya, yb), y1 = std::max(ya, yb);
             auto bl = interpolateQuad(q, x0, y0);
             auto br = interpolateQuad(q, x1, y0);
             auto tl = interpolateQuad(q, x0, y1);
