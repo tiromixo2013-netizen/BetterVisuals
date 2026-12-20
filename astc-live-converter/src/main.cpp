@@ -213,6 +213,11 @@ void report() {
         << "\nui_image_pixels=" << uiPixels
         << "\nui_image_estimated_cpu_bytes=" << uiBytes
         << "\nfile_image_add_calls=" << fileCalls
+        << "\nfile_image_unique_paths=" << fileUniquePaths
+        << "\nrgba_init_calls=" << rgbaInitCalls
+        << "\nrgba_input_bytes=" << rgbaInputBytes
+        << "\nastc_gpu_upload_bytes=" << astcGpuBytes
+        << "\nrgba_fallback_input_bytes=" << rgbaFallbackInputBytes
         << "\nui_image_bytes_note=estimate from dimensions and alpha flag; addUIImage success is a VolatileTexture retention candidate, not proof of live retained bytes\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
@@ -245,7 +250,14 @@ struct $modify(ASTCLiveTextureCache, CCTextureCache) {
 
     CCTexture2D* addImage(const char* fileImage, bool skipSuffix) {
         auto* texture = CCTextureCache::addImage(fileImage, skipSuffix);
-        if (texture) astc_live::g_stats.fileImageCalls.fetch_add(1);
+        if (texture) {
+            astc_live::g_stats.fileImageCalls.fetch_add(1);
+            if (fileImage) {
+                std::lock_guard<std::mutex> lock(astc_live::g_stats.filePathMutex);
+                if (astc_live::g_stats.uniqueFilePaths.emplace(fileImage).second)
+                    astc_live::g_stats.fileImageUniquePaths.fetch_add(1);
+            }
+        }
         return texture;
     }
 };
@@ -253,6 +265,13 @@ struct $modify(ASTCLiveTextureCache, CCTextureCache) {
 struct $modify(ASTCLiveTexture2D, CCTexture2D) {
     bool initWithData(const void* data, CCTexture2DPixelFormat format,
                       unsigned int width, unsigned int height, const CCSize& contentSize) {
+        // Count decoded RGBA input traffic independently of ASTC upload traffic.
+        bool const isRgba8888 = format == kCCTexture2DPixelFormat_RGBA8888;
+        if (isRgba8888 && data && width && height) {
+            astc_live::g_stats.rgbaInitCalls.fetch_add(1);
+            astc_live::g_stats.rgbaInputBytes.fetch_add(
+                static_cast<uint64_t>(width) * height * 4u);
+        }
         // Only the RGBA8888 path is converted. Unsupported formats retain the
         // exact original Cocos initialization path.
         if (!astc_live::g_enabled.load(std::memory_order_acquire) || !data ||
@@ -263,6 +282,9 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 astc_live::g_stats.skipped.fetch_add(1);
                 astc_live::g_stats.unsupported.fetch_add(1);
                 astc_live::g_stats.rgbaOriginal.fetch_add(1);
+                if (isRgba8888 && data)
+                    astc_live::g_stats.rgbaFallbackInputBytes.fetch_add(
+                        static_cast<uint64_t>(width) * height * 4u);
             }
             return CCTexture2D::initWithData(data, format, width, height, contentSize);
         }
@@ -293,6 +315,7 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 astc_live::g_stats.failed.fetch_add(1);
                 astc_live::g_stats.rgbaFallback.fetch_add(1);
                 astc_live::g_stats.rgbaOriginal.fetch_add(1);
+                astc_live::g_stats.rgbaFallbackInputBytes.fetch_add(byteCount);
                 return CCTexture2D::initWithData(data, format, width, height, contentSize);
             }
             astc_live::g_stats.encoded.fetch_add(1);
@@ -316,6 +339,7 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
             astc_live::g_stats.failed.fetch_add(1);
             astc_live::g_stats.rgbaFallback.fetch_add(1);
             astc_live::g_stats.rgbaOriginal.fetch_add(1);
+            astc_live::g_stats.rgbaFallbackInputBytes.fetch_add(byteCount);
             return CCTexture2D::initWithData(data, format, width, height, contentSize);
         }
 
@@ -339,6 +363,7 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
             astc_live::g_stats.failed.fetch_add(1);
             astc_live::g_stats.rgbaFallback.fetch_add(1);
             astc_live::g_stats.rgbaOriginal.fetch_add(1);
+            astc_live::g_stats.rgbaFallbackInputBytes.fetch_add(byteCount);
             log::warn("[ASTC] Direct compressed upload failed (GL error {}); using Cocos RGBA fallback.", uploadError);
             return CCTexture2D::initWithData(data, format, width, height, contentSize);
         }
