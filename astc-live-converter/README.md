@@ -1,39 +1,27 @@
-# ASTC Live Converter (Geode / Android)
+# ASTC Live Converter
 
-This is an isolated Geode mod project stored in the `astc-live-converter/`
-subdirectory. It does not alter BetterVisuals' mod identity or rendering code.
+Independent Geode mod project stored in this subdirectory of the existing repository.
 
-## Current implementation
+## Implemented in this branch
 
-- Separate Geode metadata and build entry point.
-- ASTC LDR capability detection through
-  `GL_KHR_texture_compression_astc_ldr`.
-- Master enable switch defaults to **off**.
-- Runtime counters for inspected/converted/failed/fallback textures, byte
-  totals, and encoder time.
-- No edits to Geometry Dash asset files.
+- Hooks `cocos2d::CCTexture2D::initWithData`.
+- Calls the original Cocos upload first, so the normal texture is created before conversion begins.
+- Only considers RGBA8888 input, only while the mod setting is enabled, and only when the current GLES context exposes `GL_KHR_texture_compression_astc_ldr`.
+- Copies the source pixels and performs ASTC encoding on one background worker (one job in flight).
+- Uses Arm ASTC Encoder **5.4.0**, pinned in CMake, with NEON and ASTC 4x4 LDR / fastest effort.
+- Queues the compressed GL upload onto Geode's main-thread queue.
+- The feature is disabled by default; unsupported formats/devices and busy-worker cases are skipped.
 
-## Not integrated yet
+## Not release-ready yet
 
-This commit is the safe runtime foundation, **not a completed converter**.
-The original Geometry Dash/Cocos2d texture creation and upload path has not
-yet been intercepted. No ASTC encoding is currently performed, and the
-counters remain zero until that hook and the encoder are connected.
+- No build or device test has been run in this environment. Treat this as an integration pass, not a verified working .geode.
+- Only Android ARM64 is configured by this CMake target. Other CPU architectures need matching ASTC Encoder ISA targets.
+- Only RGBA8888 textures are processed. RGB888, RGB565, alpha-only, ETC/PVR and other inputs stay on the original path.
+- No disk/in-memory ASTC cache, cache key, report export, mipmap conversion, context-loss re-upload, or shutdown worker join yet.
+- Cocos' pixel-format bookkeeping still says RGBA8888 after level-zero GL storage is replaced with ASTC. This needs a dedicated compatibility pass before shipping.
+- The original upload is performed first. A failed encoder call never replaces it. A GL driver allocation/upload failure after replacement is attempted needs physical-device verification; do not assume all drivers preserve prior storage on every failure mode.
+- The current worker is deliberately serialized, but the ASTC encoder context and source copy still consume memory. Large texture limits and performance need validation on low-memory phones.
 
-Next integration work:
-1. Add Arm ASTC Encoder as a pinned, reproducible dependency and build the
-   Android ARM64 NEON encoder.
-2. Hook the actual Cocos2d texture upload path and capture decoded source
-   pixels before GPU upload.
-3. Encode off the render thread with bounded worker count and memory.
-4. Upload ASTC only when the extension is present; otherwise retain the
-   original texture.
-5. Add a cache keyed by source content, dimensions, format, and ASTC profile.
-6. Verify context-loss handling, texture lifetime, fallback, and report output.
+## Build
 
-## Safety invariants
-
-- Disabled: original texture path, with no conversion work.
-- Unsupported device or failed conversion: original texture.
-- Mod removal: no persistent changes to game assets.
-- No conversion on the render thread.
+Configure this directory as a standalone Geode mod with `GEODE_SDK` set. CMake fetches Arm ASTC Encoder tag `5.4.0` and builds the NEON codec target. Android NDK / Geode SDK versions must match the intended Geometry Dash installation.
