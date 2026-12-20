@@ -45,6 +45,9 @@ struct Stats {
     std::atomic<uint64_t> astcGpuBytes{0}, rgbaFallbackInputBytes{0};
     std::atomic<uint64_t> uiImageRetainedReleased{0}, uiImageRetainedReleasedBytes{0};
     std::atomic<uint64_t> spriteDrawCalls{0}, spriteDrawsCulled{0};
+    std::atomic<uint64_t> alphaProbeTextures{0}, alphaProbePixels{0}, alphaZeroPixels{0};
+    std::atomic<uint64_t> alphaPartialPixels{0}, alphaBoundsPixels{0}, alphaBoundsSavedPixels{0};
+    std::atomic<uint64_t> alphaEmptyTiles8x8{0}, alphaTotalTiles8x8{0};
     std::array<std::atomic<uint64_t>, 1024> filePathHashBits{};
 } g_stats;
 
@@ -54,6 +57,7 @@ std::atomic<bool> g_workerBusy{false};
 std::atomic<bool> g_cacheEnabled{true};
 std::atomic<bool> g_adaptiveBlocks{true};
 std::atomic<bool> g_renderCullingEnabled{true};
+std::atomic<bool> g_alphaProbeEnabled{false};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
     if (!sprite) return false;
@@ -141,6 +145,41 @@ bool astcSupported() {
     return false;
 }
 
+void probeAlphaCoverage(uint8_t const* rgba, unsigned width, unsigned height) {
+    if (!rgba || !width || !height) return;
+    uint64_t zero = 0, partial = 0;
+    unsigned minX = width, minY = height, maxX = 0, maxY = 0;
+    bool anyVisible = false;
+    std::array<uint8_t, 64> occupiedTiles{};
+    for (unsigned y = 0; y < height; ++y) {
+        for (unsigned x = 0; x < width; ++x) {
+            uint8_t const alpha = rgba[(static_cast<size_t>(y) * width + x) * 4u + 3u];
+            if (alpha == 0) { ++zero; continue; }
+            if (alpha < 255) ++partial;
+            anyVisible = true;
+            minX = std::min(minX, x); minY = std::min(minY, y);
+            maxX = std::max(maxX, x); maxY = std::max(maxY, y);
+            unsigned const tx = std::min(7u, (x * 8u) / width);
+            unsigned const ty = std::min(7u, (y * 8u) / height);
+            occupiedTiles[ty * 8u + tx] = 1;
+        }
+    }
+    uint64_t const pixels = static_cast<uint64_t>(width) * height;
+    uint64_t boundsPixels = anyVisible
+        ? static_cast<uint64_t>(maxX - minX + 1u) * static_cast<uint64_t>(maxY - minY + 1u)
+        : 0;
+    uint64_t occupied = 0;
+    for (uint8_t tile : occupiedTiles) occupied += tile ? 1u : 0u;
+    g_stats.alphaProbeTextures.fetch_add(1, std::memory_order_relaxed);
+    g_stats.alphaProbePixels.fetch_add(pixels, std::memory_order_relaxed);
+    g_stats.alphaZeroPixels.fetch_add(zero, std::memory_order_relaxed);
+    g_stats.alphaPartialPixels.fetch_add(partial, std::memory_order_relaxed);
+    g_stats.alphaBoundsPixels.fetch_add(boundsPixels, std::memory_order_relaxed);
+    g_stats.alphaBoundsSavedPixels.fetch_add(pixels - boundsPixels, std::memory_order_relaxed);
+    g_stats.alphaEmptyTiles8x8.fetch_add(64u - occupied, std::memory_order_relaxed);
+    g_stats.alphaTotalTiles8x8.fetch_add(64u, std::memory_order_relaxed);
+}
+
 unsigned chooseBlockSize(uint8_t const* rgba, unsigned width, unsigned height) {
     if (!g_adaptiveBlocks.load(std::memory_order_relaxed) || width < 64 || height < 64) return 4;
     uint64_t pairs = 0, edges = 0;
@@ -223,6 +262,14 @@ void report() {
     auto const uiImageRetainedReleasedBytes = g_stats.uiImageRetainedReleasedBytes.load();
     auto const spriteDrawCalls = g_stats.spriteDrawCalls.load();
     auto const spriteDrawsCulled = g_stats.spriteDrawsCulled.load();
+    auto const alphaProbeTextures = g_stats.alphaProbeTextures.load();
+    auto const alphaProbePixels = g_stats.alphaProbePixels.load();
+    auto const alphaZeroPixels = g_stats.alphaZeroPixels.load();
+    auto const alphaPartialPixels = g_stats.alphaPartialPixels.load();
+    auto const alphaBoundsPixels = g_stats.alphaBoundsPixels.load();
+    auto const alphaBoundsSavedPixels = g_stats.alphaBoundsSavedPixels.load();
+    auto const alphaEmptyTiles8x8 = g_stats.alphaEmptyTiles8x8.load();
+    auto const alphaTotalTiles8x8 = g_stats.alphaTotalTiles8x8.load();
     log::info("[ASTC] inspected={} encoded={} uploaded={} failed={} skipped={} cache-hit={} cache-miss={} src={}B astc={}B encode={}ms",
         inspected, encoded, uploaded, failed, skipped, hits, misses, source, compressed, elapsed);
     std::ostringstream out;
@@ -252,7 +299,16 @@ void report() {
         << "\nui_image_bytes_note=estimated retained CCImage bytes released only after ASTC upload; GPU-context reload fallback for these textures is disabled"
         << "\nsprite_draw_calls=" << spriteDrawCalls
         << "\nsprite_draws_culled=" << spriteDrawsCulled
-        << "\nsprite_cull_margin_points=256\n";
+        << "\nsprite_cull_margin_points=256"
+        << "\nalpha_probe_textures=" << alphaProbeTextures
+        << "\nalpha_probe_pixels=" << alphaProbePixels
+        << "\nalpha_zero_pixels=" << alphaZeroPixels
+        << "\nalpha_partial_pixels=" << alphaPartialPixels
+        << "\nalpha_nonzero_bbox_pixels=" << alphaBoundsPixels
+        << "\nalpha_bbox_omittable_pixels=" << alphaBoundsSavedPixels
+        << "\nalpha_empty_tiles_8x8=" << alphaEmptyTiles8x8
+        << "\nalpha_total_tiles_8x8=" << alphaTotalTiles8x8
+        << "\nalpha_probe_note=diagnostic only; no mesh or draw behavior changed\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
@@ -370,6 +426,8 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
         // Encode directly from Cocos' decoded input buffer: do not allocate a
         // second full-size RGBA copy and do not upload RGBA before ASTC.
         auto const* rgba = static_cast<uint8_t const*>(data);
+        if (astc_live::g_alphaProbeEnabled.load(std::memory_order_relaxed))
+            astc_live::probeAlphaCoverage(rgba, width, height);
         size_t const byteCount = static_cast<size_t>(width) * height * 4u;
         astc_live::g_stats.inspected.fetch_add(1);
         astc_live::g_stats.sourceBytes.fetch_add(byteCount);
@@ -489,11 +547,13 @@ $on_mod(Loaded) {
     astc_live::g_adaptiveBlocks.store(Mod::get()->getSettingValue<bool>("adaptive-blocks"));
     astc_live::g_report.store(Mod::get()->getSettingValue<bool>("report-enabled"));
     astc_live::g_renderCullingEnabled.store(Mod::get()->getSettingValue<bool>("render-culling-enabled"));
+    astc_live::g_alphaProbeEnabled.store(Mod::get()->getSettingValue<bool>("alpha-probe-enabled"));
     listenForSettingChanges<bool>("enabled", [](bool v) { astc_live::g_enabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("report-enabled", [](bool v) { astc_live::g_report.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("cache-enabled", [](bool v) { astc_live::g_cacheEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("adaptive-blocks", [](bool v) { astc_live::g_adaptiveBlocks.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("render-culling-enabled", [](bool v) { astc_live::g_renderCullingEnabled.store(v, std::memory_order_release); });
+    listenForSettingChanges<bool>("alpha-probe-enabled", [](bool v) { astc_live::g_alphaProbeEnabled.store(v, std::memory_order_release); });
     log::info("[ASTC] Texture hook active; ASTC conversion is OFF by default; conservative sprite culling is {}.",
         astc_live::g_renderCullingEnabled.load() ? "ON" : "OFF");
 }
