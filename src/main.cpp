@@ -315,16 +315,19 @@ namespace {
         director->setProjection(static_cast<ccDirectorProjection>(0));
 
         auto const appliedFrame = view->getFrameSize();
-        if (appliedFrame.width <= 0.f || appliedFrame.height <= 0.f ||
-            std::abs(appliedFrame.width - targetWidth) > 1.f ||
-            std::abs(appliedFrame.height - targetHeight) > 1.f) {
-            log::warn("[RenderScale][GameWindow] resize rejected requested={}x{} actual={}x{}",
+        if (appliedFrame.width <= 0.f || appliedFrame.height <= 0.f) {
+            log::warn("[RenderScale][GameWindow] invalid Cocos frame after resize request={}x{} actual={}x{}",
                 targetWidth, targetHeight, appliedFrame.width, appliedFrame.height);
             return false;
         }
 
         auto const verifiedScale = std::min(
             appliedFrame.width / nativeWidth, appliedFrame.height / nativeHeight);
+        if (std::abs(appliedFrame.width - targetWidth) > 1.f ||
+            std::abs(appliedFrame.height - targetHeight) > 1.f) {
+            log::warn("[RenderScale][GameWindow] resize adjusted requested={}x{} actual={}x{}; presenting from actual Cocos scale",
+                targetWidth, targetHeight, appliedFrame.width, appliedFrame.height);
+        }
         g_appliedGameWindowScale.store(verifiedScale, std::memory_order_relaxed);
         log::info("[RenderScale][GameWindow] frame={}x{} native={}x{} scale={:.3f} system_window=UNCHANGED",
             appliedFrame.width, appliedFrame.height, nativeWidth, nativeHeight, verifiedScale);
