@@ -17,6 +17,7 @@
 #include <sstream>
 #include <string_view>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 using namespace geode::prelude;
@@ -37,6 +38,11 @@ struct Stats {
     std::atomic<uint64_t> sourceBytes{0}, astcBytes{0}, encodeNs{0};
     std::atomic<uint64_t> uiImageCalls{0}, uiImagePixels{0}, uiImageEstimatedBytes{0};
     std::atomic<uint64_t> fileImageCalls{0};
+    std::atomic<uint64_t> fileImageUniquePaths{0};
+    std::atomic<uint64_t> rgbaInitCalls{0}, rgbaInputBytes{0};
+    std::atomic<uint64_t> astcGpuBytes{0}, rgbaFallbackInputBytes{0};
+    std::mutex filePathMutex;
+    std::unordered_set<std::string> uniqueFilePaths;
 } g_stats;
 
 std::atomic<bool> g_enabled{false};
@@ -183,6 +189,11 @@ void report() {
     auto const uiPixels = g_stats.uiImagePixels.load();
     auto const uiBytes = g_stats.uiImageEstimatedBytes.load();
     auto const fileCalls = g_stats.fileImageCalls.load();
+    auto const fileUniquePaths = g_stats.fileImageUniquePaths.load();
+    auto const rgbaInitCalls = g_stats.rgbaInitCalls.load();
+    auto const rgbaInputBytes = g_stats.rgbaInputBytes.load();
+    auto const astcGpuBytes = g_stats.astcGpuBytes.load();
+    auto const rgbaFallbackInputBytes = g_stats.rgbaFallbackInputBytes.load();
     log::info("[ASTC] inspected={} encoded={} uploaded={} failed={} skipped={} cache-hit={} cache-miss={} src={}B astc={}B encode={}ms",
         inspected, encoded, uploaded, failed, skipped, hits, misses, source, compressed, elapsed);
     std::ostringstream out;
@@ -290,6 +301,7 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 astc_live::writeCache(path, astc);
         }
         astc_live::g_stats.astcBytes.fetch_add(astc.size());
+        astc_live::g_stats.astcGpuBytes.fetch_add(astc.size());
 
         // Mirror the Cocos 2.2.3 initWithData setup, replacing only the
         // uncompressed glTexImage2D upload with the ASTC compressed upload.
