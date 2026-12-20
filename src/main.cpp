@@ -1159,7 +1159,7 @@ namespace {
 #endif
 
         {
-            bv::render::GlStateGuard postSceneState;
+            bv::render::PostProcessStateGuard postSceneState;
             glDisable(GL_BLEND);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_STENCIL_TEST);
