@@ -19,11 +19,10 @@ namespace bv::render {
         void bind() const;
         static void draw();
         void reset();
-        void abandonContext() { m_vbo = 0; m_vao = 0; }
+        void abandonContext() { m_vbo = 0; }
 
     private:
         GLuint m_vbo = 0;
-        GLuint m_vao = 0;
     };
 
 } // namespace bv::render
