@@ -415,6 +415,23 @@ void injectGlesSpdFallback(std::string& source) {
         "#endif\n");
 }
 
+void normalizeTexelFetchIntegerArguments(std::string& source) {
+    // texelFetch requires integer texel coordinates and an integer LOD.
+    // Earlier float-literal normalization can touch FfxInt32x2 constructors
+    // in generated upstream code, so restore integer literals only inside
+    // texelFetch's coordinate constructor and final LOD argument.
+    const std::regex coordinate(
+        R"(\btexelFetch\s*\(\s*[^,]+,\s*FfxInt32x2\s*\(\s*([0-9]+)\.0f?\s*,\s*([0-9]+)\.0f?\s*\))");
+    source = std::regex_replace(source, coordinate,
+        "texelFetch(void normalizeTextureGatherComponent(std::string& source) {,"); 
+    const std::regex lod(
+        R"((\btexelFetch\s*\([^;]*,\s*)([0-9]+)\.0f?(\s*\)))");
+    source = std::regex_replace(source, lod, "$1$2$3");
+    const std::regex integerCoord(
+        R"((\bFfxInt32x2\s*\(\s*)([0-9]+)\.0f?(\s*,\s*)([0-9]+)\.0f?(\s*\)))");
+    source = std::regex_replace(source, integerCoord, "$1$2$3$4$5");
+}
+
 void normalizeTextureGatherComponent(std::string& source) {
     // Parse balanced parentheses: texture coordinates may contain nested
     // calls, so a regex stopping at the first ')' misses the selector.
@@ -642,6 +659,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     normalizeFsr2OptionMacroDefinitions(source);
     hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
+    normalizeTexelFetchIntegerArguments(source);
     normalizeTextureGatherComponent(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
