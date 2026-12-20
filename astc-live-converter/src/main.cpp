@@ -17,7 +17,7 @@
 #include <sstream>
 #include <string_view>
 #include <thread>
-#include <unordered_set>
+#include <array>
 #include <vector>
 
 using namespace geode::prelude;
@@ -38,11 +38,10 @@ struct Stats {
     std::atomic<uint64_t> sourceBytes{0}, astcBytes{0}, encodeNs{0};
     std::atomic<uint64_t> uiImageCalls{0}, uiImagePixels{0}, uiImageEstimatedBytes{0};
     std::atomic<uint64_t> fileImageCalls{0};
-    std::atomic<uint64_t> fileImageUniquePaths{0};
+    std::atomic<uint64_t> fileImageUniquePathHashSlots{0};
     std::atomic<uint64_t> rgbaInitCalls{0}, rgbaInputBytes{0};
     std::atomic<uint64_t> astcGpuBytes{0}, rgbaFallbackInputBytes{0};
-    std::mutex filePathMutex;
-    std::unordered_set<std::string> uniqueFilePaths;
+    std::array<std::atomic<uint64_t>, 1024> filePathHashBits{};
 } g_stats;
 
 std::atomic<bool> g_enabled{false};
@@ -189,7 +188,7 @@ void report() {
     auto const uiPixels = g_stats.uiImagePixels.load();
     auto const uiBytes = g_stats.uiImageEstimatedBytes.load();
     auto const fileCalls = g_stats.fileImageCalls.load();
-    auto const fileUniquePaths = g_stats.fileImageUniquePaths.load();
+    auto const fileUniquePathHashSlots = g_stats.fileImageUniquePathHashSlots.load();
     auto const rgbaInitCalls = g_stats.rgbaInitCalls.load();
     auto const rgbaInputBytes = g_stats.rgbaInputBytes.load();
     auto const astcGpuBytes = g_stats.astcGpuBytes.load();
@@ -213,7 +212,7 @@ void report() {
         << "\nui_image_pixels=" << uiPixels
         << "\nui_image_estimated_cpu_bytes=" << uiBytes
         << "\nfile_image_add_calls=" << fileCalls
-        << "\nfile_image_unique_paths=" << fileUniquePaths
+        << "\nfile_image_unique_path_hash_slots=" << fileUniquePathHashSlots
         << "\nrgba_init_calls=" << rgbaInitCalls
         << "\nrgba_input_bytes=" << rgbaInputBytes
         << "\nastc_gpu_upload_bytes=" << astcGpuBytes
@@ -253,9 +252,17 @@ struct $modify(ASTCLiveTextureCache, CCTextureCache) {
         if (texture) {
             astc_live::g_stats.fileImageCalls.fetch_add(1);
             if (fileImage) {
-                std::lock_guard<std::mutex> lock(astc_live::g_stats.filePathMutex);
-                if (astc_live::g_stats.uniqueFilePaths.emplace(fileImage).second)
-                    astc_live::g_stats.fileImageUniquePaths.fetch_add(1);
+                uint64_t hash = 14695981039346656037ull;
+                for (auto p = reinterpret_cast<unsigned char const*>(fileImage); *p; ++p) {
+                    hash ^= *p;
+                    hash *= 1099511628211ull;
+                }
+                auto const bitIndex = static_cast<size_t>(hash & 65535u);
+                auto const wordIndex = bitIndex / 64u;
+                auto const mask = 1ull << (bitIndex % 64u);
+                auto const previous = astc_live::g_stats.filePathHashBits[wordIndex].fetch_or(mask);
+                if ((previous & mask) == 0)
+                    astc_live::g_stats.fileImageUniquePathHashSlots.fetch_add(1);
             }
         }
         return texture;
