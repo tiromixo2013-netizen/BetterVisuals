@@ -277,8 +277,15 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createResource(
     auto* backend = self(interface);
     if (!backend || !description || !output) return arm::FFXM_ERROR_INVALID_POINTER;
     if (!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
-    return backend->m_resources.createResource(*description, *output)
-        ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
+    const bool created = backend->m_resources.createResource(*description, *output);
+    if (!created) {
+        log::error("[Arm ASR][callback] createResource failed: type={} format={} size={}x{} usage={}",
+            static_cast<int>(description->resourceDescription.type),
+            static_cast<int>(description->resourceDescription.format),
+            description->resourceDescription.width, description->resourceDescription.height,
+            static_cast<int>(description->resourceDescription.usage));
+    }
+    return created ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
 }
 
 arm::FfxmErrorCode ArmAsrGlesBackend::registerResource(
@@ -287,8 +294,14 @@ arm::FfxmErrorCode ArmAsrGlesBackend::registerResource(
     auto* backend = self(interface);
     if (!backend || !resource || !output) return arm::FFXM_ERROR_INVALID_POINTER;
     if (!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
-    return backend->m_resources.registerResource(*resource, *output)
-        ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
+    const bool registered = backend->m_resources.registerResource(*resource, *output);
+    if (!registered) {
+        log::error("[Arm ASR][callback] registerResource failed: texture={} size={}x{} format={} state={}",
+            reinterpret_cast<std::uintptr_t>(resource->resource),
+            resource->description.width, resource->description.height,
+            static_cast<int>(resource->description.format), static_cast<int>(resource->state));
+    }
+    return registered ? arm::FFXM_OK : arm::FFXM_ERROR_BACKEND_API_ERROR;
 }
 
 arm::FfxmResource ArmAsrGlesBackend::getResource(
@@ -331,19 +344,41 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
     *output={};
     if(!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     const auto* entry=ArmAsrGlesShaderCatalog::find(effect,pass);
-    if(!entry||entry->stage!=ArmAsrGlesProgramStage::Compute) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    if(!entry||entry->stage!=ArmAsrGlesProgramStage::Compute) {
+        log::error("[Arm ASR][callback] compute pipeline rejected: catalog entry missing effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     arm::FfxmShaderBlob blob{};
-    if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    if(!populateMetadata(effect,pass,options,*output,blob)) {
+        log::error("[Arm ASR][callback] compute metadata failed: effect={} pass={} options={}",
+            static_cast<int>(effect), static_cast<int>(pass), options);
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);
-    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    if (permutationSource.empty()) {
+        log::error("[Arm ASR][callback] compute permutation source empty: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     auto translated=ArmAsrGlesShaderTranslator::translateCompute(permutationSource);
-    if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    if(!translated) {
+        log::error("[Arm ASR][callback] compute GLSL translation failed: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Compute; pd.computeSource=translated.source;
     if(!buildSamplerBindings(blob,*desc,translated,pd.samplers)||!buildUniformBlocks(blob,pd.uniformBlocks)) {
+        log::error("[Arm ASR][callback] compute resource metadata failed: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
         *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
     }
     const auto handle=backend->m_pipelines.create(pd);
-    if(!handle) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    if(!handle) {
+        log::error("[Arm ASR][callback] compute GLES program creation failed: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     output->pipeline=reinterpret_cast<arm::FfxmPipeline>(static_cast<std::uintptr_t>(handle));
     return arm::FFXM_OK;
 }
@@ -357,20 +392,42 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createGraphicsPipeline(
     *output={};
     if(!backend->validContext(contextId)) return arm::FFXM_ERROR_INVALID_ARGUMENT;
     const auto* entry=ArmAsrGlesShaderCatalog::find(effect,pass);
-    if(!entry||entry->stage!=ArmAsrGlesProgramStage::Fragment) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    if(!entry||entry->stage!=ArmAsrGlesProgramStage::Fragment) {
+        log::error("[Arm ASR][callback] graphics pipeline rejected: catalog entry missing effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     arm::FfxmShaderBlob blob{};
-    if(!populateMetadata(effect,pass,options,*output,blob)) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    if(!populateMetadata(effect,pass,options,*output,blob)) {
+        log::error("[Arm ASR][callback] graphics metadata failed: effect={} pass={} options={}",
+            static_cast<int>(effect), static_cast<int>(pass), options);
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     auto permutationSource = applyPermutationDefines(ArmAsrGlesShaderCatalog::source(*entry), options);
-    if (permutationSource.empty()) return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    if (permutationSource.empty()) {
+        log::error("[Arm ASR][callback] graphics permutation source empty: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     auto translated=ArmAsrGlesShaderTranslator::translateFragment(permutationSource);
-    if(!translated) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    if(!translated) {
+        log::error("[Arm ASR][callback] fragment GLSL translation failed: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Graphics;
     pd.vertexSource=kFullscreenVertex; pd.fragmentSource=translated.source;
     if(!buildSamplerBindings(blob,*desc,translated,pd.samplers)||!buildUniformBlocks(blob,pd.uniformBlocks)) {
+        log::error("[Arm ASR][callback] graphics resource metadata failed: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
         *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
     }
     const auto handle=backend->m_pipelines.create(pd);
-    if(!handle) { *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR; }
+    if(!handle) {
+        log::error("[Arm ASR][callback] graphics GLES program creation failed: effect={} pass={}",
+            static_cast<int>(effect), static_cast<int>(pass));
+        *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
     output->pipeline=reinterpret_cast<arm::FfxmPipeline>(static_cast<std::uintptr_t>(handle));
     return arm::FFXM_OK;
 }
