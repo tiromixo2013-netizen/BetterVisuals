@@ -39,6 +39,12 @@
       "description": "Analyze neighboring RGBA and alpha edges. Sharp/detail-heavy textures use 4x4; sufficiently smooth textures use 6x6. Disable to force 4x4 for all eligible textures.",
       "default": true,
       "enable-if": "enabled"
+    },
+    "render-culling-enabled": {
+      "type": "bool",
+      "name": "Conservative off-screen sprite culling",
+      "description": "Skips only the sprite's own draw when its transformed bounds are more than 256 points outside the viewport. Updates, children, physics, collisions, and nearby effects remain untouched.",
+      "default": true
     }
   }
 }
