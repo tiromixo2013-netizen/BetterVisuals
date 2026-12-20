@@ -416,25 +416,29 @@ void injectGlesSpdFallback(std::string& source) {
 }
 
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
-    // Convert only the two known scalar initializers, without regex replacement
-    // back-reference parsing that can truncate the variable declaration.
-    auto normalizeLine = [](std::string& text, std::string_view declaration) {
-        std::size_t cursor = 0;
-        while (cursor < text.size()) {
-            const auto end = text.find('\n', cursor);
-            const auto length = end == std::string::npos ? text.size() - cursor : end - cursor;
-            auto line = text.substr(cursor, length);
-            if (line.find(declaration) != std::string::npos) {
-                const auto assignment = line.find("= 0;");
-                if (assignment != std::string::npos)
-                    text.replace(cursor + assignment, 4, "= 0.0;");
+    // Restrict edits to the RHS of a single FfxFloat32 declaration line.
+    // This preserves the declaration and cannot cross a function boundary.
+    std::regex arithmeticInteger(R"(([+\-*/][ \t]*)([0-9]+)(?![A-Za-z0-9_.]))");
+    std::size_t cursor = 0;
+    while (cursor < source.size()) {
+        const auto end = source.find('\n', cursor);
+        const auto length = end == std::string::npos ? source.size() - cursor : end - cursor;
+        auto line = source.substr(cursor, length);
+        const auto first = line.find_first_not_of(" \t");
+        if (first != std::string::npos &&
+            line.compare(first, 10, "FfxFloat32") == 0) {
+            const auto equal = line.find('=');
+            const auto semicolon = line.find(';', equal == std::string::npos ? 0 : equal + 1);
+            if (equal != std::string::npos && semicolon != std::string::npos) {
+                auto rhs = line.substr(equal + 1, semicolon - equal - 1);
+                rhs = std::regex_replace(rhs, arithmeticInteger, "$1$2.0");
+                line.replace(equal + 1, semicolon - equal - 1, rhs);
+                source.replace(cursor, length, line);
             }
-            if (end == std::string::npos) break;
-            cursor = end + 1;
         }
-    };
-    normalizeLine(source, "FfxFloat32 fPercievedLuminance");
-    normalizeLine(source, "fLockStatus[");
+        if (end == std::string::npos) break;
+        cursor += line.size() + 1;
+    }
 }
 
 std::string makeUniformName(std::string_view texture, std::string_view sampler) {
