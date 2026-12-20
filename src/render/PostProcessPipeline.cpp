@@ -153,7 +153,7 @@ namespace bv::render {
         // context-wide GL_CLEAR_COLOR state on every frame.
         // This preserves the parent scene/background behind the captured layer.
         constexpr GLfloat transparentClear[4] = {0.f, 0.f, 0.f, 0.f};
-        glClearBufferfv(GL_COLOR, 0, transparentClear);
+        glClearBufferfv(static_cast<GLenum>(0x1800), 0, transparentClear);
         glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
         glColorMask(colorWriteMask[0], colorWriteMask[1], colorWriteMask[2], colorWriteMask[3]);
