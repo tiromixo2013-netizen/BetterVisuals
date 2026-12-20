@@ -419,7 +419,7 @@ void normalizeTextureGatherComponent(std::string& source) {
     // GLSL ES textureGather's optional component selector is an integer,
     // while the upstream Vulkan shader emits the equivalent float literal.
     const std::regex component(
-        R"((\btextureGather\s*\([^,]+,\s*[^,]+,\s*)([0-9]+)\.0f?(\s*\)))");
+        R"((\btextureGather\s*\([^)]*,\s*)([0-9]+)\.0f?(\s*\)))");
     source = std::regex_replace(source, component, "$1$2$3");
 }
 
