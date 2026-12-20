@@ -1,6 +1,8 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCTexture2D.hpp>
 #include <Geode/modify/CCTextureCache.hpp>
+#include <Geode/modify/CCSprite.hpp>
+#include <Geode/cocos/CCDirector.h>
 #include <Geode/cocos/platform/CCImage.h>
 #include <Geode/cocos/shaders/CCGLProgram.h>
 #include <Geode/cocos/shaders/CCShaderCache.h>
@@ -42,6 +44,7 @@ struct Stats {
     std::atomic<uint64_t> rgbaInitCalls{0}, rgbaInputBytes{0};
     std::atomic<uint64_t> astcGpuBytes{0}, rgbaFallbackInputBytes{0};
     std::atomic<uint64_t> uiImageRetainedReleased{0}, uiImageRetainedReleasedBytes{0};
+    std::atomic<uint64_t> spriteDrawCalls{0}, spriteDrawsCulled{0};
     std::array<std::atomic<uint64_t>, 1024> filePathHashBits{};
 } g_stats;
 
@@ -50,6 +53,28 @@ std::atomic<bool> g_report{true};
 std::atomic<bool> g_workerBusy{false};
 std::atomic<bool> g_cacheEnabled{true};
 std::atomic<bool> g_adaptiveBlocks{true};
+std::atomic<bool> g_renderCullingEnabled{true};
+
+bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
+    if (!sprite) return false;
+    auto* director = CCDirector::sharedDirector();
+    if (!director) return false;
+
+    auto const origin = director->getVisibleOrigin();
+    auto const size = director->getVisibleSize();
+    auto const bounds = sprite->boundingBox();
+
+    // Deliberately conservative: keep sprites near the viewport so glows,
+    // shader fringes, and partially visible effects are not clipped.
+    constexpr float margin = 256.0f;
+    auto const minX = origin.x - margin;
+    auto const minY = origin.y - margin;
+    auto const maxX = origin.x + size.width + margin;
+    auto const maxY = origin.y + size.height + margin;
+
+    return bounds.getMaxX() < minX || bounds.getMinX() > maxX ||
+           bounds.getMaxY() < minY || bounds.getMinY() > maxY;
+}
 
 uint64_t cacheKey(uint8_t const* pixels, size_t byteCount, unsigned width, unsigned height, unsigned blockSize) {
     // FNV-1a; include dimensions and a codec/config version in the key.
@@ -196,6 +221,8 @@ void report() {
     auto const rgbaFallbackInputBytes = g_stats.rgbaFallbackInputBytes.load();
     auto const uiImageRetainedReleased = g_stats.uiImageRetainedReleased.load();
     auto const uiImageRetainedReleasedBytes = g_stats.uiImageRetainedReleasedBytes.load();
+    auto const spriteDrawCalls = g_stats.spriteDrawCalls.load();
+    auto const spriteDrawsCulled = g_stats.spriteDrawsCulled.load();
     log::info("[ASTC] inspected={} encoded={} uploaded={} failed={} skipped={} cache-hit={} cache-miss={} src={}B astc={}B encode={}ms",
         inspected, encoded, uploaded, failed, skipped, hits, misses, source, compressed, elapsed);
     std::ostringstream out;
@@ -222,7 +249,10 @@ void report() {
         << "\nrgba_fallback_input_bytes=" << rgbaFallbackInputBytes
         << "\nui_image_retained_released=" << uiImageRetainedReleased
         << "\nui_image_retained_released_estimated_bytes=" << uiImageRetainedReleasedBytes
-        << "\nui_image_bytes_note=estimated retained CCImage bytes released only after ASTC upload; GPU-context reload fallback for these textures is disabled\n";
+        << "\nui_image_bytes_note=estimated retained CCImage bytes released only after ASTC upload; GPU-context reload fallback for these textures is disabled"
+        << "\nsprite_draw_calls=" << spriteDrawCalls
+        << "\nsprite_draws_culled=" << spriteDrawsCulled
+        << "\nsprite_cull_margin_points=256\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
@@ -233,6 +263,20 @@ void report() {
     }
 }
 }
+
+// Skip only the sprite's own quad when it is far outside the viewport.
+ // CCNode::visit and update/child traversal remain untouched.
+struct $modify(ASTCLiveSprite, CCSprite) {
+    void draw() {
+        astc_live::g_stats.spriteDrawCalls.fetch_add(1, std::memory_order_relaxed);
+        if (astc_live::g_renderCullingEnabled.load(std::memory_order_relaxed) &&
+            astc_live::isSpriteOutsideVisibleArea(this)) {
+            astc_live::g_stats.spriteDrawsCulled.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+        CCSprite::draw();
+    }
+};
 
 struct $modify(ASTCLiveTextureCache, CCTextureCache) {
     CCTexture2D* addUIImage(CCImage* image, const char* key) {
@@ -444,11 +488,14 @@ $on_mod(Loaded) {
     astc_live::g_cacheEnabled.store(Mod::get()->getSettingValue<bool>("cache-enabled"));
     astc_live::g_adaptiveBlocks.store(Mod::get()->getSettingValue<bool>("adaptive-blocks"));
     astc_live::g_report.store(Mod::get()->getSettingValue<bool>("report-enabled"));
+    astc_live::g_renderCullingEnabled.store(Mod::get()->getSettingValue<bool>("render-culling-enabled"));
     listenForSettingChanges<bool>("enabled", [](bool v) { astc_live::g_enabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("report-enabled", [](bool v) { astc_live::g_report.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("cache-enabled", [](bool v) { astc_live::g_cacheEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("adaptive-blocks", [](bool v) { astc_live::g_adaptiveBlocks.store(v, std::memory_order_release); });
-    log::info("[ASTC] CCTexture2D::initWithData hook active; conversion is OFF by default.");
+    listenForSettingChanges<bool>("render-culling-enabled", [](bool v) { astc_live::g_renderCullingEnabled.store(v, std::memory_order_release); });
+    log::info("[ASTC] Texture hook active; ASTC conversion is OFF by default; conservative sprite culling is {}.",
+        astc_live::g_renderCullingEnabled.load() ? "ON" : "OFF");
 }
 
 $on_mod(DataSaved) {
