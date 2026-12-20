@@ -25,6 +25,7 @@
 #include <vector>
 #include <unordered_map>
 #include <cstddef>
+#include <cmath>
 
 using namespace geode::prelude;
 
@@ -320,6 +321,9 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
     ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
     ccGLBindTexture2D(texture->getName());
     ccGLBlendFunc(sprite->m_sBlendFunc.src, sprite->m_sBlendFunc.dst);
+    GLint previousArrayBuffer = 0;
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousArrayBuffer);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
     auto const stride = static_cast<GLsizei>(sizeof(ccV3F_C4B_T2F));
     auto const* base = reinterpret_cast<uint8_t const*>(vertices.data());
     glVertexAttribPointer(kCCVertexAttrib_Position, 3, GL_FLOAT, GL_FALSE, stride,
@@ -329,6 +333,7 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
     glVertexAttribPointer(kCCVertexAttrib_TexCoords, 2, GL_FLOAT, GL_FALSE, stride,
         base + offsetof(ccV3F_C4B_T2F, texCoords));
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
     g_meshDraws.fetch_add(1, std::memory_order_relaxed);
     g_meshVertices.fetch_add(vertices.size(), std::memory_order_relaxed);
     return true;
@@ -488,11 +493,10 @@ struct $modify(ASTCLiveSprite, CCSprite) {
             return;
         }
         if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
-            std::vector<astc_live::MeshRect> mesh;
-            { std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
-              auto it = astc_live::g_textureMeshes.find(m_pobTexture);
-              if (it != astc_live::g_textureMeshes.end()) mesh = it->second; }
-            if (!mesh.empty() && astc_live::drawAlphaMesh(this, mesh)) return;
+            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+            auto it = astc_live::g_textureMeshes.find(m_pobTexture);
+            if (it != astc_live::g_textureMeshes.end() &&
+                astc_live::drawAlphaMesh(this, it->second)) return;
             astc_live::g_meshFallbacks.fetch_add(1, std::memory_order_relaxed);
         }
         CCSprite::draw();
