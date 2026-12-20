@@ -1,0 +1,25 @@
+{
+  "geode": "5.9.0",
+  "gd": { "android": "2.2081" },
+  "id": "tiromixo2013.astc-live-converter",
+  "name": "ASTC Live Converter",
+  "version": "0.1.0",
+  "developer": "tiromixo2013",
+  "description": "Experimental runtime ASTC texture conversion with safe fallback and reporting.",
+  "tags": ["performance", "enhancement"],
+  "settings": {
+    "enabled": {
+      "type": "bool",
+      "name": "Enable ASTC conversion",
+      "description": "Master switch. Disabled means the original texture path must remain untouched.",
+      "default": false
+    },
+    "report-enabled": {
+      "type": "bool",
+      "name": "Collect conversion report",
+      "description": "Collect counters and timings for conversions once the texture hook is integrated.",
+      "default": true,
+      "enable-if": "enabled"
+    }
+  }
+}
