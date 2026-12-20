@@ -41,6 +41,10 @@ private:
     bool m_valid = false;
     bool m_isGeometricDepth = false;
     bool m_fsrDepthValid = false;
+    // Retain CPU staging capacity across frames.
+    std::vector<DepthProxyHistory::GpuVertex> m_vertices;
+    std::vector<DepthProxyHistory::DrawSpan> m_spans;
+    GLsizeiptr m_vboCapacityBytes = 0;
 };
 
 } // namespace bv::render
