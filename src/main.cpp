@@ -143,6 +143,7 @@ namespace {
 
     std::atomic<AntiAliasingMethod> g_antiAliasingMethod = AntiAliasingMethod::SmaaHigh;
     std::atomic<UpscaleMethod> g_upscaleMethod = UpscaleMethod::Nearest;
+    std::atomic<bool> g_upscalingEnabled = true;
     // Zero selects Custom (Render Scale); positive values are exact shared
     // source-resolution ratios used by every upscaling method.
     std::atomic<float> g_upscaleQualityScale = 0.f;
@@ -471,7 +472,8 @@ namespace {
             fun && g_ditheringEnabled.load(std::memory_order_relaxed),
             fun && g_vhsEnabled.load(std::memory_order_relaxed),
             fun && g_crtEnabled.load(std::memory_order_relaxed),
-            g_upscaleMethod.load(std::memory_order_relaxed),
+            g_upscalingEnabled.load(std::memory_order_relaxed) ?
+                g_upscaleMethod.load(std::memory_order_relaxed) : UpscaleMethod::Nearest,
         };
     }
 
@@ -975,7 +977,9 @@ namespace {
         // A named quality preset is an exact shared input-resolution choice.
         // Render Scale is only used for Custom, so every algorithm receives the
         // same source dimensions when the same preset is selected.
-        auto const requestedScale = presetScale > 0.f ? presetScale : configuredScale;
+        auto const upscalingEnabled = g_upscalingEnabled.load(std::memory_order_relaxed);
+        auto const requestedScale = upscalingEnabled ?
+            (presetScale > 0.f ? presetScale : configuredScale) : 1.f;
         auto const usesSpatialUpscaler =
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
             config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
@@ -2241,6 +2245,7 @@ $on_mod(Loaded) {
     };
     applyFullScene(Mod::get()->getSettingValue<bool>("full-scene-effects"));
     listenForSettingChanges<bool>("full-scene-effects", applyFullScene);
+    bindBoolSetting("upscaling-enabled", g_upscalingEnabled);
     bindDoubleSetting("render-scale", g_renderScale, 0.25f, 1.2f, 1.f);
     bindStringSetting("upscale-method", updateUpscaleMethod);
     bindStringSetting("upscale-quality-preset", updateUpscaleQualityPreset);
