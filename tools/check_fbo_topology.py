@@ -48,6 +48,7 @@ def main() -> None:
     # remains independently applied to capture dimensions.
     assert "g_upscalingEnabled.load(std::memory_order_relaxed) ?" in main_cpp
     assert "upscalingEnabled && presetScale > 0.f ?\n            presetScale : configuredScale" in main_cpp
+    assert "((upscalingEnabled && presetScale > 0.f) ||" in main_cpp
     assert "auto const internalWidth = scaledDimension(width, boundedScale)" in main_cpp
     assert "glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer)" in main_cpp
     assert "g_renderScaleRenderer.apply(sourceTexture" in main_cpp
