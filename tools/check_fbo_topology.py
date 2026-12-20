@@ -20,6 +20,14 @@ def main() -> None:
     assert "glDeleteFramebuffers(1, &m_framebuffers[1])" in pipeline
     assert "std::array<GLuint, 2> m_framebuffers" in pipeline_h
 
+    # Scene depth/stencil is not sampled by presentation shaders. A renderbuffer
+    # preserves depth/stencil testing and avoids allocating a sampleable texture.
+    assert "glGenRenderbuffers(1, &m_depthStencilBuffer)" in pipeline
+    assert "glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height)" in pipeline
+    assert "glFramebufferRenderbuffer(" in pipeline
+    assert "m_depthStencilTexture" not in pipeline + pipeline_h
+    assert "glDeleteRenderbuffers(1, &m_depthStencilBuffer)" in pipeline
+
     # SGSR1 RGBY now gathers luma from the source texture directly; it must not
     # allocate a conversion FBO or an intermediate full-resolution texture.
     assert "vec4 gatherLuma(vec2 uv)" in sgsr
