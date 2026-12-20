@@ -239,10 +239,35 @@ void removeGlesIncompatibleExtensionDirectives(std::string& source) {
         auto const length = end == std::string::npos ? source.size() - cursor : end - cursor;
         auto const line = source.substr(cursor, length);
         auto const first = line.find_first_not_of(" \t\r");
-        bool const incompatible = first != std::string::npos &&
-            line.compare(first, 10, "#extension") == 0 &&
-            (line.find("GL_GOOGLE_include_directive", first) != std::string::npos ||
-             line.find("GL_EXT_samplerless_texture_functions", first) != std::string::npos);
+        // These are Vulkan/desktop-only requirements in the expanded FFXM
+        // translation unit. GLES 3.2 has no matching extension; removing the
+        // directive is safe only for feature branches that are not selected
+        // by the GLES fallback macros. Unsupported operations are diagnosed
+        // separately by the compiler and must not be emulated by a fake define.
+        static constexpr std::string_view unsupported[] = {
+            "GL_GOOGLE_include_directive",
+            "GL_EXT_samplerless_texture_functions",
+            "GL_EXT_shader_explicit_arithmetic_types",
+            "GL_EXT_shader_16bit_storage",
+            "GL_ARB_gpu_shader_int64",
+            "GL_NV_shader_atomic_int64",
+            "GL_KHR_shader_subgroup_arithmetic",
+            "GL_KHR_shader_subgroup_ballot",
+            "GL_KHR_shader_subgroup_quad",
+            "GL_KHR_shader_subgroup_shuffle",
+            "GL_EXT_shader_subgroup_extended_types_float16"
+        };
+        bool const isExtension = first != std::string::npos &&
+            line.compare(first, 10, "#extension") == 0;
+        bool incompatible = false;
+        if (isExtension) {
+            for (auto const extension : unsupported) {
+                if (line.find(extension, first) != std::string::npos) {
+                    incompatible = true;
+                    break;
+                }
+            }
+        }
         if (!incompatible) {
             output += line;
             if (end != std::string::npos) output += '\n';
@@ -358,10 +383,12 @@ void normalizeUnsignedEasuZeroInitializer(std::string& source) {
 }
 
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
-    // GLSL ES does not implicitly convert an integer operand in a mixed
-    // float expression. Arm's FfxFloat32 Lanczos helpers contain tails such
-    // as "... * x2 - 1"; preserve the expression while making the scalar
-    // literal explicitly floating-point.
+    // GLSL ES does not implicitly convert integer literals assigned to
+    // FfxFloat32 values. Fix the two common zero-initialization patterns
+    // emitted by FFXM, then handle mixed float-expression tails below.
+    const std::regex floatZeroAssignment(
+        R"(\b(FfxFloat32(?:x[234])?\s+[A-Za-z_][A-Za-z0-9_]*[^;=]*=\s*)0(\s*;))");
+    source = std::regex_replace(source, floatZeroAssignment, "$1" + std::string("0.0") + "$2");
     const std::regex floatInitializerTail(
         R"((^[ \t]*FfxFloat32[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=.*?)([+\-][ \t]*)([0-9]+)([ \t]*;))",
         std::regex_constants::multiline);
