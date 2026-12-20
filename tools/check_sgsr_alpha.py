@@ -10,7 +10,7 @@ main = Path("src/main.cpp").read_text(encoding="utf-8")
 settings = json.loads(Path("mod.json").read_text(encoding="utf-8"))["settings"]
 
 # Capture clearing uses an explicit transparent value without mutating/querying global clear color.
-assert "glClearBufferfv(GL_COLOR, 0, transparentClear)" in pipeline
+assert "glClearBufferfv(static_cast<GLenum>(0x1800), 0, transparentClear)" in pipeline
 assert "constexpr GLfloat transparentClear[4] = {0.f, 0.f, 0.f, 0.f}" in pipeline
 assert "glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)" in pipeline
 assert "glGetFloatv(GL_COLOR_CLEAR_VALUE" not in pipeline
