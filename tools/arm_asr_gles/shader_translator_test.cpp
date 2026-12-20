@@ -229,7 +229,7 @@ void main() {
         ArmAsrGlesShaderTranslator::translateCompute(computeSpdBarrier);
     assert(static_cast<bool>(spdBarrierTranslated));
     assert(spdBarrierTranslated.source.find(
-        "barrier();") != std::string::npos);
+        "groupMemoryBarrier(); barrier();") != std::string::npos);
     assert(spdBarrierTranslated.source.find("FFXM_GROUP_MEMORY_BARRIER();") == std::string::npos);
     assert(spdBarrierTranslated.source.find(
         "#undef FFXM_SPD_NO_WAVE_OPERATIONS\n#define FFXM_SPD_NO_WAVE_OPERATIONS 1") != std::string::npos);
