@@ -19,8 +19,9 @@ layout(set = 0, binding = 1) uniform sampler s_LinearClamp;
 void main() {
     vec4 pointColor = texture(sampler2D(r_color, s_PointClamp), vec2(0.5));
     vec4 linearColor = texture(sampler2D(r_color, s_LinearClamp), vec2(0.5));
+    vec4 lodColor = textureLod(r_color, vec2(0.5), 0.0);
     float depthLikeFetch = texelFetch(r_color, ivec2(0), 0).r;
-    o_color = pointColor + linearColor + vec4(depthLikeFetch);
+    o_color = pointColor + linearColor + lodColor + vec4(depthLikeFetch);
 }
 )glsl";
 
@@ -34,9 +35,10 @@ void main() {
     assert(translated.source.find("GL_GOOGLE_include_directive") == std::string::npos);
     assert(translated.source.find("GL_EXT_samplerless_texture_functions") == std::string::npos);
     assert(translated.source.find("texelFetch(u_asr_r_color_s_PointClamp") != std::string::npos);
-    assert(translated.samplerPairs.size() == 2);
+    assert(translated.samplerPairs.size() == 3);
     assert(translated.source.find("u_asr_r_color_s_PointClamp") != std::string::npos);
     assert(translated.source.find("u_asr_r_color_s_LinearClamp") != std::string::npos);
+    assert(translated.source.find("textureLod(u_asr_r_color_s_LinearClamp") != std::string::npos);
     assert(translated.samplerPairs[0].textureName == "r_color");
     assert(translated.samplerPairs[0].samplerName == "s_PointClamp");
 
