@@ -41,7 +41,7 @@ def main() -> None:
 
     assert "g_upscaleQualityScale" in source
     assert "updateUpscaleQualityPreset" in source
-    assert "presetScale > 0.f ? presetScale : configuredScale" in source
+    assert "upscalingEnabled && presetScale > 0.f ?\n            presetScale : configuredScale" in source
     assert "config.upscaling == UpscaleMethod::Fsr" in source
     assert "config.upscaling == UpscaleMethod::FsrLite" in source
     assert "config.upscaling == UpscaleMethod::UltraScaleUer" in source
