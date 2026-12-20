@@ -490,8 +490,33 @@ void normalizeFfxFloat32IntegerLiterals(std::string& source) {
             const auto semicolon = line.find(';', equal == std::string::npos ? 0 : equal + 1);
             if (equal != std::string::npos && semicolon != std::string::npos) {
                 auto rhs = line.substr(equal + 1, semicolon - equal - 1);
-                rhs = std::regex_replace(rhs, integerLiteral, "$1$2.0");
-                line.replace(equal + 1, semicolon - equal - 1, rhs);
+                // Array subscripts are integer expressions even when the
+                // surrounding declaration is float-valued. Protect literal
+                // indices before normalizing arithmetic operands.
+                std::vector<std::string> arrayIndices;
+                const std::regex arrayIndex(R"(\[([0-9]+)\])");
+                std::string protectedRhs;
+                std::size_t indexCursor = 0;
+                for (std::sregex_iterator it(rhs.begin(), rhs.end(), arrayIndex), end;
+                     it != end; ++it) {
+                    const auto& match = *it;
+                    const auto position = static_cast<std::size_t>(match.position());
+                    protectedRhs.append(rhs, indexCursor, position - indexCursor);
+                    const auto token = "__FFX_ARRAY_INDEX_" +
+                        std::to_string(arrayIndices.size()) + "__";
+                    arrayIndices.push_back(match.str());
+                    protectedRhs += token;
+                    indexCursor = position + static_cast<std::size_t>(match.length());
+                }
+                protectedRhs.append(rhs, indexCursor, std::string::npos);
+                protectedRhs = std::regex_replace(protectedRhs, integerLiteral, "$1$2.0");
+                for (std::size_t i = 0; i < arrayIndices.size(); ++i) {
+                    const auto token = "__FFX_ARRAY_INDEX_" + std::to_string(i) + "__";
+                    const auto position = protectedRhs.find(token);
+                    if (position != std::string::npos)
+                        protectedRhs.replace(position, token.size(), arrayIndices[i]);
+                }
+                line.replace(equal + 1, semicolon - equal - 1, protectedRhs);
             }
         } else if (floatLockAssignment) {
             const auto assignment = line.find("= 0;");
