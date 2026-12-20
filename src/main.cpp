@@ -978,8 +978,10 @@ namespace {
         // Render Scale is only used for Custom, so every algorithm receives the
         // same source dimensions when the same preset is selected.
         auto const upscalingEnabled = g_upscalingEnabled.load(std::memory_order_relaxed);
-        auto const requestedScale = upscalingEnabled ?
-            (presetScale > 0.f ? presetScale : configuredScale) : 1.f;
+        // Render Scale stays independent of the upscaler master switch.
+        // A quality preset overrides it only while upscaling is enabled.
+        auto const requestedScale = upscalingEnabled && presetScale > 0.f ?
+            presetScale : configuredScale;
         auto const usesSpatialUpscaler =
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
             config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
