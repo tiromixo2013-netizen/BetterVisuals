@@ -1,4 +1,5 @@
 #include <Geode/Geode.hpp>
+// Alpha silhouette mesh candidate experiment: rendering remains opt-in and unchanged.
 #include <Geode/modify/CCTexture2D.hpp>
 #include <Geode/modify/CCTextureCache.hpp>
 #include <Geode/modify/CCSprite.hpp>
