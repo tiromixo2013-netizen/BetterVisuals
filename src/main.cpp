@@ -490,6 +490,17 @@ namespace {
         }
         bool const needsPingPong = key.config.effectCount() > (key.needsPresentation ? 0 : 1);
         bool prepared = g_postProcessPipeline.prepare(key.width, key.height, needsPingPong);
+        if (prepared && key.needsPresentation) {
+            bool const linearSampling =
+                key.needsDownsample || config.upscaling == UpscaleMethod::Bilinear ||
+                config.upscaling == UpscaleMethod::FsrLite ||
+                config.upscaling == UpscaleMethod::UltraScaleUer ||
+                config.upscaling == UpscaleMethod::Nis ||
+                config.upscaling == UpscaleMethod::Sgsr ||
+                config.upscaling == UpscaleMethod::ArmAsr ||
+                config.upscaling == UpscaleMethod::Mwsr;
+            g_postProcessPipeline.setTextureFiltering(linearSampling);
+        }
         switch (config.aa) {
             case AntiAliasingMethod::Fxaa:
                 g_smaaRenderer.reset();
@@ -1168,28 +1179,7 @@ namespace {
                     glActiveTexture(GL_TEXTURE0);
                     glBindTexture(GL_TEXTURE_2D, sourceTexture);
 
-                    // Texture parameters belong to the texture object, not the
-                    // active texture unit. Preserve the actual values instead of
-                    // assuming every render target uses GL_LINEAR.
-                    GLint previousMinFilter = GL_LINEAR;
-                    GLint previousMagFilter = GL_LINEAR;
-                    glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &previousMinFilter);
-                    glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, &previousMagFilter);
-
-                    auto const linearSampling =
-                        needsDownsample || config.upscaling == UpscaleMethod::Bilinear ||
-                        config.upscaling == UpscaleMethod::FsrLite ||
-                        config.upscaling == UpscaleMethod::UltraScaleUer ||
-                        config.upscaling == UpscaleMethod::Nis ||
-                        config.upscaling == UpscaleMethod::Sgsr ||
-                        config.upscaling == UpscaleMethod::ArmAsr ||
-                        config.upscaling == UpscaleMethod::Mwsr;
-                    glTexParameteri(
-                        GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linearSampling ? GL_LINEAR : GL_NEAREST
-                    );
-                    glTexParameteri(
-                        GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, linearSampling ? GL_LINEAR : GL_NEAREST
-                    );
+                    // Filtering is configured once when the render key changes.
                     glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer);
                     glViewport(callerTarget.x, callerTarget.y, callerTarget.width, callerTarget.height);
 
@@ -1287,9 +1277,7 @@ namespace {
                         g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                     }
 
-                    glBindTexture(GL_TEXTURE_2D, sourceTexture);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, previousMinFilter);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, previousMagFilter);
+
                 }
 
 #ifdef GEODE_IS_ANDROID
