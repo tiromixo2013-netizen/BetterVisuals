@@ -75,6 +75,8 @@ std::atomic<uint64_t> g_meshNoMap{0}, g_meshInvalidInput{0}, g_meshBatchNode{0};
 std::atomic<uint64_t> g_meshRotated{0}, g_meshFlipped{0}, g_meshVertexModified{0};
 std::atomic<uint64_t> g_meshDontDraw{0}, g_meshTrimmedRect{0}, g_meshMissingShader{0};
 std::atomic<uint64_t> g_meshCandidateRects{0}, g_meshCandidateTriangles{0}, g_meshCandidateSavedQuads{0};
+std::atomic<uint64_t> g_meshGrid8Selected{0}, g_meshGrid16Selected{0};
+std::atomic<uint64_t> g_meshGrid16AreaSavedPermille{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
     if (!sprite) return false;
@@ -237,35 +239,67 @@ void probeAlphaMeshCandidate(uint8_t const* rgba, unsigned width, unsigned heigh
 }
 
 std::vector<MeshRect> buildAlphaMesh(uint8_t const* rgba, unsigned width, unsigned height) {
-    std::array<uint8_t, 64> occupied{};
+    // Scan the source once at 16x16 resolution. The 8x8 occupancy map is
+    // derived from it, so no alpha>0 texel can be lost by either candidate.
+    std::array<uint8_t, 256> occupied16{};
     for (unsigned y = 0; y < height; ++y) {
         for (unsigned x = 0; x < width; ++x) {
             if (rgba[(static_cast<size_t>(y) * width + x) * 4u + 3u] == 0) continue;
-            unsigned const tx = std::min(7u, (x * 8u) / width);
-            unsigned const ty = std::min(7u, (y * 8u) / height);
-            occupied[ty * 8u + tx] = 1;
+            unsigned const tx = std::min(15u, (x * 16u) / width);
+            unsigned const ty = std::min(15u, (y * 16u) / height);
+            occupied16[ty * 16u + tx] = 1;
         }
     }
-    std::vector<MeshRect> result;
-    result.reserve(32);
+
+    std::array<uint8_t, 64> occupied8{};
     for (unsigned y = 0; y < 8; ++y) for (unsigned x = 0; x < 8; ++x) {
-        if (!occupied[y * 8u + x]) continue;
-        unsigned right = x;
-        while (right + 1u < 8u && occupied[y * 8u + right + 1u]) ++right;
-        unsigned bottom = y;
-        bool extend = true;
-        while (extend && bottom + 1u < 8u) {
-            for (unsigned xx = x; xx <= right; ++xx)
-                if (!occupied[(bottom + 1u) * 8u + xx]) { extend = false; break; }
-            if (extend) ++bottom;
-        }
-        for (unsigned yy = y; yy <= bottom; ++yy)
-            for (unsigned xx = x; xx <= right; ++xx) occupied[yy * 8u + xx] = 0;
-        // Source RGBA rows are top-down; Cocos' quad UVs map top to v=0.
-        result.push_back({x / 8.0f, 1.0f - (bottom + 1u) / 8.0f,
-                          (right + 1u) / 8.0f, 1.0f - y / 8.0f});
+        for (unsigned yy = 0; yy < 2; ++yy)
+            for (unsigned xx = 0; xx < 2; ++xx)
+                occupied8[y * 8u + x] |= occupied16[(y * 2u + yy) * 16u + x * 2u + xx];
     }
-    return result;
+
+    auto buildGrid = [](auto occupied, unsigned gridSize, double& coveredArea) {
+        std::vector<MeshRect> result;
+        result.reserve(gridSize * 2u);
+        uint64_t coveredCells = 0;
+        for (unsigned y = 0; y < gridSize; ++y) for (unsigned x = 0; x < gridSize; ++x) {
+            if (!occupied[y * gridSize + x]) continue;
+            unsigned right = x;
+            while (right + 1u < gridSize && occupied[y * gridSize + right + 1u]) ++right;
+            unsigned bottom = y;
+            bool extend = true;
+            while (extend && bottom + 1u < gridSize) {
+                for (unsigned xx = x; xx <= right; ++xx)
+                    if (!occupied[(bottom + 1u) * gridSize + xx]) { extend = false; break; }
+                if (extend) ++bottom;
+            }
+            for (unsigned yy = y; yy <= bottom; ++yy)
+                for (unsigned xx = x; xx <= right; ++xx) occupied[yy * gridSize + xx] = 0;
+            coveredCells += static_cast<uint64_t>(right - x + 1u) * (bottom - y + 1u);
+            float const inv = 1.0f / static_cast<float>(gridSize);
+            result.push_back({x * inv, 1.0f - (bottom + 1u) * inv,
+                              (right + 1u) * inv, 1.0f - y * inv});
+        }
+        coveredArea = static_cast<double>(coveredCells) /
+            static_cast<double>(gridSize * gridSize);
+        return result;
+    };
+
+    double area8 = 0.0, area16 = 0.0;
+    auto mesh8 = buildGrid(occupied8, 8u, area8);
+    auto mesh16 = buildGrid(occupied16, 16u, area16);
+
+    // Select the finer silhouette only when it covers less transparent area
+    // AND uses no more rectangles (therefore no more submitted vertices).
+    if (mesh16.size() <= mesh8.size() && area16 < area8) {
+        g_meshGrid16Selected.fetch_add(1, std::memory_order_relaxed);
+        auto const saved = static_cast<uint64_t>(
+            std::max(0.0, (area8 - area16) * 1000.0));
+        g_meshGrid16AreaSavedPermille.fetch_add(saved, std::memory_order_relaxed);
+        return mesh16;
+    }
+    g_meshGrid8Selected.fetch_add(1, std::memory_order_relaxed);
+    return mesh8;
 }
 
 ccV3F_C4B_T2F interpolateQuad(ccV3F_C4B_T2F_Quad const& q, float x, float y) {
@@ -499,6 +533,9 @@ void report() {
         << "\nalpha_mesh_candidate_rectangles=" << g_meshCandidateRects.load()
         << "\nalpha_mesh_candidate_triangles=" << g_meshCandidateTriangles.load()
         << "\nalpha_mesh_candidate_saved_quads=" << g_meshCandidateSavedQuads.load()
+        << "\nalpha_mesh_grid8_selected=" << g_meshGrid8Selected.load()
+        << "\nalpha_mesh_grid16_selected=" << g_meshGrid16Selected.load()
+        << "\nalpha_mesh_grid16_area_saved_permille_sum=" << g_meshGrid16AreaSavedPermille.load()
         << "\nalpha_mesh_draws=" << g_meshDraws.load()
         << "\nalpha_mesh_fallbacks=" << g_meshFallbacks.load()
         << "\nalpha_mesh_fallback_no_texture_mesh=" << g_meshNoMap.load()
