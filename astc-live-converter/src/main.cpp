@@ -3,6 +3,7 @@
 #include <Geode/modify/CCTexture2D.hpp>
 #include <Geode/modify/CCTextureCache.hpp>
 #include <Geode/modify/CCSprite.hpp>
+#include <Geode/modify/CCTextureAtlas.hpp>
 #include <Geode/cocos/CCDirector.h>
 #include <Geode/cocos/platform/CCImage.h>
 #include <Geode/cocos/shaders/CCGLProgram.h>
@@ -78,6 +79,8 @@ std::atomic<uint64_t> g_meshCandidateRects{0}, g_meshCandidateTriangles{0}, g_me
 std::atomic<uint64_t> g_meshGrid8Selected{0}, g_meshGrid16Selected{0};
 std::atomic<uint64_t> g_meshGrid16AreaSavedPermille{0};
 std::atomic<uint64_t> g_meshAtlasSubrectDraws{0};
+std::atomic<uint64_t> g_batchMeshDraws{0}, g_batchMeshFallbacks{0};
+std::atomic<uint64_t> g_batchMeshQuads{0}, g_batchMeshVertices{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
     if (!sprite) return false;
@@ -579,6 +582,10 @@ void report() {
         << "\nalpha_mesh_fallback_dont_draw=" << g_meshDontDraw.load()
         << "\nalpha_mesh_fallback_trimmed_or_invalid_rect=" << g_meshTrimmedRect.load()
         << "\nalpha_mesh_atlas_subrect_draws=" << g_meshAtlasSubrectDraws.load()
+        << "\nbatch_mesh_draws=" << g_batchMeshDraws.load()
+        << "\nbatch_mesh_fallbacks=" << g_batchMeshFallbacks.load()
+        << "\nbatch_mesh_quads=" << g_batchMeshQuads.load()
+        << "\nbatch_mesh_vertices=" << g_batchMeshVertices.load()
         << "\nalpha_mesh_fallback_missing_shader=" << g_meshMissingShader.load()
         << "\nalpha_mesh_vertices=" << g_meshVertices.load()
         << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidates; opt-in standalone sprite mesh rendering\n";
@@ -593,8 +600,117 @@ void report() {
 }
 }
 
+// Batch atlas renderer: expand all eligible quads into one triangle stream.
+// This keeps one GL draw call for the whole atlas. Any unsupported UV layout
+// falls back for the ENTIRE batch, preserving Cocos' original ordering/state.
+bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
+                          std::vector<MeshRect> const& rects) {
+    if (!atlas || !quadCount || rects.empty()) return false;
+    auto* texture = atlas->getTexture();
+    auto* quads = atlas->getQuads();
+    if (!texture || !quads || quadCount > atlas->getTotalQuads() ||
+        texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0) return false;
+
+    thread_local std::vector<ccV3F_C4B_T2F> vertices;
+    vertices.clear();
+    vertices.reserve(static_cast<size_t>(quadCount) * 12u);
+
+    for (unsigned int i = 0; i < quadCount; ++i) {
+        auto const& q = quads[i];
+        float const uBL = q.bl.texCoords.u, uBR = q.br.texCoords.u;
+        float const uTL = q.tl.texCoords.u, uTR = q.tr.texCoords.u;
+        float const vBL = q.bl.texCoords.v, vBR = q.br.texCoords.v;
+        float const vTL = q.tl.texCoords.v, vTR = q.tr.texCoords.v;
+        constexpr float eps = 0.0005f;
+        // Only axis-aligned UV quads are accepted. This covers ordinary
+        // atlas frames and flips, while rotated/warped frames fall back.
+        if (std::abs(uBL - uTL) > eps || std::abs(uBR - uTR) > eps ||
+            std::abs(vBL - vBR) > eps || std::abs(vTL - vTR) > eps ||
+            std::abs(uBR - uBL) < eps || std::abs(vTL - vBL) < eps) {
+            vertices.clear();
+            return false;
+        }
+
+        float const minU = std::min(uBL, uBR), maxU = std::max(uBL, uBR);
+        float const minV = std::min(vBL, vTL), maxV = std::max(vBL, vTL);
+        if (minU < -eps || minV < -eps || maxU > 1.0f + eps || maxV > 1.0f + eps) {
+            vertices.clear();
+            return false;
+        }
+
+        for (auto const& r : rects) {
+            float const u0 = std::max(minU, r.x0);
+            float const u1 = std::min(maxU, r.x1);
+            float const v0 = std::max(minV, r.y0);
+            float const v1 = std::min(maxV, r.y1);
+            if (u1 <= u0 || v1 <= v0) continue;
+
+            float const x0 = (u0 - uBL) / (uBR - uBL);
+            float const x1 = (u1 - uBL) / (uBR - uBL);
+            float const y0 = (v0 - vBL) / (vTL - vBL);
+            float const y1 = (v1 - vBL) / (vTL - vBL);
+            auto bl = interpolateQuad(q, x0, y0);
+            auto br = interpolateQuad(q, x1, y0);
+            auto tl = interpolateQuad(q, x0, y1);
+            auto tr = interpolateQuad(q, x1, y1);
+            vertices.push_back(bl); vertices.push_back(br); vertices.push_back(tl);
+            vertices.push_back(tl); vertices.push_back(br); vertices.push_back(tr);
+        }
+    }
+
+    // A fully transparent atlas can be skipped without disturbing ordering.
+    if (vertices.empty()) {
+        g_batchMeshDraws.fetch_add(1, std::memory_order_relaxed);
+        g_batchMeshQuads.fetch_add(quadCount, std::memory_order_relaxed);
+        return true;
+    }
+
+    ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
+    ccGLBindTexture2D(texture->getName());
+    GLint previousArrayBuffer = 0;
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousArrayBuffer);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    auto const stride = static_cast<GLsizei>(sizeof(ccV3F_C4B_T2F));
+    auto const* base = reinterpret_cast<uint8_t const*>(vertices.data());
+    glVertexAttribPointer(kCCVertexAttrib_Position, 3, GL_FLOAT, GL_FALSE, stride,
+        base + offsetof(ccV3F_C4B_T2F, vertices));
+    glVertexAttribPointer(kCCVertexAttrib_Color, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+        base + offsetof(ccV3F_C4B_T2F, colors));
+    glVertexAttribPointer(kCCVertexAttrib_TexCoords, 2, GL_FLOAT, GL_FALSE, stride,
+        base + offsetof(ccV3F_C4B_T2F, texCoords));
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
+
+    g_batchMeshDraws.fetch_add(1, std::memory_order_relaxed);
+    g_batchMeshQuads.fetch_add(quadCount, std::memory_order_relaxed);
+    g_batchMeshVertices.fetch_add(vertices.size(), std::memory_order_relaxed);
+    return true;
+}
+
 // Skip only the sprite's own quad when it is far outside the viewport.
  // CCNode::visit and update/child traversal remain untouched.
+struct $modify(ASTCLiveTextureAtlas, CCTextureAtlas) {
+    void drawNumberOfQuads(unsigned int n) {
+        if (!astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
+            CCTextureAtlas::drawNumberOfQuads(n);
+            return;
+        }
+
+        auto* texture = getTexture();
+        std::shared_ptr<const std::vector<astc_live::MeshRect>> mesh;
+        if (texture) {
+            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+            auto it = astc_live::g_textureMeshes.find(texture);
+            if (it != astc_live::g_textureMeshes.end()) mesh = it->second;
+        }
+        if (!mesh || !astc_live::drawBatchAlphaMeshes(this, n, *mesh)) {
+            astc_live::g_batchMeshFallbacks.fetch_add(1, std::memory_order_relaxed);
+            CCTextureAtlas::drawNumberOfQuads(n);
+            return;
+        }
+    }
+};
+
 struct $modify(ASTCLiveSprite, CCSprite) {
     void draw() {
         astc_live::g_stats.spriteDrawCalls.fetch_add(1, std::memory_order_relaxed);
