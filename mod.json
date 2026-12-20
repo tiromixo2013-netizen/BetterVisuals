@@ -168,7 +168,7 @@
     "render-scale": {
       "type": "float",
       "name": "Render Scale",
-      "description": "Custom uses this slider as the input-resolution scale. It remains active when Enable Upscaling is off; in that mode the selected reconstruction method and quality preset are bypassed and basic nearest scaling is used.",
+      "description": "Custom uses this slider as the input-resolution scale. Named quality presets override it only while Enable Upscaling is on. Render Scale remains active when Enable Upscaling is off; the selected reconstruction method and quality preset are bypassed and basic nearest scaling is used.",
       "default": 1,
       "min": 0.25,
       "max": 1.2,
