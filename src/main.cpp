@@ -1159,18 +1159,26 @@ namespace {
 #ifdef GEODE_IS_ANDROID
                 g_renderGpuProfiler.beginUpscale();
 #endif
-                // Plain Render Scale / Nearest / Bilinear needs no shader program
-                // or fullscreen-quad draw. GLES 3 framebuffer blit performs the
-                // scale directly between the shared scene target and FBO 0.
-                // Keep shader-based paths for real spatial upscalers and SSAA.
+                // Plain Render Scale / Nearest / Bilinear can use the GLES 3
+                // framebuffer blit when the driver exposes its entry point.
+                // Resolve it once; if unavailable, retain the shader fallback.
                 auto const simpleScaleBlit = aaScale <= 1.f &&
                     (config.upscaling == UpscaleMethod::Nearest ||
                      config.upscaling == UpscaleMethod::Bilinear);
-                if (simpleScaleBlit) {
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER,
+#ifdef GEODE_IS_ANDROID
+                using BlitFramebufferFn = void (GL_APIENTRY *)(
+                    GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum
+                );
+                static auto const blitFramebuffer =
+                    reinterpret_cast<BlitFramebufferFn>(eglGetProcAddress("glBlitFramebuffer"));
+#else
+                BlitFramebufferFn blitFramebuffer = nullptr;
+#endif
+                if (simpleScaleBlit && blitFramebuffer) {
+                    glBindFramebuffer(static_cast<GLenum>(0x8CA8),
                         g_postProcessPipeline.currentFramebuffer());
-                    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, callerTarget.framebuffer);
-                    glBlitFramebuffer(
+                    glBindFramebuffer(static_cast<GLenum>(0x8CA9), callerTarget.framebuffer);
+                    blitFramebuffer(
                         0, 0, internalWidth, internalHeight,
                         callerTarget.x, callerTarget.y,
                         callerTarget.x + callerTarget.width,
