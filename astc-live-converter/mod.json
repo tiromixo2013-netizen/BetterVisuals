@@ -45,6 +45,13 @@
       "name": "Conservative off-screen sprite culling",
       "description": "Skips only the sprite's own draw when its transformed bounds are more than 256 points outside the viewport. Updates, children, physics, collisions, and nearby effects remain untouched.",
       "default": true
+    },
+    "alpha-probe-enabled": {
+      "type": "bool",
+      "name": "Measure alpha-silhouette potential",
+      "description": "Diagnostic-only scan of RGBA textures. Reports fully transparent pixels, visible bounds, and empty 8x8 tiles. Does not change rendering or build meshes.",
+      "default": false,
+      "enable-if": "enabled"
     }
   }
 }
