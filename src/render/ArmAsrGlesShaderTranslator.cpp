@@ -681,6 +681,9 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         "precision highp float;\nprecision highp int;\n"
         "precision highp image2D;\nprecision highp uimage2D;\nprecision highp iimage2D;\n"
         "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" + declarations);
+    // Re-hoist after injected precision/uniform declarations; otherwise the
+    // extension directives remain below ordinary GLSL tokens.
+    hoistGlesExtensionDirectives(source);
     source = removeLocalConstInitializers(std::move(source));
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
@@ -862,6 +865,8 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
         "precision highp uimage2D;\nprecision highp iimage2D;\n"
         "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" +
         samplerDeclarations);
+    // Re-hoist after injected precision/sampler declarations.
+    hoistGlesExtensionDirectives(source);
     source = removeLocalConstInitializers(std::move(source));
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
