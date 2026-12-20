@@ -296,7 +296,7 @@ namespace {
             static_cast<float>(cachedMaxTextureSize) / nativeWidth,
             static_cast<float>(cachedMaxTextureSize) / nativeHeight
         );
-        auto const scale = std::clamp(requestedScale, 0.25f, maxScale);
+        auto const scale = std::clamp(requestedScale, std::min(0.25f, maxScale), maxScale);
         auto const targetWidth = std::max(1.f, std::round(nativeWidth * scale));
         auto const targetHeight = std::max(1.f, std::round(nativeHeight * scale));
         auto const actualScale = std::min(targetWidth / nativeWidth, targetHeight / nativeHeight);
@@ -1173,8 +1173,8 @@ namespace {
         g_isSceneCaptureActive = true;
         g_captureWidth = internalWidth;
         g_captureHeight = internalHeight;
-        g_captureFullWidth = internalWidth;
-        g_captureFullHeight = internalHeight;
+        g_captureFullWidth = width;
+        g_captureFullHeight = height;
 
         bool armAsrJitterApplied = false;
         if (config.upscaling == UpscaleMethod::ArmAsr) {
