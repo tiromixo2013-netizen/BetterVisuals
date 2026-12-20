@@ -370,6 +370,8 @@ namespace {
         if ((!g_modEnabled.load(std::memory_order_relaxed) ||
              g_temporarilyDisabled.load(std::memory_order_relaxed)) &&
             (g_preparedPostProcessKey || g_failedPostProcessKey)) {
+            // Restore the original Cocos game frame when the mod is disabled.
+            (void)applyGameWindowScale(1.f);
             resetRenderResources();
         }
     }
@@ -1286,7 +1288,7 @@ namespace {
                         auto const sharpness = g_upscaleSharpness.load(std::memory_order_relaxed);
                         if (!g_uerApplyLogged.exchange(true, std::memory_order_relaxed)) {
                             log::info("[UltraScale UER] APPLY reached; input {}x{}, output {}x{}, sharpness {:.2f}",
-                                internalWidth, internalHeight, width, height, sharpness);
+                                internalWidth, internalHeight, outputWidth, outputHeight, sharpness);
                         }
                         if (!g_uerSpdRenderer.apply(sourceTexture, internalWidth, internalHeight, sharpness)) {
                             if (!g_uerSpdFallbackLogged.exchange(true, std::memory_order_relaxed)) {
@@ -1297,7 +1299,7 @@ namespace {
                     }
                     else if (config.upscaling == UpscaleMethod::Nis) {
                         if (!g_nisRenderer.apply(
-                            sourceTexture, internalWidth, internalHeight, width, height,
+                            sourceTexture, internalWidth, internalHeight, outputWidth, outputHeight,
                             g_upscaleSharpness.load(std::memory_order_relaxed)
                         )) {
                             g_renderScaleRenderer.apply(
@@ -1312,7 +1314,7 @@ namespace {
                             g_sgsr2Renderer.apply(
                                 sourceTexture, g_depthProxyRenderer.depthStencilTexture(),
                                 g_motionVectorSidecar.texture(),
-                                internalWidth, internalHeight, width, height
+                                internalWidth, internalHeight, outputWidth, outputHeight
                             ) : 0;
                         if (sgsr2Texture) {
                             g_renderScaleRenderer.apply(sgsr2Texture, g_upscaleSharpness.load(std::memory_order_relaxed));
@@ -1322,7 +1324,7 @@ namespace {
                                 log::warn("[SGSR2] Temporal pass fallback: motion_valid={} depth_valid={} motion_texture={} depth_texture={} input={}x{} output={}x{}",
                                     motionReady, depthReady, g_motionVectorSidecar.texture(),
                                     g_depthProxyRenderer.depthStencilTexture(),
-                                    internalWidth, internalHeight, width, height);
+                                    internalWidth, internalHeight, outputWidth, outputHeight);
                             }
                             g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                         }
@@ -1347,7 +1349,7 @@ namespace {
                     }
                     else if (config.upscaling == UpscaleMethod::Mwsr) {
                         if (!g_mwsrRenderer.apply(
-                            sourceTexture, internalWidth, internalHeight, width, height,
+                            sourceTexture, internalWidth, internalHeight, outputWidth, outputHeight,
                             g_mwsrChroma444.load(std::memory_order_relaxed),
                             g_upscaleSharpness.load(std::memory_order_relaxed)
                         )) {
@@ -1356,7 +1358,7 @@ namespace {
                     }
                     else if (config.upscaling == UpscaleMethod::Sgsr) {
                         if (!g_sgsrRenderer.apply(
-                            sourceTexture, internalWidth, internalHeight, width, height,
+                            sourceTexture, internalWidth, internalHeight, outputWidth, outputHeight,
                             g_sgsrOperationMode.load(std::memory_order_relaxed),
                             g_upscaleSharpness.load(std::memory_order_relaxed)
                         )) {
