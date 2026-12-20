@@ -471,6 +471,43 @@ void normalizeTextureGatherComponent(std::string& source) {
     }
 }
 
+// GLSL ES textureLod takes a floating-point LOD even when the source
+// Vulkan shader spells level zero as an integer literal. Parse the complete
+// call so nested coordinate expressions do not confuse argument splitting.
+void normalizeTextureLodLevel(std::string& source) {
+    std::size_t search = 0;
+    while ((search = source.find("textureLod", search)) != std::string::npos) {
+        const auto open = source.find('(', search + 10);
+        if (open == std::string::npos) break;
+        int depth = 1;
+        std::size_t close = open + 1;
+        for (; close < source.size() && depth > 0; ++close) {
+            if (source[close] == '(') ++depth;
+            else if (source[close] == ')') --depth;
+        }
+        if (depth != 0) break;
+        const auto callEnd = close - 1;
+        std::size_t lastComma = std::string::npos;
+        int nested = 0;
+        for (std::size_t i = open + 1; i < callEnd; ++i) {
+            if (source[i] == '(' || source[i] == '[') ++nested;
+            else if (source[i] == ')' || source[i] == ']') --nested;
+            else if (source[i] == ',' && nested == 0) lastComma = i;
+        }
+        if (lastComma != std::string::npos) {
+            auto first = lastComma + 1;
+            while (first < callEnd && std::isspace(static_cast<unsigned char>(source[first]))) ++first;
+            auto last = callEnd;
+            while (last > first && std::isspace(static_cast<unsigned char>(source[last - 1]))) --last;
+            const auto level = source.substr(first, last - first);
+            static const std::regex integerLevel(R"(^[0-9]+[uU]?$)");
+            if (std::regex_match(level, integerLevel))
+                source.replace(first, last - first, level + ".0");
+        }
+        search = callEnd + 1;
+    }
+}
+
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // Normalize integer literals only inside known float-valued expressions.
     // Do not rewrite function signatures or unrelated integer assignments.
@@ -689,6 +726,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     normalizeFsr2ComputeArgumentTypes(source);
     normalizeTexelFetchIntegerArguments(source);
     normalizeTextureGatherComponent(source);
+    normalizeTextureLodLevel(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
     lowerVectorBraceInitializers(source);
