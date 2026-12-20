@@ -1,5 +1,8 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCTexture2D.hpp>
+#include <Geode/cocos/shaders/CCGLProgram.h>
+#include <Geode/cocos/shaders/CCShaderCache.h>
+#include <Geode/cocos/shaders/ccGLStateCache.h>
 #include <astcenc.h>
 #include <atomic>
 #include <chrono>
@@ -38,7 +41,7 @@ std::atomic<bool> g_workerBusy{false};
 std::atomic<bool> g_cacheEnabled{true};
 std::atomic<bool> g_adaptiveBlocks{true};
 
-uint64_t cacheKey(std::vector<uint8_t> const& pixels, unsigned width, unsigned height, unsigned blockSize) {
+uint64_t cacheKey(uint8_t const* pixels, size_t byteCount, unsigned width, unsigned height, unsigned blockSize) {
     // FNV-1a; include dimensions and a codec/config version in the key.
     uint64_t hash = 14695981039346656037ull;
     auto add = [&hash](uint8_t value) { hash ^= value; hash *= 1099511628211ull; };
@@ -47,7 +50,7 @@ uint64_t cacheKey(std::vector<uint8_t> const& pixels, unsigned width, unsigned h
     for (unsigned shift = 0; shift < 32; shift += 8) add(static_cast<uint8_t>(width >> shift));
     for (unsigned shift = 0; shift < 32; shift += 8) add(static_cast<uint8_t>(height >> shift));
     add(static_cast<uint8_t>(blockSize));
-    for (uint8_t value : pixels) add(value);
+    for (size_t i = 0; i < byteCount; ++i) add(pixels[i]);
     return hash;
 }
 
@@ -103,7 +106,7 @@ bool astcSupported() {
     return false;
 }
 
-unsigned chooseBlockSize(std::vector<uint8_t> const& rgba, unsigned width, unsigned height) {
+unsigned chooseBlockSize(uint8_t const* rgba, unsigned width, unsigned height) {
     if (!g_adaptiveBlocks.load(std::memory_order_relaxed) || width < 64 || height < 64) return 4;
     uint64_t pairs = 0, edges = 0;
     auto edge = [&](size_t a, size_t b) {
@@ -122,7 +125,7 @@ unsigned chooseBlockSize(std::vector<uint8_t> const& rgba, unsigned width, unsig
     return ratio <= kSixBySixMaxEdgeRatio ? 6u : 4u;
 }
 
-bool encodeRgba(std::vector<uint8_t> const& rgba, unsigned width, unsigned height,
+bool encodeRgba(uint8_t const* rgba, unsigned width, unsigned height,
                 unsigned blockSize, std::vector<uint8_t>& output, uint64_t& elapsedNs) {
     astcenc_config config{};
     if (astcenc_config_init(ASTCENC_PRF_LDR, blockSize, blockSize, 1, ASTCENC_PRE_FASTEST, 0, &config) != ASTCENC_SUCCESS)
@@ -136,7 +139,7 @@ bool encodeRgba(std::vector<uint8_t> const& rgba, unsigned width, unsigned heigh
     size_t const blocksY = (height + blockSize - 1u) / blockSize;
     output.resize(blocksX * blocksY * 16u);
 
-    void* slices[1] = { const_cast<uint8_t*>(rgba.data()) };
+    void* slices[1] = { const_cast<uint8_t*>(rgba) };
     astcenc_image image{};
     image.dim_x = width; image.dim_y = height; image.dim_z = 1;
     image.data_type = ASTCENC_TYPE_U8; image.data = slices;
@@ -201,126 +204,111 @@ void report() {
 struct $modify(ASTCLiveTexture2D, CCTexture2D) {
     bool initWithData(const void* data, CCTexture2DPixelFormat format,
                       unsigned int width, unsigned int height, const CCSize& contentSize) {
-        // Preserve Cocos' original upload first. Any unsupported/failed path
-        // leaves this uncompressed texture as the fallback.
-        bool const ok = CCTexture2D::initWithData(data, format, width, height, contentSize);
-        if (!ok || !data || !astc_live::g_enabled.load(std::memory_order_acquire)) return ok;
-
-        if (this->hasMipmaps()) {
-            astc_live::g_stats.skipped.fetch_add(1);
-            astc_live::g_stats.skippedMipmap.fetch_add(1);
-            astc_live::g_stats.rgbaOriginal.fetch_add(1);
-            return ok;
-        }
-        if (format != kCCTexture2DPixelFormat_RGBA8888 || !width || !height ||
-            static_cast<uint64_t>(width) * height > astc_live::kMaxPixels) {
-            astc_live::g_stats.skipped.fetch_add(1);
-            astc_live::g_stats.unsupported.fetch_add(1);
-            astc_live::g_stats.rgbaOriginal.fetch_add(1);
-            return ok;
-        }
-        if (!astc_live::astcSupported()) {
-            astc_live::g_stats.skipped.fetch_add(1);
-            astc_live::g_stats.unsupported.fetch_add(1);
-            astc_live::g_stats.rgbaOriginal.fetch_add(1);
-            return ok;
+        // Only the RGBA8888 path is converted. Unsupported formats retain the
+        // exact original Cocos initialization path.
+        if (!astc_live::g_enabled.load(std::memory_order_acquire) || !data ||
+            format != kCCTexture2DPixelFormat_RGBA8888 || !width || !height ||
+            static_cast<uint64_t>(width) * height > astc_live::kMaxPixels ||
+            !astc_live::astcSupported()) {
+            if (astc_live::g_enabled.load(std::memory_order_relaxed)) {
+                astc_live::g_stats.skipped.fetch_add(1);
+                astc_live::g_stats.unsupported.fetch_add(1);
+                astc_live::g_stats.rgbaOriginal.fetch_add(1);
+            }
+            return CCTexture2D::initWithData(data, format, width, height, contentSize);
         }
 
-        bool expected = false;
-        if (!astc_live::g_workerBusy.compare_exchange_strong(expected, true)) {
-            astc_live::g_stats.skipped.fetch_add(1);
-            astc_live::g_stats.rgbaFallback.fetch_add(1);
-            astc_live::g_stats.rgbaOriginal.fetch_add(1);
-            return ok;
-        }
-
+        // Encode directly from Cocos' decoded input buffer: do not allocate a
+        // second full-size RGBA copy and do not upload RGBA before ASTC.
+        auto const* rgba = static_cast<uint8_t const*>(data);
         size_t const byteCount = static_cast<size_t>(width) * height * 4u;
-        std::vector<uint8_t> pixels(byteCount);
-        std::memcpy(pixels.data(), data, byteCount);
-        Ref<CCTexture2D> retained(this);
         astc_live::g_stats.inspected.fetch_add(1);
         astc_live::g_stats.sourceBytes.fetch_add(byteCount);
 
-        auto const saveDir = Mod::get()->getSaveDir().string();
-        std::thread([retained = std::move(retained), pixels = std::move(pixels),
-                     saveDir, width, height]() mutable {
-            std::vector<uint8_t> astc;
-            uint64_t elapsed = 0;
-            unsigned const blockSize = astc_live::chooseBlockSize(pixels, width, height);
-            auto const key = astc_live::cacheKey(pixels, width, height, blockSize);
-            auto const expectedBytes = ((width + blockSize - 1u) / blockSize) *
-                ((height + blockSize - 1u) / blockSize) * 16u;
-            auto const path = astc_live::cachePath(saveDir, key);
-            if (astc_live::g_cacheEnabled.load() && astc_live::readCache(path, expectedBytes, astc)) {
-                astc_live::g_stats.cacheHits.fetch_add(1);
-            } else {
-                if (astc_live::g_cacheEnabled.load()) astc_live::g_stats.cacheMisses.fetch_add(1);
-                bool const encoded = astc_live::encodeRgba(pixels, width, height, blockSize, astc, elapsed);
-                astc_live::g_stats.encodeNs.fetch_add(elapsed);
-                if (!encoded) {
-                    astc_live::g_stats.failed.fetch_add(1);
-                    astc_live::g_stats.rgbaFallback.fetch_add(1);
-                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
-                    astc_live::g_workerBusy.store(false);
-                    return;
-                }
-                astc_live::g_stats.encoded.fetch_add(1);
-                if (astc_live::g_cacheEnabled.load()) astc_live::writeCache(path, astc);
+        unsigned const blockSize = astc_live::chooseBlockSize(rgba, width, height);
+        auto const key = astc_live::cacheKey(rgba, byteCount, width, height, blockSize);
+        size_t const expectedBytes =
+            ((width + blockSize - 1u) / blockSize) *
+            ((height + blockSize - 1u) / blockSize) * 16u;
+        auto const path = astc_live::cachePath(Mod::get()->getSaveDir().string(), key);
+
+        std::vector<uint8_t> astc;
+        uint64_t elapsed = 0;
+        if (astc_live::g_cacheEnabled.load(std::memory_order_relaxed) &&
+            astc_live::readCache(path, expectedBytes, astc)) {
+            astc_live::g_stats.cacheHits.fetch_add(1);
+        } else {
+            if (astc_live::g_cacheEnabled.load(std::memory_order_relaxed))
+                astc_live::g_stats.cacheMisses.fetch_add(1);
+            if (!astc_live::encodeRgba(rgba, width, height, blockSize, astc, elapsed)) {
+                astc_live::g_stats.failed.fetch_add(1);
+                astc_live::g_stats.rgbaFallback.fetch_add(1);
+                astc_live::g_stats.rgbaOriginal.fetch_add(1);
+                return CCTexture2D::initWithData(data, format, width, height, contentSize);
             }
-            astc_live::g_stats.astcBytes.fetch_add(astc.size());
+            astc_live::g_stats.encoded.fetch_add(1);
+            astc_live::g_stats.encodeNs.fetch_add(elapsed);
+            if (astc_live::g_cacheEnabled.load(std::memory_order_relaxed))
+                astc_live::writeCache(path, astc);
+        }
+        astc_live::g_stats.astcBytes.fetch_add(astc.size());
 
-            // The source bytes are needed only for analysis/encoding/cache-key generation.
-            // Release this temporary RGBA copy before waiting for the main-thread GL upload.
-            std::vector<uint8_t>().swap(pixels);
+        // Mirror the Cocos 2.2.3 initWithData setup, replacing only the
+        // uncompressed glTexImage2D upload with the ASTC compressed upload.
+        unsigned int const bytesPerRow = width * 4u;
+        if (bytesPerRow % 8u == 0u) glPixelStorei(GL_UNPACK_ALIGNMENT, 8);
+        else if (bytesPerRow % 4u == 0u) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        else if (bytesPerRow % 2u == 0u) glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+        else glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
-            geode::queueInMainThread([retained = std::move(retained), astc = std::move(astc),
-                                      width, height, blockSize]() mutable {
-                if (!astc_live::g_enabled.load(std::memory_order_acquire) || !retained) {
-                    astc_live::g_stats.skipped.fetch_add(1);
-                    astc_live::g_stats.rgbaFallback.fetch_add(1);
-                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
-                    astc_live::g_workerBusy.store(false);
-                    return;
-                }
-                if (!astc_live::astcSupported()) {
-                    astc_live::g_stats.skipped.fetch_add(1);
-                    astc_live::g_stats.unsupported.fetch_add(1);
-                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
-                    astc_live::g_workerBusy.store(false);
-                    return;
-                }
+        glGenTextures(1, &m_uName);
+        if (!m_uName) {
+            astc_live::g_stats.failed.fetch_add(1);
+            astc_live::g_stats.rgbaFallback.fetch_add(1);
+            astc_live::g_stats.rgbaOriginal.fetch_add(1);
+            return CCTexture2D::initWithData(data, format, width, height, contentSize);
+        }
 
-                GLint previous = 0;
-                glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
-                glBindTexture(GL_TEXTURE_2D, retained->getName());
-                while (glGetError() != GL_NO_ERROR) {}
-                GLenum const astcFormat = blockSize == 6 ? astc_live::kAstcRgba6x6 : astc_live::kAstcRgba4x4;
-                glCompressedTexImage2D(GL_TEXTURE_2D, 0, astcFormat,
-                    static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0,
-                    static_cast<GLsizei>(astc.size()), astc.data());
-                GLenum const error = glGetError();
-                glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+        ccGLBindTexture2D(m_uName);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
-                if (error == GL_NO_ERROR) {
-                    // Cocos has no ASTC enum; expose a private sentinel through metadata accessors.
-                    retained->m_ePixelFormat = blockSize == 6 ? astc_live::kAstc6x6PixelFormat : astc_live::kAstc4x4PixelFormat;
-                    astc_live::g_stats.uploaded.fetch_add(1);
-                    if (blockSize == 6) astc_live::g_stats.uploaded6x6.fetch_add(1);
-                    else astc_live::g_stats.uploaded4x4.fetch_add(1);
-                } else {
-                    // The original Cocos RGBA upload happened before this conversion attempt.
-                    // A rejected GL command leaves that existing texture image as the fallback;
-                    // do not allocate another full-size RGBA upload/copy here.
-                    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
-                    astc_live::g_stats.failed.fetch_add(1);
-                    astc_live::g_stats.rgbaFallback.fetch_add(1);
-                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
-                    log::warn("[ASTC] Compressed upload failed (GL error {}); keeping original RGBA texture.", error);
-                }
-                astc_live::g_workerBusy.store(false);
-            });
-        }).detach();
-        return ok;
+        while (glGetError() != GL_NO_ERROR) {}
+        GLenum const astcFormat = blockSize == 6
+            ? astc_live::kAstcRgba6x6 : astc_live::kAstcRgba4x4;
+        glCompressedTexImage2D(GL_TEXTURE_2D, 0, astcFormat,
+            static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0,
+            static_cast<GLsizei>(astc.size()), astc.data());
+        GLenum const uploadError = glGetError();
+
+        if (uploadError != GL_NO_ERROR) {
+            ccGLDeleteTexture(m_uName);
+            m_uName = 0;
+            astc_live::g_stats.failed.fetch_add(1);
+            astc_live::g_stats.rgbaFallback.fetch_add(1);
+            astc_live::g_stats.rgbaOriginal.fetch_add(1);
+            log::warn("[ASTC] Direct compressed upload failed (GL error {}); using Cocos RGBA fallback.", uploadError);
+            return CCTexture2D::initWithData(data, format, width, height, contentSize);
+        }
+
+        // Keep Cocos metadata consistent with its own initWithData routine.
+        m_tContentSize = contentSize;
+        m_uPixelsWide = width;
+        m_uPixelsHigh = height;
+        m_ePixelFormat = blockSize == 6
+            ? astc_live::kAstc6x6PixelFormat : astc_live::kAstc4x4PixelFormat;
+        m_fMaxS = contentSize.width / static_cast<float>(width);
+        m_fMaxT = contentSize.height / static_cast<float>(height);
+        m_bHasPremultipliedAlpha = false;
+        m_bHasMipmaps = false;
+        this->setShaderProgram(CCShaderCache::sharedShaderCache()->programForKey(kCCShader_PositionTexture));
+
+        astc_live::g_stats.uploaded.fetch_add(1);
+        if (blockSize == 6) astc_live::g_stats.uploaded6x6.fetch_add(1);
+        else astc_live::g_stats.uploaded4x4.fetch_add(1);
+        return true;
     }
 
     unsigned int bitsPerPixelForFormat() {
