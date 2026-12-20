@@ -401,19 +401,18 @@ void normalizeFsr2ComputeArgumentTypes(std::string& source) {
 }
 
 void injectGlesSpdFallback(std::string& source) {
-    // GLES 3.2 has workgroup barriers but Adreno 610 does not expose the
-    // optional subgroup quad operations required by SPD's wave path. Select
-    // the library's explicit no-wave path and map its group barrier to the
-    // core GLES compute synchronization primitives.
-    const auto versionEnd = source.find('\\n', source.find("#version 320 es"));
+    // GLES 3.2 has workgroup barriers but not the optional subgroup quad
+    // operations required by SPD's wave path. Select the library's explicit
+    // no-wave permutation and provide its core GLES barrier primitive.
+    const auto versionEnd = source.find('\n', source.find("#version 320 es"));
     if (versionEnd == std::string::npos) return;
     source.insert(versionEnd + 1,
-        "#ifndef FFXM_SPD_NO_WAVE_OPERATIONS\\n"
-        "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\\n"
-        "#endif\\n"
-        "#ifndef FFXM_GROUP_MEMORY_BARRIER\\n"
-        "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()\\n"
-        "#endif\\n");
+        "#ifndef FFXM_SPD_NO_WAVE_OPERATIONS\n"
+        "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\n"
+        "#endif\n"
+        "#ifndef FFXM_GROUP_MEMORY_BARRIER\n"
+        "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()\n"
+        "#endif\n");
 }
 
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
