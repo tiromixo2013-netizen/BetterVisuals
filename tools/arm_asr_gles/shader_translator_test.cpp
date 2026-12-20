@@ -231,7 +231,7 @@ void main() {
     assert(spdBarrierTranslated.source.find(
         "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()") != std::string::npos);
     assert(spdBarrierTranslated.source.find("memoryBarrier(); barrier();") == std::string::npos);
-    assert(spdBarrierTranslated.source.find("groupMemoryBarrier()") == std::string::npos);
+    assert(spdBarrierTranslated.source.find("groupMemoryBarrier()") != std::string::npos);
     assert(spdBarrierTranslated.source.find("FFXM_GROUP_MEMORY_BARRIER();") != std::string::npos);
     assert(spdBarrierTranslated.source.find("barrier()") != std::string::npos);
     assert(spdBarrierTranslated.source.find(
