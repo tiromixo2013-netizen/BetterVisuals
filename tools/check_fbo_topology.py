@@ -71,7 +71,7 @@ def main() -> None:
     # legacy FBO sizing only for the explicit no-Cocos-view fallback.
     assert "auto const gameWindowResized = applyGameWindowScale(effectiveScale);" in main_cpp
     assert "if (gameWindowResized) {" in main_cpp
-    assert "auto const internalWidth = scaledDimension(width, boundedScale)" in main_cpp
+    assert "auto const internalWidth = scaledDimension(width, boundedScale)" in main_cpp  # fallback only
     assert "else {\n            static GLint cachedMaxTextureSize" in main_cpp
     assert "glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer)" in main_cpp
     assert "g_renderScaleRenderer.apply(sourceTexture" in main_cpp
