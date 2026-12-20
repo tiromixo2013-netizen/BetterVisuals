@@ -426,13 +426,9 @@ void normalizeFfxFloat32IntegerLiterals(std::string& source) {
         R"((\bFfxFloat32\s+fPercievedLuminance\s*=\s*)0(\s*;))");
     source = std::regex_replace(source, perceivedLuminanceStore,
         "$1" + std::string("0.0") + "$2");
-    const std::regex floatInitializerTail(
-        R"((^[ \t]*FfxFloat32[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=.*?)([+\-][ \t]*)([0-9]+)([ \t]*;))",
-        std::regex_constants::multiline);
-    source = std::regex_replace(source, floatInitializerTail, "$1$2$3.0$4");
-    const std::regex floatExpressionTail(
-        R"(([0-9]+\.[0-9]+f?[^;\n]*?[+\-][ \t]*)([0-9]+)(?=[ \t)*;]))");
-    source = std::regex_replace(source, floatExpressionTail, "$1$2.0");
+    // Do not rewrite arbitrary arithmetic tails: expanded FSR2 code contains
+    // mixed integer/float expressions where such edits can delete declarations
+    // or alter operators. Keep only the two exact scalar-store conversions above.
 }
 
 std::string makeUniformName(std::string_view texture, std::string_view sampler) {
