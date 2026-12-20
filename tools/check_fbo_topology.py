@@ -5,7 +5,13 @@ def main() -> None:
     pipeline_h = Path("src/render/PostProcessPipeline.hpp").read_text(encoding="utf-8")
     sgsr = Path("src/render/SgsrRenderer.cpp").read_text(encoding="utf-8")
     sgsr_h = Path("src/render/SgsrRenderer.hpp").read_text(encoding="utf-8")
+    sgsr2 = Path("src/render/Sgsr2Renderer.cpp").read_text(encoding="utf-8")
+    nis = Path("src/render/NISRenderer.cpp").read_text(encoding="utf-8")
+    mwsr = Path("src/render/MwsrRenderer.cpp").read_text(encoding="utf-8")
+    asr = Path("src/render/ArmAsrGlesRuntime.cpp").read_text(encoding="utf-8")
     main_cpp = Path("src/main.cpp").read_text(encoding="utf-8")
+    import json
+    settings = json.loads(Path("mod.json").read_text(encoding="utf-8"))["settings"]
 
     # One shared scene-capture target and at most one shared ping-pong target.
     assert "glGenFramebuffers(1, &m_framebuffers[0])" in pipeline
@@ -25,6 +31,18 @@ def main() -> None:
     assert "glGenTextures" not in sgsr
     assert "m_rgbY" not in sgsr + sgsr_h
     assert "glBindTexture(GL_TEXTURE_2D, inputTexture)" in sgsr
+
+    # Spatial/compute upscalers do not allocate their own presentation FBOs.
+    # SGSR2 retains one reattached FBO for its temporal working/history targets.
+    for renderer in (nis, mwsr, asr):
+        assert "glGenFramebuffers" not in renderer
+    assert sgsr2.count("glGenFramebuffers(") == 1
+    assert "m_framebuffer" in sgsr2
+
+    # Render Scale is not hidden behind the upscaler enable switch.
+    setting_order = list(settings)
+    assert setting_order.index("upscaling-enabled") < setting_order.index("upscale-method")
+    assert "enable-if" not in settings["render-scale"]
 
     # Upscaling OFF selects the simple nearest presenter, while Render Scale
     # remains independently applied to capture dimensions.
