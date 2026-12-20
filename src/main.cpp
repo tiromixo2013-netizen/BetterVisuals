@@ -991,8 +991,8 @@ namespace {
             std::clamp(requestedScale, 0.25f, usesSpatialUpscaler ? 1.f : 1.2f);
         // A selected spatial-upscaler quality preset owns the base resolution.
         // SSAA must not override its input size or route it through downsampling.
-        auto const aaScale = (presetScale > 0.f || config.upscaling == UpscaleMethod::ArmAsr) ?
-            1.f : ssaaFactor(config.aa);
+        auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
+            config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
         GLint maxTextureSize = 0;
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
