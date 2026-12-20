@@ -1,23 +1,9 @@
 #include "GlStateGuard.hpp"
 
-#include "FullscreenQuad.hpp"
-
 #include <cassert>
 #include <cstddef>
 
 namespace {
-
-    bv::render::VertexAttributeState captureVertexAttribute(GLuint index) {
-        bv::render::VertexAttributeState state;
-        glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &state.enabled);
-        glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &state.buffer);
-        glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_SIZE, &state.size);
-        glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &state.stride);
-        glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_TYPE, &state.type);
-        glGetVertexAttribiv(index, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &state.normalized);
-        glGetVertexAttribPointerv(index, GL_VERTEX_ATTRIB_ARRAY_POINTER, &state.pointer);
-        return state;
-    }
 
     void restoreCapability(GLenum capability, GLboolean enabled) {
         if (enabled == GL_TRUE) {
@@ -25,25 +11,6 @@ namespace {
         }
         else {
             glDisable(capability);
-        }
-    }
-
-    void restoreVertexAttribute(GLuint index, bv::render::VertexAttributeState const& state) {
-        glBindBuffer(GL_ARRAY_BUFFER, state.buffer);
-        glVertexAttribPointer(
-            index,
-            state.size,
-            state.type,
-            static_cast<GLboolean>(state.normalized),
-            state.stride,
-            state.pointer
-        );
-
-        if (state.enabled == GL_TRUE) {
-            glEnableVertexAttribArray(index);
-        }
-        else {
-            glDisableVertexAttribArray(index);
         }
     }
 
@@ -63,6 +30,7 @@ namespace bv::render {
         glActiveTexture(state.activeTexture);
 
         glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &state.arrayBuffer);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &state.vertexArray);
         glGetIntegerv(GL_VIEWPORT, state.viewport.data());
         glGetIntegerv(GL_SCISSOR_BOX, state.scissorBox.data());
         glGetFloatv(GL_COLOR_CLEAR_VALUE, state.clearColor.data());
@@ -106,15 +74,12 @@ namespace bv::render {
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &state.framebuffer);
         glGetIntegerv(GL_RENDERBUFFER_BINDING, &state.renderbuffer);
 
-        state.attributes[0] = captureVertexAttribute(FullscreenQuad::kPositionAttribute);
-        state.attributes[1] = captureVertexAttribute(FullscreenQuad::kTexCoordAttribute);
         return state;
     }
 
     void restoreGlState(GlState const& state) {
-        restoreVertexAttribute(FullscreenQuad::kPositionAttribute, state.attributes[0]);
-        restoreVertexAttribute(FullscreenQuad::kTexCoordAttribute, state.attributes[1]);
-        glBindBuffer(GL_ARRAY_BUFFER, state.arrayBuffer);
+        glBindVertexArray(static_cast<GLuint>(state.vertexArray));
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(state.arrayBuffer));
 
         for (std::size_t index = 0; index < state.textures2D.size(); ++index) {
             glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(index));
