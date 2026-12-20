@@ -62,6 +62,30 @@ namespace bv::render {
         bool operator==(GlState const&) const = default;
     };
 
+    struct PostProcessGlState {
+        GLint program = 0;
+        GLint activeTexture = GL_TEXTURE0;
+        std::array<GLint, 3> textures2D = {};
+        GLint arrayBuffer = 0;
+        std::array<GLboolean, 4> colorMask = {};
+        GLboolean blend = GL_FALSE;
+        GLboolean depthTest = GL_FALSE;
+        GLboolean stencilTest = GL_FALSE;
+        GLboolean scissorTest = GL_FALSE;
+        GLboolean cullFace = GL_FALSE;
+        std::array<VertexAttributeState, 2> attributes = {};
+    };
+
+    class PostProcessStateGuard final {
+    public:
+        PostProcessStateGuard();
+        ~PostProcessStateGuard();
+        PostProcessStateGuard(PostProcessStateGuard const&) = delete;
+        PostProcessStateGuard& operator=(PostProcessStateGuard const&) = delete;
+    private:
+        PostProcessGlState m_state;
+    };
+
     class GlStateGuard final {
     public:
         GlStateGuard();
