@@ -14,7 +14,7 @@ using namespace geode::prelude;
 
 namespace astc_live {
 constexpr GLenum kAstcRgba4x4 = 0x93B0; // GL_COMPRESSED_RGBA_ASTC_4x4_KHR
-constexpr size_t kMaxPixels = 4096u * 4096u;
+constexpr size_t kMaxPixels = 2048u * 2048u;
 
 struct Stats {
     std::atomic<uint64_t> inspected{0}, encoded{0}, uploaded{0}, failed{0}, skipped{0};
