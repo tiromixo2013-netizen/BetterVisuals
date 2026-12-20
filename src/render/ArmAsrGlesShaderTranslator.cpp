@@ -210,7 +210,7 @@ void hoistGlesExtensionDirectives(std::string& source) {
     // Preserve floating-point arithmetic in upstream Lanczos-style expressions
     // where a float ratio is followed by an integer literal (e.g. 25.0f / 16.0f - 1).
     const std::regex floatRatioMinusInteger(
-        R"((\\b[0-9]+\\.0f?\\s*/\\s*[0-9]+\\.0f?\\s*-\\s*)([0-9]+)\\b)");
+        R"((\b[0-9]+\.0f?\s*/\s*[0-9]+\.0f?\s*-\s*)([0-9]+)\b)");
     source = std::regex_replace(source, floatRatioMinusInteger, "$1$2.0");
 
     std::size_t cursor = 0;
