@@ -87,7 +87,7 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
 
         if (format != kCCTexture2DPixelFormat_RGBA8888 || !width || !height ||
             static_cast<uint64_t>(width) * height > astc_live::kMaxPixels ||
-            !astc_live::astcSupported()) {
+            this->hasMipmaps() || !astc_live::astcSupported()) {
             astc_live::g_stats.skipped.fetch_add(1);
             return ok;
         }
