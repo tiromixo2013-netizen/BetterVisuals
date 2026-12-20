@@ -350,7 +350,10 @@ void report() {
         << "\nalpha_bbox_omittable_pixels=" << alphaBoundsSavedPixels
         << "\nalpha_empty_tiles_8x8=" << alphaEmptyTiles8x8
         << "\nalpha_total_tiles_8x8=" << alphaTotalTiles8x8
-        << "\nalpha_probe_note=diagnostic only; no mesh or draw behavior changed\n";
+        << "\nalpha_mesh_candidate_rectangles=" << g_meshCandidateRects.load()
+        << "\nalpha_mesh_candidate_triangles=" << g_meshCandidateTriangles.load()
+        << "\nalpha_mesh_candidate_saved_quads=" << g_meshCandidateSavedQuads.load()
+        << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidate only; GPU draw path unchanged\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
