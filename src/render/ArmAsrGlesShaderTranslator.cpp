@@ -655,6 +655,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     normalizeFsr2OptionMacroDefinitions(source);
     hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
+    normalizeFsr2ComputeArgumentTypes(source);
     normalizeTexelFetchIntegerArguments(source);
     normalizeTextureGatherComponent(source);
     normalizeUnsignedEasuZeroInitializer(source);
