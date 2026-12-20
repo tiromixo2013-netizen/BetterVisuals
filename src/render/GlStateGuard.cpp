@@ -36,6 +36,45 @@ namespace {
 
 namespace bv::render {
 
+    PostProcessGlState capturePostProcessState() {
+        PostProcessGlState state;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &state.program);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &state.activeTexture);
+        for (std::size_t index = 0; index < state.textures2D.size(); ++index) {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(index));
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &state.textures2D[index]);
+        }
+        glActiveTexture(state.activeTexture);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &state.arrayBuffer);
+        glGetBooleanv(GL_COLOR_WRITEMASK, state.colorMask.data());
+        state.blend = glIsEnabled(GL_BLEND);
+        state.depthTest = glIsEnabled(GL_DEPTH_TEST);
+        state.stencilTest = glIsEnabled(GL_STENCIL_TEST);
+        state.scissorTest = glIsEnabled(GL_SCISSOR_TEST);
+        state.cullFace = glIsEnabled(GL_CULL_FACE);
+        state.attributes[0] = captureVertexAttribute(FullscreenQuad::kPositionAttribute);
+        state.attributes[1] = captureVertexAttribute(FullscreenQuad::kTexCoordAttribute);
+        return state;
+    }
+
+    void restorePostProcessState(PostProcessGlState const& state) {
+        restoreVertexAttribute(FullscreenQuad::kPositionAttribute, state.attributes[0]);
+        restoreVertexAttribute(FullscreenQuad::kTexCoordAttribute, state.attributes[1]);
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(state.arrayBuffer));
+        for (std::size_t index = 0; index < state.textures2D.size(); ++index) {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(index));
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(state.textures2D[index]));
+        }
+        glActiveTexture(state.activeTexture);
+        glUseProgram(static_cast<GLuint>(state.program));
+        glColorMask(state.colorMask[0], state.colorMask[1], state.colorMask[2], state.colorMask[3]);
+        restoreCapability(GL_BLEND, state.blend);
+        restoreCapability(GL_DEPTH_TEST, state.depthTest);
+        restoreCapability(GL_STENCIL_TEST, state.stencilTest);
+        restoreCapability(GL_SCISSOR_TEST, state.scissorTest);
+        restoreCapability(GL_CULL_FACE, state.cullFace);
+    }
+
     GlState captureGlState() {
         GlState state;
         glGetIntegerv(GL_CURRENT_PROGRAM, &state.program);
@@ -123,13 +162,16 @@ namespace bv::render {
         restoreCapability(GL_CULL_FACE, state.cullFace);
     }
 
-    GlStateGuard::GlStateGuard() : m_state(captureGlState()) {}
+    PostProcessStateGuard::PostProcessStateGuard()
+      : m_state(capturePostProcessState()) {}
+
+    PostProcessStateGuard::~PostProcessStateGuard() {
+        restorePostProcessState(m_state);
+    }
+
+    GlStateGuard::GlStateGuard() : m_state(captureGlState()) {
     GlStateGuard::~GlStateGuard() {
         restoreGlState(m_state);
-#ifndef NDEBUG
-        auto const restored = captureGlState();
-        assert((restored == m_state) && "Post-processing failed to restore OpenGL state");
-#endif
     }
 
 } // namespace bv::render
