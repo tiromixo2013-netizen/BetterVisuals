@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <mutex>
+#include <memory>
 #include <sstream>
 #include <string_view>
 #include <thread>
@@ -68,7 +69,7 @@ std::atomic<bool> g_alphaMeshRenderEnabled{false};
 
 struct MeshRect { float x0, y0, x1, y1; };
 std::mutex g_meshMutex;
-std::unordered_map<CCTexture2D*, std::vector<MeshRect>> g_textureMeshes;
+std::unordered_map<CCTexture2D*, std::shared_ptr<const std::vector<MeshRect>>> g_textureMeshes;
 std::atomic<uint64_t> g_meshDraws{0}, g_meshFallbacks{0}, g_meshVertices{0};
 std::atomic<uint64_t> g_meshNoMap{0}, g_meshInvalidInput{0}, g_meshBatchNode{0};
 std::atomic<uint64_t> g_meshRotated{0}, g_meshFlipped{0}, g_meshVertexModified{0};
@@ -533,14 +534,23 @@ struct $modify(ASTCLiveSprite, CCSprite) {
             return;
         }
         if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
-            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
-            auto it = astc_live::g_textureMeshes.find(m_pobTexture);
-            if (it == astc_live::g_textureMeshes.end()) {
+            // Snapshot immutable mesh data while holding the map lock, then
+            // release it before any GL calls. This avoids serializing sprite
+            // rendering behind texture-map lookups or other mesh draws.
+            std::shared_ptr<const std::vector<astc_live::MeshRect>> mesh;
+            {
+                std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+                auto it = astc_live::g_textureMeshes.find(m_pobTexture);
+                if (it != astc_live::g_textureMeshes.end()) mesh = it->second;
+            }
+            if (!mesh) {
                 astc_live::g_meshNoMap.fetch_add(1, std::memory_order_relaxed);
-            } else if (astc_live::drawAlphaMesh(this, it->second)) {
+                astc_live::g_meshFallbacks.fetch_add(1, std::memory_order_relaxed);
+            } else if (!astc_live::drawAlphaMesh(this, *mesh)) {
+                astc_live::g_meshFallbacks.fetch_add(1, std::memory_order_relaxed);
+            } else {
                 return;
             }
-            astc_live::g_meshFallbacks.fetch_add(1, std::memory_order_relaxed);
         }
         CCSprite::draw();
     }
@@ -732,8 +742,10 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
 
         if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
             auto mesh = astc_live::buildAlphaMesh(rgba, width, height);
+            auto immutableMesh =
+                std::make_shared<const std::vector<astc_live::MeshRect>>(std::move(mesh));
             std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
-            astc_live::g_textureMeshes[this] = std::move(mesh);
+            astc_live::g_textureMeshes[this] = std::move(immutableMesh);
         }
         astc_live::g_stats.uploaded.fetch_add(1);
         if (blockSize == 6) astc_live::g_stats.uploaded6x6.fetch_add(1);
