@@ -1,5 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCTexture2D.hpp>
+#include <Geode/modify/CCTextureCache.hpp>
+#include <Geode/cocos/platform/CCImage.h>
 #include <Geode/cocos/shaders/CCGLProgram.h>
 #include <Geode/cocos/shaders/CCShaderCache.h>
 #include <Geode/cocos/shaders/ccGLStateCache.h>
@@ -33,6 +35,8 @@ struct Stats {
     std::atomic<uint64_t> uploaded4x4{0}, uploaded6x6{0};
     std::atomic<uint64_t> rgbaFallback{0}, rgbaOriginal{0}, skippedMipmap{0}, unsupported{0};
     std::atomic<uint64_t> sourceBytes{0}, astcBytes{0}, encodeNs{0};
+    std::atomic<uint64_t> uiImageCalls{0}, uiImagePixels{0}, uiImageEstimatedBytes{0};
+    std::atomic<uint64_t> fileImageCalls{0};
 } g_stats;
 
 std::atomic<bool> g_enabled{false};
@@ -175,6 +179,10 @@ void report() {
     auto const skippedMipmap = g_stats.skippedMipmap.load();
     auto const unsupported = g_stats.unsupported.load();
     auto const elapsed = static_cast<double>(g_stats.encodeNs.load()) / 1'000'000.0;
+    auto const uiCalls = g_stats.uiImageCalls.load();
+    auto const uiPixels = g_stats.uiImagePixels.load();
+    auto const uiBytes = g_stats.uiImageEstimatedBytes.load();
+    auto const fileCalls = g_stats.fileImageCalls.load();
     log::info("[ASTC] inspected={} encoded={} uploaded={} failed={} skipped={} cache-hit={} cache-miss={} src={}B astc={}B encode={}ms",
         inspected, encoded, uploaded, failed, skipped, hits, misses, source, compressed, elapsed);
     std::ostringstream out;
@@ -189,7 +197,12 @@ void report() {
         << "\nrgba_fallback=" << rgbaFallback
         << "\nrgba_original=" << rgbaOriginal
         << "\nskipped_mipmap=" << skippedMipmap
-        << "\nunsupported=" << unsupported << "\n";
+        << "\nunsupported=" << unsupported
+        << "\nui_image_success_calls=" << uiCalls
+        << "\nui_image_pixels=" << uiPixels
+        << "\nui_image_estimated_cpu_bytes=" << uiBytes
+        << "\nfile_image_add_calls=" << fileCalls
+        << "\nui_image_bytes_note=estimate from dimensions and alpha flag; addUIImage success is a VolatileTexture retention candidate, not proof of live retained bytes\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
@@ -200,6 +213,31 @@ void report() {
     }
 }
 }
+
+struct $modify(ASTCLiveTextureCache, CCTextureCache) {
+    CCTexture2D* addUIImage(CCImage* image, const char* key) {
+        auto* texture = CCTextureCache::addUIImage(image, key);
+        if (texture && image) {
+            auto const width = static_cast<uint64_t>(image->getWidth());
+            auto const height = static_cast<uint64_t>(image->getHeight());
+            auto const componentBytes = static_cast<uint64_t>(
+                (image->getBitsPerComponent() + 7) / 8);
+            auto const channels = image->hasAlpha() ? 4ull : 3ull;
+            auto const pixels = width * height;
+            auto const estimatedBytes = pixels * componentBytes * channels;
+            astc_live::g_stats.uiImageCalls.fetch_add(1);
+            astc_live::g_stats.uiImagePixels.fetch_add(pixels);
+            astc_live::g_stats.uiImageEstimatedBytes.fetch_add(estimatedBytes);
+        }
+        return texture;
+    }
+
+    CCTexture2D* addImage(const char* fileImage, bool skipSuffix) {
+        auto* texture = CCTextureCache::addImage(fileImage, skipSuffix);
+        if (texture) astc_live::g_stats.fileImageCalls.fetch_add(1);
+        return texture;
+    }
+};
 
 struct $modify(ASTCLiveTexture2D, CCTexture2D) {
     bool initWithData(const void* data, CCTexture2DPixelFormat format,
