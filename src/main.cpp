@@ -1165,14 +1165,14 @@ namespace {
                 auto const simpleScaleBlit = aaScale <= 1.f &&
                     (config.upscaling == UpscaleMethod::Nearest ||
                      config.upscaling == UpscaleMethod::Bilinear);
-#ifdef GEODE_IS_ANDROID
                 using BlitFramebufferFn = void (GL_APIENTRY *)(
                     GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum
                 );
+#ifdef GEODE_IS_ANDROID
                 static auto const blitFramebuffer =
                     reinterpret_cast<BlitFramebufferFn>(eglGetProcAddress("glBlitFramebuffer"));
 #else
-                BlitFramebufferFn blitFramebuffer = nullptr;
+                auto const blitFramebuffer = static_cast<BlitFramebufferFn>(nullptr);
 #endif
                 if (simpleScaleBlit && blitFramebuffer) {
                     glBindFramebuffer(static_cast<GLenum>(0x8CA8),
