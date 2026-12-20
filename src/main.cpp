@@ -2497,9 +2497,13 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
         captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed) &&
             g_upscaleMethod.load(std::memory_order_relaxed) != UpscaleMethod::ArmAsr;
 #endif
+        auto const selectedUpscaler = g_upscaleMethod.load(std::memory_order_relaxed);
+        // Arm ASR caches a context-creation failure for the current dimensions.
+        // Do not keep building motion/depth sidecars when no ASR dispatch can
+        // consume them; retry automatically after a resize/reset clears failure.
         bool const captureDepthFrame =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr;
+            selectedUpscaler == UpscaleMethod::Sgsr2 ||
+            (selectedUpscaler == UpscaleMethod::ArmAsr && !g_armAsrRuntime.failed());
         if (isRunningScene && g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr) {
             auto const sceneToken = director->getRunningScene();
             if (sceneToken != g_armAsrSceneToken) {
