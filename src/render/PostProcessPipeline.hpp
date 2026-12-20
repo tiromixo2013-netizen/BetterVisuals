@@ -30,6 +30,10 @@ namespace bv::render {
         void reset();
 
         GLuint currentTexture() const;
+        // Read-only diagnostics for the shared scene-capture topology.
+        GLuint sceneFramebuffer() const { return m_framebuffers[0]; }
+        GLuint pingPongFramebuffer() const { return m_framebuffers[1]; }
+        bool usesPingPong() const { return m_needsPingPong && m_framebuffers[1] != 0; }
         // Actual depth-stencil attachment written by the game's scene draw.
         GLuint sceneDepthTexture() const { return m_depthStencilTexture; }
 
