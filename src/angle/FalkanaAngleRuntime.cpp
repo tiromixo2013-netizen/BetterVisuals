@@ -2011,6 +2011,12 @@ $on_mod(Loaded) {
     log::info("BETTERVISUALS_ANGLE startup enabled={} backend=VULKAN device=HARDWARE validation_layers=OFF policy=GLTHREAD_ONLY",
         angleEnabled ? "yes" : "no");
     if (!angleEnabled) {
+        // GLES-only preflight: observe the real system EGL window-surface
+        // creation without changing ANativeWindow geometry, EGL arguments,
+        // context routing, or the game's GLES dispatch.
+        const bool windowObserverReady = installEglCreateWindowSurfaceObserver();
+        log::info("[RenderScale][SurfaceProbe] status={} mode=PASS_THROUGH_ONLY geometry_change=DISABLED angle=DISABLED",
+            windowObserverReady ? "ARMED" : "UNAVAILABLE");
         log::info("BETTERVISUALS_ANGLE status=DISABLED system_gles=UNCHANGED");
         return;
     }
