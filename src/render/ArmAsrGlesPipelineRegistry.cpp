@@ -16,6 +16,49 @@ using namespace geode::prelude;
 
 namespace {
 
+std::string shaderErrorContext(std::string_view source, std::string_view infoLog) {
+    std::string context;
+    std::size_t search = 0;
+    while ((search = infoLog.find("ERROR: 0:", search)) != std::string_view::npos) {
+        search += 9;
+        std::size_t numberEnd = search;
+        while (numberEnd < infoLog.size() &&
+               infoLog[numberEnd] >= '0' && infoLog[numberEnd] <= '9') ++numberEnd;
+        if (numberEnd == search) continue;
+        std::size_t targetLine = 0;
+        for (std::size_t i = search; i < numberEnd; ++i)
+            targetLine = targetLine * 10 + static_cast<std::size_t>(infoLog[i] - '0');
+        if (targetLine == 0) continue;
+
+        std::size_t lineStart = 0;
+        std::size_t currentLine = 1;
+        while (currentLine < targetLine && lineStart < source.size()) {
+            const auto next = source.find('\n', lineStart);
+            if (next == std::string_view::npos) break;
+            lineStart = next + 1;
+            ++currentLine;
+        }
+        const auto firstLine = targetLine > 2 ? targetLine - 2 : 1;
+        while (currentLine > firstLine && lineStart > 0) {
+            const auto previous = source.rfind('\n', lineStart - 2);
+            lineStart = previous == std::string_view::npos ? 0 : previous + 1;
+            --currentLine;
+        }
+        const auto lastLine = targetLine + 2;
+        for (; currentLine <= lastLine && lineStart < source.size(); ++currentLine) {
+            const auto lineEnd = source.find('\n', lineStart);
+            context += std::to_string(currentLine) + ": ";
+            context.append(source.substr(lineStart,
+                lineEnd == std::string_view::npos ? source.size() - lineStart : lineEnd - lineStart));
+            context += "\n";
+            if (lineEnd == std::string_view::npos) break;
+            lineStart = lineEnd + 1;
+        }
+        if (context.size() > 5000) break;
+    }
+    return context;
+}
+
 GLuint compileStage(GLenum type, std::string_view source) {
     if (source.empty()) return 0;
     GLuint shader = glCreateShader(type);
@@ -36,9 +79,12 @@ GLuint compileStage(GLenum type, std::string_view source) {
             glGetShaderInfoLog(shader, infoLength, &written, infoLog.data());
             if (written >= 0) infoLog.resize(static_cast<std::size_t>(written));
         }
+        auto const sourceContext = shaderErrorContext(source, infoLog);
         log::error("[Arm ASR][GLES shader] compile failed: stage={} sourceBytes={} info={}",
             static_cast<unsigned int>(type), source.size(),
             infoLog.empty() ? "<driver returned no shader log>" : infoLog);
+        if (!sourceContext.empty())
+            log::error("[Arm ASR][GLES shader] source context:\n{}", sourceContext);
         glDeleteShader(shader);
         return 0;
     }
