@@ -600,6 +600,8 @@ void report() {
 }
 }
 
+namespace astc_live {
+
 // Batch atlas renderer: expand all eligible quads into one triangle stream.
 // This keeps one GL draw call for the whole atlas. Any unsupported UV layout
 // falls back for the ENTIRE batch, preserving Cocos' original ordering/state.
@@ -686,6 +688,8 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
     g_batchMeshVertices.fetch_add(vertices.size(), std::memory_order_relaxed);
     return true;
 }
+
+} // namespace astc_live
 
 // Skip only the sprite's own quad when it is far outside the viewport.
  // CCNode::visit and update/child traversal remain untouched.
