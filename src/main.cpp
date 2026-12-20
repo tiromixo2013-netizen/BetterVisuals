@@ -994,8 +994,13 @@ namespace {
         auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
             config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        GLint maxTextureSize = 0;
-        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+        // GL_MAX_TEXTURE_SIZE is immutable for the lifetime of a GLES context.
+        // Do not issue a driver query every rendered frame.
+        static GLint cachedMaxTextureSize = 0;
+        if (cachedMaxTextureSize <= 0) {
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
+        }
+        GLint const maxTextureSize = cachedMaxTextureSize;
         if (maxTextureSize <= 0) {
             visitNext();
             return;
