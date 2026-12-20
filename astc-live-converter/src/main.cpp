@@ -28,6 +28,7 @@ struct Stats {
     std::atomic<uint64_t> inspected{0}, encoded{0}, uploaded{0}, failed{0}, skipped{0};
     std::atomic<uint64_t> cacheHits{0}, cacheMisses{0};
     std::atomic<uint64_t> uploaded4x4{0}, uploaded6x6{0};
+    std::atomic<uint64_t> rgbaFallback{0}, rgbaOriginal{0}, skippedMipmap{0}, unsupported{0};
     std::atomic<uint64_t> sourceBytes{0}, astcBytes{0}, encodeNs{0};
 } g_stats;
 
@@ -166,6 +167,10 @@ void report() {
     auto const compressed = g_stats.astcBytes.load();
     auto const uploaded4 = g_stats.uploaded4x4.load();
     auto const uploaded6 = g_stats.uploaded6x6.load();
+    auto const rgbaFallback = g_stats.rgbaFallback.load();
+    auto const rgbaOriginal = g_stats.rgbaOriginal.load();
+    auto const skippedMipmap = g_stats.skippedMipmap.load();
+    auto const unsupported = g_stats.unsupported.load();
     auto const elapsed = static_cast<double>(g_stats.encodeNs.load()) / 1'000'000.0;
     log::info("[ASTC] inspected={} encoded={} uploaded={} failed={} skipped={} cache-hit={} cache-miss={} src={}B astc={}B encode={}ms",
         inspected, encoded, uploaded, failed, skipped, hits, misses, source, compressed, elapsed);
@@ -176,7 +181,12 @@ void report() {
         << "\nskipped=" << skipped << "\ncache_hits=" << hits
         << "\ncache_misses=" << misses << "\nsource_bytes=" << source
         << "\nastc_bytes=" << compressed << "\nencode_ms=" << elapsed
-        << "\nuploaded_4x4=" << uploaded4 << "\nuploaded_6x6=" << uploaded6 << "\n";
+        << "\nuploaded_4x4=" << uploaded4 << "\nuploaded_6x6=" << uploaded6
+        << "\nastc_uploaded=" << uploaded
+        << "\nrgba_fallback=" << rgbaFallback
+        << "\nrgba_original=" << rgbaOriginal
+        << "\nskipped_mipmap=" << skippedMipmap
+        << "\nunsupported=" << unsupported << "\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
@@ -196,16 +206,31 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
         bool const ok = CCTexture2D::initWithData(data, format, width, height, contentSize);
         if (!ok || !data || !astc_live::g_enabled.load(std::memory_order_acquire)) return ok;
 
-        if (format != kCCTexture2DPixelFormat_RGBA8888 || !width || !height ||
-            static_cast<uint64_t>(width) * height > astc_live::kMaxPixels ||
-            this->hasMipmaps() || !astc_live::astcSupported()) {
+        if (this->hasMipmaps()) {
             astc_live::g_stats.skipped.fetch_add(1);
+            astc_live::g_stats.skippedMipmap.fetch_add(1);
+            astc_live::g_stats.rgbaOriginal.fetch_add(1);
+            return ok;
+        }
+        if (format != kCCTexture2DPixelFormat_RGBA8888 || !width || !height ||
+            static_cast<uint64_t>(width) * height > astc_live::kMaxPixels) {
+            astc_live::g_stats.skipped.fetch_add(1);
+            astc_live::g_stats.unsupported.fetch_add(1);
+            astc_live::g_stats.rgbaOriginal.fetch_add(1);
+            return ok;
+        }
+        if (!astc_live::astcSupported()) {
+            astc_live::g_stats.skipped.fetch_add(1);
+            astc_live::g_stats.unsupported.fetch_add(1);
+            astc_live::g_stats.rgbaOriginal.fetch_add(1);
             return ok;
         }
 
         bool expected = false;
         if (!astc_live::g_workerBusy.compare_exchange_strong(expected, true)) {
             astc_live::g_stats.skipped.fetch_add(1);
+            astc_live::g_stats.rgbaFallback.fetch_add(1);
+            astc_live::g_stats.rgbaOriginal.fetch_add(1);
             return ok;
         }
 
@@ -234,6 +259,8 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 astc_live::g_stats.encodeNs.fetch_add(elapsed);
                 if (!encoded) {
                     astc_live::g_stats.failed.fetch_add(1);
+                    astc_live::g_stats.rgbaFallback.fetch_add(1);
+                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
                     astc_live::g_workerBusy.store(false);
                     return;
                 }
@@ -248,9 +275,17 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
 
             geode::queueInMainThread([retained = std::move(retained), astc = std::move(astc),
                                       width, height, blockSize]() mutable {
-                if (!astc_live::g_enabled.load(std::memory_order_acquire) ||
-                    !retained || !astc_live::astcSupported()) {
+                if (!astc_live::g_enabled.load(std::memory_order_acquire) || !retained) {
                     astc_live::g_stats.skipped.fetch_add(1);
+                    astc_live::g_stats.rgbaFallback.fetch_add(1);
+                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
+                    astc_live::g_workerBusy.store(false);
+                    return;
+                }
+                if (!astc_live::astcSupported()) {
+                    astc_live::g_stats.skipped.fetch_add(1);
+                    astc_live::g_stats.unsupported.fetch_add(1);
+                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
                     astc_live::g_workerBusy.store(false);
                     return;
                 }
@@ -278,6 +313,8 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                     // do not allocate another full-size RGBA upload/copy here.
                     glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
                     astc_live::g_stats.failed.fetch_add(1);
+                    astc_live::g_stats.rgbaFallback.fetch_add(1);
+                    astc_live::g_stats.rgbaOriginal.fetch_add(1);
                     log::warn("[ASTC] Compressed upload failed (GL error {}); keeping original RGBA texture.", error);
                 }
                 astc_live::g_workerBusy.store(false);
