@@ -46,7 +46,14 @@
       "description": "Skips only the sprite's own draw when its transformed bounds are more than 256 points outside the viewport. Updates, children, physics, collisions, and nearby effects remain untouched.",
       "default": false
     },
-    "alpha-mesh-probe-enabled": {\n      "type": "bool",\n      "name": "Measure alpha mesh candidates",\n      "description": "Builds conservative 8x8 occupied-tile rectangle candidates for reporting only. No GPU draw calls or sprite geometry are changed.",\n      "default": false,\n      "enable-if": "enabled"\n    },\n    "alpha-probe-enabled": {
+    "alpha-mesh-probe-enabled": {
+      "type": "bool",
+      "name": "Measure alpha mesh candidates",
+      "description": "Builds conservative 8x8 occupied-tile rectangle candidates for reporting only. No GPU draw calls or sprite geometry are changed.",
+      "default": false,
+      "enable-if": "enabled"
+    },
+    "alpha-probe-enabled": {
       "type": "bool",
       "name": "Measure alpha-silhouette potential",
       "description": "Diagnostic-only scan of RGBA textures. Reports fully transparent pixels, visible bounds, and empty 8x8 tiles. Does not change rendering or build meshes.",
