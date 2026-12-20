@@ -63,13 +63,12 @@ def main() -> None:
     assert "g_renderScaleRenderer.apply(sourceTexture" in main_cpp
     # Plain Render Scale uses a direct GLES framebuffer blit instead of a
     # shader program + fullscreen quad. Real upscalers retain their own passes.
-    assert "auto const simpleScaleBlit = aaScale <= 1.f" in main_cpp
+    assert "auto const simpleScaleBlit = !needsDownsample" in main_cpp
     assert "g_postProcessPipeline.currentFramebuffer()" in main_cpp
-    assert 'eglGetProcAddress("glBlitFramebuffer")' in main_cpp
-    assert "static_cast<GLenum>(0x8CA8)" in main_cpp
-    assert "static_cast<GLenum>(0x8CA9)" in main_cpp
-    assert "simpleScaleBlit && blitFramebuffer" in main_cpp
-    assert "(config.upscaling == UpscaleMethod::Bilinear || needsDownsample)" in main_cpp
+    assert "glBindFramebuffer(GL_READ_FRAMEBUFFER" in main_cpp
+    assert "glBindFramebuffer(GL_DRAW_FRAMEBUFFER, callerTarget.framebuffer)" in main_cpp
+    assert "glBlitFramebuffer(" in main_cpp
+    assert "config.upscaling == UpscaleMethod::Bilinear ? GL_LINEAR : GL_NEAREST" in main_cpp
     assert "currentFramebuffer() const { return m_framebuffers[m_currentIndex]; }" in pipeline_h
 
     # The scene is sampled from the shared capture texture and presented to
