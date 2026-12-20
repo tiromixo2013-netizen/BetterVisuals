@@ -2,27 +2,28 @@
 
 #include "ArmAsrFfxmResourceBridge.hpp"
 #include "ArmAsrGlesFragmentExecutor.hpp"
+#include "ArmAsrGlesComputeBinder.hpp"
 #include "ArmAsrGlesJobExecutor.hpp"
 #include "ArmAsrGlesJobScheduler.hpp"
+#include "ArmAsrGlesPipelineRegistry.hpp"
 #include "ArmAsrGlesTransferExecutor.hpp"
 #include "../../third_party/ArmASR/include/host/ffxm_interface.h"
 
 namespace bv::render {
 
-// FFXM callback table and GLES resource/job bridge. Pipeline creation deliberately
-// fails closed until the official GLES 3.2 shader permutation catalog is supplied.
+// FFXM callback table and GLES resource/job bridge for the supported FSR2 pass catalog.
 class ArmAsrGlesBackend final {
 public:
-    ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi,
-                      ArmAsrGlesFragmentApi fragmentApi,
-                      void* computeUserData = nullptr,
-                      void* fragmentUserData = nullptr);
+    explicit ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi = {});
 
     ArmAsrGlesBackend(const ArmAsrGlesBackend&) = delete;
     ArmAsrGlesBackend& operator=(const ArmAsrGlesBackend&) = delete;
 
     bool initialize(arm::FfxmInterface& interface);
     void reset();
+    void beginDispatch() { m_lastExecutionSucceeded = true; }
+    bool lastExecutionSucceeded() const { return m_lastExecutionSucceeded; }
+    GLuint programForPipeline(const arm::FfxmPipelineState& pipeline) const;
 
 private:
     static ArmAsrGlesBackend* self(arm::FfxmInterface*);
@@ -42,20 +43,26 @@ private:
     static arm::FfxmErrorCode scheduleJob(arm::FfxmInterface*, const arm::FfxmGpuJobDescription*);
     static arm::FfxmErrorCode executeJobs(arm::FfxmInterface*, arm::FfxmCommandList);
     static bool executeFragment(const arm::FfxmFragmentJobDescription&, void*);
+    static GLuint resolveComputeProgram(const arm::FfxmPipelineState&, void*);
+    static GLuint resolveFragmentProgram(const arm::FfxmPipelineState&, void*);
+    static bool bindComputeResources(const arm::FfxmComputeJobDescription&, GLuint, void*);
+    static bool bindFragmentResources(const arm::FfxmFragmentJobDescription&, GLuint, void*);
+    static void restoreBoundResources(void*);
     static bool executeUtility(const arm::FfxmGpuJobDescription&, void*);
 
     bool validContext(arm::FfxmUInt32 id) const { return m_initialized && id == 0; }
 
     arm::FfxmInterface* m_interface = nullptr;
     ArmAsrFfxmResourceBridge m_resources;
+    ArmAsrGlesPipelineRegistry m_pipelines;
+    ArmAsrGlesComputeBinder m_binder;
     ArmAsrGlesJobScheduler m_scheduler;
     ArmAsrGlesJobExecutor m_compute;
     ArmAsrGlesFragmentExecutor m_fragment;
     ArmAsrGlesTransferExecutor m_transfer;
     ArmAsrGlesJobExecutor::SchedulerContext m_schedulerContext{};
-    void* m_computeUserData = nullptr;
-    void* m_fragmentUserData = nullptr;
     bool m_initialized = false;
+    bool m_lastExecutionSucceeded = true;
 };
 
 } // namespace bv::render

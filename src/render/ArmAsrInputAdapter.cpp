@@ -68,7 +68,11 @@ namespace bv::render {
 bool ArmAsrInputAdapter::prepare() {
     if (m_attempted) return m_depthProgram && m_motionProgram && m_reactiveProgram;
     m_attempted = true;
+#ifdef __ANDROID__
     if (!probeArmAsrGlesCapabilities().supportsAsrGles32()) return false;
+#else
+    return false;
+#endif
     GlStateGuard state;
     std::array<std::string_view, 1> vertex{kVertex};
     std::array<std::string_view, 1> depth{kDepthFragment};

@@ -1,10 +1,12 @@
 #include "ArmAsrFfxmResourceBridge.hpp"
 
 #include "Gl.hpp"
+#include "GlStateGuard.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <vector>
 
 #ifndef GL_RGBA32F
 #define GL_RGBA32F 0x8814
@@ -24,8 +26,17 @@
 #ifndef GL_R8UI
 #define GL_R8UI 0x8232
 #endif
+#ifndef GL_RGBA8
+#define GL_RGBA8 0x8058
+#endif
 #ifndef GL_RED_INTEGER
 #define GL_RED_INTEGER 0x8D94
+#endif
+#ifndef GL_UNIFORM_BUFFER_BINDING
+#define GL_UNIFORM_BUFFER_BINDING 0x8A28
+#endif
+#ifndef GL_SHADER_STORAGE_BUFFER_BINDING
+#define GL_SHADER_STORAGE_BUFFER_BINDING 0x90D3
 #endif
 
 namespace bv::render {
@@ -39,6 +50,9 @@ bool ArmAsrFfxmResourceBridge::convertFormat(
             out.internalFormat = GL_RGBA32F; out.format = GL_RGBA; out.type = GL_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R16G16B16A16_FLOAT:
             out.internalFormat = GL_RGBA16F; out.format = GL_RGBA; out.type = GL_HALF_FLOAT; return true;
+        case arm::FFXM_SURFACE_FORMAT_R11G11B10_FLOAT:
+            // GLES fallback for FSR2 Balanced/Performance internal color targets.
+            out.internalFormat = GL_RGBA16F; out.format = GL_RGBA; out.type = GL_HALF_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R32G32_FLOAT:
             out.internalFormat = GL_RG32F; out.format = GL_RG; out.type = GL_FLOAT; return true;
         case arm::FFXM_SURFACE_FORMAT_R16G16_FLOAT:
@@ -48,6 +62,10 @@ bool ArmAsrFfxmResourceBridge::convertFormat(
                 out.internalFormat = GL_RG16F; out.format = GL_RG; out.type = GL_HALF_FLOAT;
             }
             return true;
+        case arm::FFXM_SURFACE_FORMAT_R16_SNORM:
+            out.internalFormat = GL_R32F; out.format = GL_RED; out.type = GL_FLOAT; return true;
+        case arm::FFXM_SURFACE_FORMAT_R8G8_UNORM:
+            out.internalFormat = GL_RGBA8; out.format = GL_RGBA; out.type = GL_UNSIGNED_BYTE; return true;
         case arm::FFXM_SURFACE_FORMAT_R16_FLOAT:
             if (applyGlesWorkarounds) {
                 out.internalFormat = GL_R32F; out.format = GL_RED; out.type = GL_FLOAT;
@@ -119,6 +137,85 @@ bool ArmAsrFfxmResourceBridge::createResource(
     auto const handle = m_registry.create(desc);
     if (!handle || handle > static_cast<ArmAsrResourceHandle>(
             std::numeric_limits<int32_t>::max())) return false;
+
+    // FSR2 creates several immutable lookup/default resources with CPU data.
+    // Upload those once at context creation; silently dropping them makes the
+    // context appear initialized while its LUTs and atomic counter are invalid.
+    if (description.initDataSize || description.initData) {
+        if (!description.initData || !description.initDataSize) {
+            m_registry.destroy(handle);
+            return false;
+        }
+        auto const* resource = m_registry.find(handle);
+        if (!resource) {
+            m_registry.destroy(handle);
+            return false;
+        }
+        bool uploaded = false;
+        if (desc.kind == ArmAsrResourceKind::Buffer) {
+            GLint previous = 0;
+            GLenum bindingQuery = desc.bufferTarget == GL_SHADER_STORAGE_BUFFER
+                ? GL_SHADER_STORAGE_BUFFER_BINDING : GL_UNIFORM_BUFFER_BINDING;
+            glGetIntegerv(bindingQuery, &previous);
+            glBindBuffer(desc.bufferTarget, resource->object);
+            if (description.initDataSize <= static_cast<uint32_t>(desc.bufferSize)) {
+                glBufferSubData(desc.bufferTarget, 0, description.initDataSize, description.initData);
+                uploaded = glGetError() == GL_NO_ERROR;
+            }
+            glBindBuffer(desc.bufferTarget, static_cast<GLuint>(previous));
+        }
+        else {
+            GlStateGuard state;
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, resource->object);
+            const auto pixels = static_cast<std::size_t>(desc.width) *
+                static_cast<std::size_t>(desc.height);
+            if (description.resourceDescription.format == arm::FFXM_SURFACE_FORMAT_R16_SNORM &&
+                description.initDataSize == pixels * sizeof(int16_t)) {
+                auto const* input = static_cast<const int16_t*>(description.initData);
+                std::vector<float> converted(pixels);
+                for (std::size_t i = 0; i < pixels; ++i)
+                    converted[i] = std::max(-1.f, static_cast<float>(input[i]) / 32767.f);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, desc.width, desc.height,
+                    GL_RED, GL_FLOAT, converted.data());
+            }
+            else if (description.resourceDescription.format == arm::FFXM_SURFACE_FORMAT_R8_UNORM &&
+                description.initDataSize == pixels) {
+                auto const* input = static_cast<const uint8_t*>(description.initData);
+                std::vector<float> converted(pixels);
+                for (std::size_t i = 0; i < pixels; ++i)
+                    converted[i] = static_cast<float>(input[i]) / 255.f;
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, desc.width, desc.height,
+                    GL_RED, GL_FLOAT, converted.data());
+            }
+            else if (description.resourceDescription.format == arm::FFXM_SURFACE_FORMAT_R32_UINT &&
+                description.initDataSize == pixels * sizeof(uint32_t)) {
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, desc.width, desc.height,
+                    GL_RED_INTEGER, GL_UNSIGNED_INT, description.initData);
+            }
+            else if (description.resourceDescription.format == arm::FFXM_SURFACE_FORMAT_R32G32_FLOAT &&
+                description.initDataSize == pixels * 2u * sizeof(float)) {
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, desc.width, desc.height,
+                    GL_RG, GL_FLOAT, description.initData);
+            }
+            else if (description.resourceDescription.format == arm::FFXM_SURFACE_FORMAT_R32_FLOAT &&
+                description.initDataSize == pixels * sizeof(float)) {
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, desc.width, desc.height,
+                    GL_RED, GL_FLOAT, description.initData);
+            }
+            else {
+                glBindTexture(GL_TEXTURE_2D, 0);
+                m_registry.destroy(handle);
+                return false;
+            }
+            uploaded = glGetError() == GL_NO_ERROR;
+        }
+        if (!uploaded) {
+            m_registry.destroy(handle);
+            return false;
+        }
+    }
+
     m_descriptions.emplace(handle, description.resourceDescription);
     outResource.internalIndex = static_cast<int32_t>(handle);
     return true;

@@ -9,6 +9,42 @@
 #include <cstddef>
 #include <string_view>
 
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#endif
+
+#ifndef GL_R32F
+#define GL_R32F 0x822E
+#endif
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
+#ifndef GL_COLOR_ATTACHMENT1
+#define GL_COLOR_ATTACHMENT1 0x8CE1
+#endif
+#ifndef GL_COLOR
+#define GL_COLOR 0x1800
+#endif
+#ifndef GL_MAX_DRAW_BUFFERS
+#define GL_MAX_DRAW_BUFFERS 0x8824
+#endif
+#ifndef GL_MAX_COLOR_ATTACHMENTS
+#define GL_MAX_COLOR_ATTACHMENTS 0x8CDF
+#endif
+
+#ifdef __ANDROID__
+namespace {
+using DrawBuffersProc = void (GL_APIENTRYP)(GLsizei, const GLenum*);
+using ClearBufferfvProc = void (GL_APIENTRYP)(GLenum, GLint, const GLfloat*);
+DrawBuffersProc resolveDrawBuffers() {
+    return reinterpret_cast<DrawBuffersProc>(eglGetProcAddress("glDrawBuffers"));
+}
+ClearBufferfvProc resolveClearBufferfv() {
+    return reinterpret_cast<ClearBufferfvProc>(eglGetProcAddress("glClearBufferfv"));
+}
+}
+#endif
+
 using namespace geode::prelude;
 
 namespace {
@@ -37,11 +73,13 @@ in highp vec2 v_uv;
 in highp float v_depth;
 in highp float v_alpha;
 layout(location = 0) out vec4 outColor;
+layout(location = 1) out float outDepth;
 void main() {
     float coverage = texture(u_sprite, v_uv).a * v_alpha;
     if (coverage <= 0.01) discard;
     float reactive = (coverage < 0.99) ? coverage : 0.0;
     outColor = vec4(reactive, 0.0, 0.0, 1.0);
+    outDepth = clamp(v_depth, 0.0, 1.0);
     gl_FragDepth = clamp(v_depth, 0.0, 1.0);
 }
 )glsl";
@@ -81,7 +119,7 @@ void restoreAttribute(GLuint index, AttributeState const& state) {
 namespace bv::render {
 
 bool DepthProxyRenderer::initialize() {
-    if (m_program && m_vbo && m_depthStencilTexture && m_colorTexture && m_framebuffer) return true;
+    if (m_program && m_vbo && m_depthStencilTexture && m_colorTexture && m_fsrDepthTexture && m_framebuffer) return true;
 
     std::array<std::string_view, 1> vertex{kVertex};
     std::array<std::string_view, 1> fragment{kFragment};
@@ -93,8 +131,9 @@ bool DepthProxyRenderer::initialize() {
     glGenBuffers(1, &m_vbo);
     glGenTextures(1, &m_depthStencilTexture);
     glGenTextures(1, &m_colorTexture);
+    glGenTextures(1, &m_fsrDepthTexture);
     glGenFramebuffers(1, &m_framebuffer);
-    if (!m_vbo || !m_depthStencilTexture || !m_colorTexture || !m_framebuffer) {
+    if (!m_vbo || !m_depthStencilTexture || !m_colorTexture || !m_fsrDepthTexture || !m_framebuffer) {
         destroy();
         return false;
     }
@@ -125,12 +164,60 @@ bool DepthProxyRenderer::resize(GLsizei width, GLsizei height) {
         GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
     if (glGetError() != GL_NO_ERROR) return false;
 
+    bool fsrDepthAllocated = false;
+#ifdef __ANDROID__
+    auto const drawBuffersProc = resolveDrawBuffers();
+    auto const clearBufferfvProc = resolveClearBufferfv();
+    GLint maxDrawBuffers = 0;
+    GLint maxColorAttachments = 0;
+    while (glGetError() != GL_NO_ERROR) {}
+    if (drawBuffersProc && clearBufferfvProc) {
+        glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
+        glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &maxColorAttachments);
+    }
+    auto const capabilityQueryError = glGetError();
+    while (glGetError() != GL_NO_ERROR) {}
+    bool const mrtSupported = capabilityQueryError == GL_NO_ERROR &&
+        maxDrawBuffers >= 2 && maxColorAttachments >= 2;
+    if (drawBuffersProc && clearBufferfvProc && mrtSupported) {
+        glBindTexture(GL_TEXTURE_2D, m_fsrDepthTexture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, width, height, 0,
+            GL_RED, GL_FLOAT, nullptr);
+        fsrDepthAllocated = glGetError() == GL_NO_ERROR;
+    }
+#endif
+
     glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
         GL_TEXTURE_2D, m_colorTexture, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
         GL_TEXTURE_2D, m_depthStencilTexture, 0);
-    auto const status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    GLenum drawBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+#ifdef __ANDROID__
+    if (drawBuffersProc) {
+        // Detach any stale R32F target before reallocating or falling back.
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+            GL_TEXTURE_2D, 0, 0);
+        drawBuffersProc(1, drawBuffers);
+    }
+    if (fsrDepthAllocated && drawBuffersProc) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+            GL_TEXTURE_2D, m_fsrDepthTexture, 0);
+        drawBuffersProc(2, drawBuffers);
+    }
+#endif
+    auto status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    m_fsrDepthValid = fsrDepthAllocated && status == GL_FRAMEBUFFER_COMPLETE;
+#ifdef __ANDROID__
+    if (!m_fsrDepthValid && drawBuffersProc) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+            GL_TEXTURE_2D, 0, 0);
+        drawBuffersProc(1, drawBuffers);
+        status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    }
+#endif
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         log::warn("[Depth proxy] D24S8 framebuffer unavailable ({:#x})", status);
         return false;
@@ -147,10 +234,8 @@ bool DepthProxyRenderer::render(
     m_isGeometricDepth = false;
     if (width <= 0 || height <= 0) return false;
 
-    std::vector<DepthProxyHistory::GpuVertex> vertices;
-    std::vector<DepthProxyHistory::DrawSpan> spans;
     bool hasGeometricDepth = false;
-    bool const hasGeometry = history.appendGpuData(vertices, spans, hasGeometricDepth);
+    bool const hasGeometry = history.appendGpuData(m_vertices, m_spans, hasGeometricDepth);
     m_isGeometricDepth = hasGeometry && hasGeometricDepth;
 
     GlStateGuard state;
@@ -184,6 +269,15 @@ bool DepthProxyRenderer::render(
     glClearDepthf(1.f);
     glStencilMask(~0u);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+#ifdef __ANDROID__
+    if (m_fsrDepthValid) {
+        constexpr GLfloat farDepth = 1.f;
+        if (auto const clearBufferfvProc = resolveClearBufferfv())
+            clearBufferfvProc(GL_COLOR, 1, &farDepth);
+        else
+            m_fsrDepthValid = false;
+    }
+#endif
     glClearDepthf(previousDepthClear);
 
     // A scene with no textured sprites still has a valid far-depth input.
@@ -196,9 +290,14 @@ bool DepthProxyRenderer::render(
     }
 
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-    glBufferData(GL_ARRAY_BUFFER,
-        static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])),
-        vertices.data(), GL_STREAM_DRAW);
+    auto const uploadBytes = static_cast<GLsizeiptr>(m_vertices.size() * sizeof(m_vertices[0]));
+    // Allocate or grow VBO storage only when required; upload current frame data in-place.
+    if (uploadBytes > m_vboCapacityBytes) {
+        auto const grownCapacity = std::max<GLsizeiptr>(uploadBytes, m_vboCapacityBytes * 2);
+        glBufferData(GL_ARRAY_BUFFER, grownCapacity, nullptr, GL_STREAM_DRAW);
+        m_vboCapacityBytes = grownCapacity;
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, uploadBytes, m_vertices.data());
     glUseProgram(m_program);
     glUniform1i(m_spriteUniform, 0);
 
@@ -217,7 +316,7 @@ bool DepthProxyRenderer::render(
         reinterpret_cast<void*>(offsetof(DepthProxyHistory::GpuVertex, alpha)));
 
     glActiveTexture(GL_TEXTURE0);
-    for (auto const& span : spans) {
+    for (auto const& span : m_spans) {
         glBindTexture(GL_TEXTURE_2D, span.texture);
         glDrawArrays(GL_TRIANGLES, span.first, span.count);
     }
@@ -235,12 +334,17 @@ void DepthProxyRenderer::destroy() {
     if (m_vbo) glDeleteBuffers(1, &m_vbo);
     if (m_depthStencilTexture) glDeleteTextures(1, &m_depthStencilTexture);
     if (m_colorTexture) glDeleteTextures(1, &m_colorTexture);
+    if (m_fsrDepthTexture) glDeleteTextures(1, &m_fsrDepthTexture);
     if (m_framebuffer) glDeleteFramebuffers(1, &m_framebuffer);
-    m_program = m_vbo = m_depthStencilTexture = m_colorTexture = m_framebuffer = 0;
+    m_program = m_vbo = m_depthStencilTexture = m_colorTexture = m_fsrDepthTexture = m_framebuffer = 0;
     m_spriteUniform = -1;
     m_width = m_height = 0;
     m_valid = false;
     m_isGeometricDepth = false;
+    m_fsrDepthValid = false;
+    m_vertices.clear();
+    m_spans.clear();
+    m_vboCapacityBytes = 0;
 }
 
 } // namespace bv::render

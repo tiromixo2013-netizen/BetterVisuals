@@ -8,12 +8,11 @@ namespace bv::render {
     struct VertexAttributeState {
         GLint enabled = GL_FALSE;
         GLint buffer = 0;
-        GLint size = 0;
+        GLint size = 4;
         GLint stride = 0;
         GLint type = GL_FLOAT;
         GLint normalized = GL_FALSE;
         void* pointer = nullptr;
-
         bool operator==(VertexAttributeState const&) const = default;
     };
 
@@ -61,6 +60,30 @@ namespace bv::render {
         std::array<VertexAttributeState, 2> attributes = {};
 
         bool operator==(GlState const&) const = default;
+    };
+
+    struct PostProcessGlState {
+        GLint program = 0;
+        GLint activeTexture = GL_TEXTURE0;
+        std::array<GLint, 3> textures2D = {};
+        GLint arrayBuffer = 0;
+        std::array<GLboolean, 4> colorMask = {};
+        GLboolean blend = GL_FALSE;
+        GLboolean depthTest = GL_FALSE;
+        GLboolean stencilTest = GL_FALSE;
+        GLboolean scissorTest = GL_FALSE;
+        GLboolean cullFace = GL_FALSE;
+        std::array<VertexAttributeState, 2> attributes = {};
+    };
+
+    class PostProcessStateGuard final {
+    public:
+        PostProcessStateGuard();
+        ~PostProcessStateGuard();
+        PostProcessStateGuard(PostProcessStateGuard const&) = delete;
+        PostProcessStateGuard& operator=(PostProcessStateGuard const&) = delete;
+    private:
+        PostProcessGlState m_state;
     };
 
     class GlStateGuard final {

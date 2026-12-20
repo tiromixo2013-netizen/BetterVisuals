@@ -22,7 +22,8 @@ namespace bv::render {
         PostProcessPipeline(PostProcessPipeline const&) = delete;
         PostProcessPipeline& operator=(PostProcessPipeline const&) = delete;
 
-        bool prepare(GLsizei width, GLsizei height);
+        bool prepare(GLsizei width, GLsizei height, bool needPingPong = false);
+        void setTextureFiltering(bool linear);
         void beginSceneCapture();
         void bindQuad() const;
         RenderTarget nextTarget() const;
@@ -30,6 +31,11 @@ namespace bv::render {
         void reset();
 
         GLuint currentTexture() const;
+        GLuint currentFramebuffer() const { return m_framebuffers[m_currentIndex]; }
+        // Read-only diagnostics for the shared scene-capture topology.
+        GLuint sceneFramebuffer() const { return m_framebuffers[0]; }
+        GLuint pingPongFramebuffer() const { return m_framebuffers[1]; }
+        bool usesPingPong() const { return m_needsPingPong && m_framebuffers[1] != 0; }
 
     private:
         bool initialize();
@@ -38,11 +44,12 @@ namespace bv::render {
 
         std::array<GLuint, 2> m_textures = {};
         std::array<GLuint, 2> m_framebuffers = {};
-        GLuint m_depthStencilRenderbuffer = 0;
+        GLuint m_depthStencilBuffer = 0;
         FullscreenQuad m_quad;
         GLsizei m_width = 0;
         GLsizei m_height = 0;
         std::size_t m_currentIndex = 0;
+        bool m_needsPingPong = false;
     };
 
 } // namespace bv::render

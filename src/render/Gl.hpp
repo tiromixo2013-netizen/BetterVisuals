@@ -27,6 +27,30 @@ namespace bv::render::gl {
 #endif
     }
 
+    // Resolve GLES3 glClearBufferfv dynamically because Geode's shared CCGL
+    // header can expose GLES2 declarations only on Android builds.
+    // Cache the entrypoint once; the normal GLES3 path performs no state queries.
+    inline void clearColorBuffer(GLint drawBuffer, GLfloat const color[4]) {
+#if defined(BV_GL_HAS_EGL_GET_PROC_ADDRESS)
+        using ClearBufferProc = void (*)(GLenum, GLint, GLfloat const*);
+        static auto clearBuffer = reinterpret_cast<ClearBufferProc>(
+            eglGetProcAddress("glClearBufferfv")
+        );
+        if (clearBuffer) {
+            clearBuffer(static_cast<GLenum>(0x1800), drawBuffer, color);
+            return;
+        }
+#endif
+        // Compatibility fallback for platforms without EGL proc lookup or
+        // contexts that do not expose GLES3. Preserve the caller's clear color.
+        std::array<GLfloat, 4> previousClearColor = {};
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, previousClearColor.data());
+        glClearColor(color[0], color[1], color[2], color[3]);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glClearColor(previousClearColor[0], previousClearColor[1],
+            previousClearColor[2], previousClearColor[3]);
+    }
+
     inline void clearErrors() {
         while (glGetError() != GL_NO_ERROR) {}
     }

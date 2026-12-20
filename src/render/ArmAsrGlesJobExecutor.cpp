@@ -26,8 +26,6 @@ bool ArmAsrGlesJobExecutor::execute(
         compute.pipeline.srvTextureCount > FFXM_MAX_NUM_SRVS ||
         compute.pipeline.uavTextureCount > FFXM_MAX_NUM_UAVS ||
         compute.pipeline.constCount > FFXM_MAX_NUM_CONST_BUFFERS ||
-        compute.pipeline.srvBufferCount != 0 ||
-        compute.pipeline.uavBufferCount != 0 ||
         !compute.dimensions[0] || !compute.dimensions[1] || !compute.dimensions[2] ||
         compute.pipeline.descriptorSetCount != 2)
         return false;
@@ -61,6 +59,24 @@ bool ArmAsrGlesJobExecutor::execute(
         if (!resource || resource->desc.kind != ArmAsrResourceKind::Texture2D ||
             compute.uavTextureMips[i] >= static_cast<GLuint>(resource->desc.mipLevels))
             return false;
+    }
+
+    // FSR2's SPD luminance pyramid uses storage buffers for atomic
+    // coordination. The GLES binder already binds these by their reflected
+    // slot; validate every buffer handle instead of rejecting the whole pass.
+    for (GLuint i = 0; i < compute.pipeline.srvBufferCount; ++i) {
+        if (compute.pipeline.srvBufferBindings[i].bindSet != 1 ||
+            compute.pipeline.srvBufferBindings[i].bindCount != 1) return false;
+        const auto handle = static_cast<ArmAsrResourceHandle>(compute.srvBuffers[i].internalIndex);
+        const auto* resource = m_resources->find(handle);
+        if (!resource || resource->desc.kind != ArmAsrResourceKind::Buffer) return false;
+    }
+    for (GLuint i = 0; i < compute.pipeline.uavBufferCount; ++i) {
+        if (compute.pipeline.uavBufferBindings[i].bindSet != 1 ||
+            compute.pipeline.uavBufferBindings[i].bindCount != 1) return false;
+        const auto handle = static_cast<ArmAsrResourceHandle>(compute.uavBuffers[i].internalIndex);
+        const auto* resource = m_resources->find(handle);
+        if (!resource || resource->desc.kind != ArmAsrResourceKind::Buffer) return false;
     }
 
     auto const program = m_api.resolveProgram(compute.pipeline, userData);

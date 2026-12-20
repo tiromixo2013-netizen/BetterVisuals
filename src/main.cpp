@@ -1,6 +1,7 @@
 #include "render/BloomRenderer.hpp"
 #include "render/FrameInterpolationRenderer.hpp"
 #include "render/GlStateGuard.hpp"
+#include "render/Gl.hpp"
 #include "render/CpuLowOverheadCapabilities.hpp"
 #include "render/PostProcessPipeline.hpp"
 #include "render/PostProcessRenderer.hpp"
@@ -8,6 +9,7 @@
 #include "render/SmaaRenderer.hpp"
 #include "render/SgsrRenderer.hpp"
 #include "render/Sgsr2Renderer.hpp"
+#include "render/ArmAsrGlesRuntime.hpp"
 #include "render/MwsrRenderer.hpp"
 #include "render/NISRenderer.hpp"
 #include "render/MotionVectorHistory.hpp"
@@ -88,6 +90,7 @@ namespace {
         Nis,
         Sgsr,
         Sgsr2,
+        ArmAsr,
         Mwsr,
     };
 
@@ -141,6 +144,7 @@ namespace {
 
     std::atomic<AntiAliasingMethod> g_antiAliasingMethod = AntiAliasingMethod::SmaaHigh;
     std::atomic<UpscaleMethod> g_upscaleMethod = UpscaleMethod::Nearest;
+    std::atomic<bool> g_upscalingEnabled = true;
     // Zero selects Custom (Render Scale); positive values are exact shared
     // source-resolution ratios used by every upscaling method.
     std::atomic<float> g_upscaleQualityScale = 0.f;
@@ -201,6 +205,8 @@ namespace {
     std::atomic<bool> g_mwsrChroma444 = false;
     bv::render::SgsrRenderer g_sgsrRenderer;
     bv::render::Sgsr2Renderer g_sgsr2Renderer;
+    bv::render::ArmAsrGlesRuntime g_armAsrRuntime;
+    const void* g_armAsrSceneToken = nullptr;
 #ifdef GEODE_IS_ANDROID
 #endif
     bv::render::PostProcessRenderer g_casRenderer;
@@ -272,6 +278,8 @@ namespace {
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
         g_sgsr2Renderer.reset();
+        g_armAsrRuntime.reset();
+        g_armAsrSceneToken = nullptr;
         g_motionVectorSidecar.reset();
         g_depthProxyRenderer.reset();
         g_casRenderer.reset();
@@ -368,6 +376,10 @@ namespace {
             g_upscaleMethod.store(UpscaleMethod::Sgsr2, std::memory_order_relaxed);
             return;
         }
+        if (value == "Arm ASR") {
+            g_upscaleMethod.store(UpscaleMethod::ArmAsr, std::memory_order_relaxed);
+            return;
+        }
         if (value == "MWSR") {
             g_upscaleMethod.store(UpscaleMethod::Mwsr, std::memory_order_relaxed);
             return;
@@ -461,7 +473,8 @@ namespace {
             fun && g_ditheringEnabled.load(std::memory_order_relaxed),
             fun && g_vhsEnabled.load(std::memory_order_relaxed),
             fun && g_crtEnabled.load(std::memory_order_relaxed),
-            g_upscaleMethod.load(std::memory_order_relaxed),
+            g_upscalingEnabled.load(std::memory_order_relaxed) ?
+                g_upscaleMethod.load(std::memory_order_relaxed) : UpscaleMethod::Nearest,
         };
     }
 
@@ -472,7 +485,23 @@ namespace {
 
         bv::render::GlStateGuard prepareState;
         auto const& config = key.config;
-        bool prepared = g_postProcessPipeline.prepare(key.width, key.height);
+        if (config.upscaling != UpscaleMethod::ArmAsr) {
+            g_armAsrRuntime.reset();
+            g_armAsrSceneToken = nullptr;
+        }
+        bool const needsPingPong = key.config.effectCount() > (key.needsPresentation ? 0 : 1);
+        bool prepared = g_postProcessPipeline.prepare(key.width, key.height, needsPingPong);
+        if (prepared && key.needsPresentation) {
+            bool const linearSampling =
+                key.needsDownsample || config.upscaling == UpscaleMethod::Bilinear ||
+                config.upscaling == UpscaleMethod::FsrLite ||
+                config.upscaling == UpscaleMethod::UltraScaleUer ||
+                config.upscaling == UpscaleMethod::Nis ||
+                config.upscaling == UpscaleMethod::Sgsr ||
+                config.upscaling == UpscaleMethod::ArmAsr ||
+                config.upscaling == UpscaleMethod::Mwsr;
+            g_postProcessPipeline.setTextureFiltering(linearSampling);
+        }
         switch (config.aa) {
             case AntiAliasingMethod::Fxaa:
                 g_smaaRenderer.reset();
@@ -675,6 +704,23 @@ namespace {
                     log::warn("[SGSR2] Renderer unavailable during preparation; linear fallback remains active");
                 }
                 prepared = fallbackPrepared;
+            }
+            else if (config.upscaling == UpscaleMethod::ArmAsr) {
+                g_renderScaleRenderer.reset();
+                g_fsrRenderer.reset();
+                g_fsrLiteRenderer.reset();
+                g_ultraScaleUerRenderer.reset();
+                g_uerSpdRenderer.reset();
+                g_mwsrRenderer.reset();
+                g_nisRenderer.reset();
+                g_sgsrRenderer.reset();
+                g_sgsr2Renderer.reset();
+                g_ssaaRenderer.reset();
+                // Keep a spatial presenter ready while the temporal context
+                // validates GLES capabilities and its first complete input set.
+                prepared = g_renderScaleRenderer.prepare(
+                    bv::shaders::kRenderScaleShader, key.width, key.height
+                );
             }
             else if (config.upscaling == UpscaleMethod::Mwsr) {
                 g_fsrRenderer.reset();
@@ -943,20 +989,30 @@ namespace {
         // A named quality preset is an exact shared input-resolution choice.
         // Render Scale is only used for Custom, so every algorithm receives the
         // same source dimensions when the same preset is selected.
-        auto const requestedScale = presetScale > 0.f ? presetScale : configuredScale;
+        auto const upscalingEnabled = g_upscalingEnabled.load(std::memory_order_relaxed);
+        // Render Scale stays independent of the upscaler master switch.
+        // A quality preset overrides it only while upscaling is enabled.
+        auto const requestedScale = upscalingEnabled && presetScale > 0.f ?
+            presetScale : configuredScale;
         auto const usesSpatialUpscaler =
             config.upscaling == UpscaleMethod::Fsr || config.upscaling == UpscaleMethod::FsrLite ||
             config.upscaling == UpscaleMethod::UltraScaleUer || config.upscaling == UpscaleMethod::Nis ||
             config.upscaling == UpscaleMethod::Sgsr || config.upscaling == UpscaleMethod::Sgsr2 ||
-            config.upscaling == UpscaleMethod::Mwsr;
+            config.upscaling == UpscaleMethod::ArmAsr || config.upscaling == UpscaleMethod::Mwsr;
         auto const renderScale =
             std::clamp(requestedScale, 0.25f, usesSpatialUpscaler ? 1.f : 1.2f);
         // A selected spatial-upscaler quality preset owns the base resolution.
         // SSAA must not override its input size or route it through downsampling.
-        auto const aaScale = presetScale > 0.f ? 1.f : ssaaFactor(config.aa);
+        auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
+            config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        GLint maxTextureSize = 0;
-        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+        // GL_MAX_TEXTURE_SIZE is immutable for the lifetime of a GLES context.
+        // Do not issue a driver query every rendered frame.
+        static GLint cachedMaxTextureSize = 0;
+        if (cachedMaxTextureSize <= 0) {
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
+        }
+        GLint const maxTextureSize = cachedMaxTextureSize;
         if (maxTextureSize <= 0) {
             visitNext();
             return;
@@ -1006,6 +1062,17 @@ namespace {
             return;
         }
 
+        if (config.upscaling == UpscaleMethod::Sgsr) {
+            static std::atomic<bool> routeLogged = false;
+            if (!routeLogged.exchange(true, std::memory_order_relaxed)) {
+                log::info("[SGSR1][capture] caller_fbo={} capture_fbo={} capture_texture={} pingpong={} pingpong_fbo={} depth_stencil=renderbuffer input={}x{} output={}x{}",
+                    callerFramebuffer, g_postProcessPipeline.sceneFramebuffer(),
+                    g_postProcessPipeline.currentTexture(), g_postProcessPipeline.usesPingPong(),
+                    g_postProcessPipeline.pingPongFramebuffer(),
+                    internalWidth, internalHeight, width, height);
+            }
+        }
+
         bv::render::RenderTarget const callerTarget{
             static_cast<GLuint>(callerFramebuffer),
             callerViewport[0],
@@ -1024,7 +1091,40 @@ namespace {
         g_captureHeight = internalHeight;
         g_captureFullWidth = width;
         g_captureFullHeight = height;
-        visitNext();
+
+        bool armAsrJitterApplied = false;
+        if (config.upscaling == UpscaleMethod::ArmAsr) {
+            auto* director = CCDirector::get();
+            auto const sceneToken = director ? director->getRunningScene() : nullptr;
+            bool const runtimeReady = g_armAsrRuntime.prepare(
+                internalWidth, internalHeight, width, height, sceneToken);
+            // Do not jitter the first frame: it establishes valid motion/depth
+            // history. Start temporal dispatch only after both sidecars exist.
+            if (runtimeReady && director && g_motionVectorSidecar.valid() &&
+                g_depthProxyRenderer.fsrDepthTexture() != 0) {
+                float jitterX = 0.f, jitterY = 0.f;
+                if (g_armAsrRuntime.nextJitter(jitterX, jitterY)) {
+                    auto const winSize = director->getWinSize();
+                    auto const translateX = jitterX * winSize.width / internalWidth;
+                    auto const translateY = -jitterY * winSize.height / internalHeight;
+                    kmGLMatrixMode(KM_GL_MODELVIEW);
+                    kmGLPushMatrix();
+                    kmGLTranslatef(translateX, translateY, 0.f);
+                    visitNext();
+                    kmGLPopMatrix();
+                    armAsrJitterApplied = true;
+                }
+                else {
+                    visitNext();
+                }
+            }
+            else {
+                visitNext();
+            }
+        }
+        else {
+            visitNext();
+        }
         g_isSceneCaptureActive = false;
         // Generate a separate alpha-aware 2D depth proxy only when temporal
         // input capture is active. Motion-vector history is not modified.
@@ -1046,13 +1146,19 @@ namespace {
                     internalWidth, internalHeight);
             }
         }
+        // The game has finished using the capture target's depth/stencil.
+        // Upscaling samples only its color texture, so discard depth/stencil
+        // now to avoid storing tile-local attachment data on mobile GPUs.
+        bv::render::gl::discardFramebufferAttachment(
+            GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT
+        );
 #ifdef GEODE_IS_ANDROID
         g_renderGpuProfiler.endCapture();
         if (!needsPresentation) g_renderGpuProfiler.finishWithoutUpscale();
 #endif
 
         {
-            bv::render::GlStateGuard postSceneState;
+            bv::render::PostProcessStateGuard postSceneState;
             glDisable(GL_BLEND);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_STENCIL_TEST);
@@ -1072,117 +1178,117 @@ namespace {
 
             if (needsPresentation) {
                 auto const sourceTexture = g_postProcessPipeline.currentTexture();
-                glActiveTexture(GL_TEXTURE0);
-                glBindTexture(GL_TEXTURE_2D, sourceTexture);
-
-                // Texture parameters belong to the texture object, not the
-                // active texture unit. Preserve the actual values instead of
-                // assuming every render target uses GL_LINEAR.
-                GLint previousMinFilter = GL_LINEAR;
-                GLint previousMagFilter = GL_LINEAR;
-                glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &previousMinFilter);
-                glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, &previousMagFilter);
-
-                auto const linearSampling =
-                    needsDownsample || config.upscaling == UpscaleMethod::Bilinear ||
-                    config.upscaling == UpscaleMethod::FsrLite ||
-                    config.upscaling == UpscaleMethod::UltraScaleUer ||
-                    config.upscaling == UpscaleMethod::Nis ||
-                    config.upscaling == UpscaleMethod::Sgsr ||
-                    config.upscaling == UpscaleMethod::Mwsr;
-                glTexParameteri(
-                    GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linearSampling ? GL_LINEAR : GL_NEAREST
-                );
-                glTexParameteri(
-                    GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, linearSampling ? GL_LINEAR : GL_NEAREST
-                );
-                glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer);
-                glViewport(callerTarget.x, callerTarget.y, callerTarget.width, callerTarget.height);
 #ifdef GEODE_IS_ANDROID
                 g_renderGpuProfiler.beginUpscale();
 #endif
-                if (needsDownsample) {
-                    g_ssaaRenderer.apply(sourceTexture);
-                }
-                else if (config.upscaling == UpscaleMethod::Fsr) {
-                    g_fsrRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
-                }
-                else if (config.upscaling == UpscaleMethod::FsrLite) {
-                    g_fsrLiteRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
-                }
-                else if (config.upscaling == UpscaleMethod::UltraScaleUer) {
-                    auto const sharpness = g_upscaleSharpness.load(std::memory_order_relaxed);
-                    if (!g_uerApplyLogged.exchange(true, std::memory_order_relaxed)) {
-                        log::info("[UltraScale UER] APPLY reached; input {}x{}, output {}x{}, sharpness {:.2f}",
-                            internalWidth, internalHeight, width, height, sharpness);
+                {
+                    glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_2D, sourceTexture);
+
+                    // Filtering is configured once when the render key changes.
+                    glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer);
+                    glViewport(callerTarget.x, callerTarget.y, callerTarget.width, callerTarget.height);
+
+                    if (needsDownsample) {
+                        g_ssaaRenderer.apply(sourceTexture);
                     }
-                    if (!g_uerSpdRenderer.apply(sourceTexture, internalWidth, internalHeight, sharpness)) {
-                        if (!g_uerSpdFallbackLogged.exchange(true, std::memory_order_relaxed)) {
-                            log::warn("[UltraScale UER 2.0] Multi-scale dispatch failed; switching to legacy UER");
+                    else if (config.upscaling == UpscaleMethod::Fsr) {
+                        g_fsrRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                    }
+                    else if (config.upscaling == UpscaleMethod::FsrLite) {
+                        g_fsrLiteRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                    }
+                    else if (config.upscaling == UpscaleMethod::UltraScaleUer) {
+                        auto const sharpness = g_upscaleSharpness.load(std::memory_order_relaxed);
+                        if (!g_uerApplyLogged.exchange(true, std::memory_order_relaxed)) {
+                            log::info("[UltraScale UER] APPLY reached; input {}x{}, output {}x{}, sharpness {:.2f}",
+                                internalWidth, internalHeight, width, height, sharpness);
                         }
-                        g_ultraScaleUerRenderer.apply(sourceTexture, sharpness);
+                        if (!g_uerSpdRenderer.apply(sourceTexture, internalWidth, internalHeight, sharpness)) {
+                            if (!g_uerSpdFallbackLogged.exchange(true, std::memory_order_relaxed)) {
+                                log::warn("[UltraScale UER 2.0] Multi-scale dispatch failed; switching to legacy UER");
+                            }
+                            g_ultraScaleUerRenderer.apply(sourceTexture, sharpness);
+                        }
                     }
-                }
-                else if (config.upscaling == UpscaleMethod::Nis) {
-                    if (!g_nisRenderer.apply(
-                        sourceTexture, internalWidth, internalHeight, width, height,
-                        g_upscaleSharpness.load(std::memory_order_relaxed)
-                    )) {
-                        g_renderScaleRenderer.apply(
-                            sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed)
-                        );
+                    else if (config.upscaling == UpscaleMethod::Nis) {
+                        if (!g_nisRenderer.apply(
+                            sourceTexture, internalWidth, internalHeight, width, height,
+                            g_upscaleSharpness.load(std::memory_order_relaxed)
+                        )) {
+                            g_renderScaleRenderer.apply(
+                                sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed)
+                            );
+                        }
                     }
-                }
-                else if (config.upscaling == UpscaleMethod::Sgsr2) {
-                    const bool motionReady = g_motionVectorSidecar.valid();
-                    const bool depthReady = g_depthProxyRenderer.valid();
-                    auto const sgsr2Texture = (motionReady && depthReady) ?
-                        g_sgsr2Renderer.apply(
-                            sourceTexture, g_depthProxyRenderer.depthStencilTexture(),
-                            g_motionVectorSidecar.texture(),
-                            internalWidth, internalHeight, width, height
+                    else if (config.upscaling == UpscaleMethod::Sgsr2) {
+                        const bool motionReady = g_motionVectorSidecar.valid();
+                        const bool depthReady = g_depthProxyRenderer.valid();
+                        auto const sgsr2Texture = (motionReady && depthReady) ?
+                            g_sgsr2Renderer.apply(
+                                sourceTexture, g_depthProxyRenderer.depthStencilTexture(),
+                                g_motionVectorSidecar.texture(),
+                                internalWidth, internalHeight, width, height
+                            ) : 0;
+                        if (sgsr2Texture) {
+                            g_renderScaleRenderer.apply(sgsr2Texture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                        }
+                        else {
+                            if (!g_sgsr2FallbackLogged.exchange(true, std::memory_order_relaxed)) {
+                                log::warn("[SGSR2] Temporal pass fallback: motion_valid={} depth_valid={} motion_texture={} depth_texture={} input={}x{} output={}x{}",
+                                    motionReady, depthReady, g_motionVectorSidecar.texture(),
+                                    g_depthProxyRenderer.depthStencilTexture(),
+                                    internalWidth, internalHeight, width, height);
+                            }
+                            g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                        }
+                    }
+                    else if (config.upscaling == UpscaleMethod::ArmAsr) {
+                        const bool inputsReady = armAsrJitterApplied &&
+                            g_motionVectorSidecar.valid() && g_depthProxyRenderer.valid() &&
+                            g_depthProxyRenderer.fsrDepthTexture() != 0;
+                        auto const asrTexture = inputsReady ? g_armAsrRuntime.dispatch(
+                            sourceTexture, g_depthProxyRenderer.fsrDepthTexture(),
+                            g_motionVectorSidecar.texture(), g_depthProxyRenderer.reactiveTexture(),
+                            g_upscaleSharpness.load(std::memory_order_relaxed)
                         ) : 0;
-                    if (sgsr2Texture) {
-                        g_renderScaleRenderer.apply(sgsr2Texture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                        if (asrTexture) {
+                            g_renderScaleRenderer.apply(
+                                asrTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                        }
+                        else {
+                            g_renderScaleRenderer.apply(
+                                sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                        }
+                    }
+                    else if (config.upscaling == UpscaleMethod::Mwsr) {
+                        if (!g_mwsrRenderer.apply(
+                            sourceTexture, internalWidth, internalHeight, width, height,
+                            g_mwsrChroma444.load(std::memory_order_relaxed),
+                            g_upscaleSharpness.load(std::memory_order_relaxed)
+                        )) {
+                            g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                        }
+                    }
+                    else if (config.upscaling == UpscaleMethod::Sgsr) {
+                        if (!g_sgsrRenderer.apply(
+                            sourceTexture, internalWidth, internalHeight, width, height,
+                            g_sgsrOperationMode.load(std::memory_order_relaxed),
+                            g_upscaleSharpness.load(std::memory_order_relaxed)
+                        )) {
+                            g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+                        }
                     }
                     else {
-                        if (!g_sgsr2FallbackLogged.exchange(true, std::memory_order_relaxed)) {
-                            log::warn("[SGSR2] Temporal pass fallback: motion_valid={} depth_valid={} motion_texture={} depth_texture={} input={}x{} output={}x{}",
-                                motionReady, depthReady, g_motionVectorSidecar.texture(),
-                                g_depthProxyRenderer.depthStencilTexture(),
-                                internalWidth, internalHeight, width, height);
-                        }
                         g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                     }
-                }
-                else if (config.upscaling == UpscaleMethod::Mwsr) {
-                    if (!g_mwsrRenderer.apply(
-                        sourceTexture, internalWidth, internalHeight, width, height,
-                        g_mwsrChroma444.load(std::memory_order_relaxed),
-                        g_upscaleSharpness.load(std::memory_order_relaxed)
-                    )) {
-                        g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
-                    }
-                }
-                else if (config.upscaling == UpscaleMethod::Sgsr) {
-                    if (!g_sgsrRenderer.apply(
-                        sourceTexture, internalWidth, internalHeight, width, height,
-                        g_sgsrOperationMode.load(std::memory_order_relaxed),
-                        g_upscaleSharpness.load(std::memory_order_relaxed)
-                    )) {
-                        g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
-                    }
-                }
-                else {
-                    g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
+
+
                 }
 
 #ifdef GEODE_IS_ANDROID
                 g_renderGpuProfiler.endUpscale();
 #endif
-                glBindTexture(GL_TEXTURE_2D, sourceTexture);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, previousMinFilter);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, previousMagFilter);
             }
         }
         glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer);
@@ -1827,8 +1933,11 @@ namespace {
                 // vertices are streamed through a triple-buffered, fenced VBO;
                 // unavailable vectors leave the image-based estimator as fallback.
                 GLuint gameMotionTexture = 0;
-                if (g_motionVectorSidecar.render(g_motionVectorHistory,
-                    std::max<GLsizei>(1, m_width / 4), std::max<GLsizei>(1, m_height / 4)) &&
+                const bool armAsrOwnsMotionSidecar =
+                    g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr;
+                if (!armAsrOwnsMotionSidecar &&
+                    g_motionVectorSidecar.render(g_motionVectorHistory,
+                        std::max<GLsizei>(1, m_width / 4), std::max<GLsizei>(1, m_height / 4)) &&
                     g_motionVectorSidecar.valid()) {
                     gameMotionTexture = g_motionVectorSidecar.texture();
                 }
@@ -1843,7 +1952,7 @@ namespace {
                 }
                 // The sidecar texture has been consumed by the interpolation
                 // pass; it is rebuilt next frame, so its tile output is transient.
-                g_motionVectorSidecar.discardTransientOutput();
+                if (!armAsrOwnsMotionSidecar) g_motionVectorSidecar.discardTransientOutput();
             }
             else if (!m_generationWarningLogged) {
                 m_generationWarningLogged = true;
@@ -2153,6 +2262,7 @@ $on_mod(Loaded) {
     };
     applyFullScene(Mod::get()->getSettingValue<bool>("full-scene-effects"));
     listenForSettingChanges<bool>("full-scene-effects", applyFullScene);
+    bindBoolSetting("upscaling-enabled", g_upscalingEnabled);
     bindDoubleSetting("render-scale", g_renderScale, 0.25f, 1.2f, 1.f);
     bindStringSetting("upscale-method", updateUpscaleMethod);
     bindStringSetting("upscale-quality-preset", updateUpscaleQualityPreset);
@@ -2302,7 +2412,8 @@ class $modify(BetterVisualsSpriteScreenHistoryHook, CCSprite) {
 
         CCSprite::draw();
         g_motionVectorHistory.recordScreen(this, modelViewProjection.mat);
-        if (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2) {
+        if (g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr) {
             g_depthProxyHistory.recordScreen(this, modelViewProjection.mat);
         }
     }
@@ -2338,7 +2449,8 @@ class $modify(BetterVisualsBatchNodeHistoryHook, CCSpriteBatchNode) {
         auto* descendants = getDescendants();
         if (!descendants) return;
         bool const captureDepth =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2 ||
+            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr;
         auto& depthSprites = g_depthSpritesScratch;
         if (captureDepth) {
             depthSprites.clear();
@@ -2382,10 +2494,26 @@ class $modify(BetterVisualsSceneVisitHook, CCNode) {
             static_cast<CCNode*>(this) == director->getRunningScene();
         bool captureForFrameGeneration = false;
 #ifdef GEODE_IS_ANDROID
-        captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed);
+        captureForFrameGeneration = g_glesFg3Enabled.load(std::memory_order_relaxed) &&
+            g_upscaleMethod.load(std::memory_order_relaxed) != UpscaleMethod::ArmAsr;
 #endif
+        auto const selectedUpscaler = g_upscaleMethod.load(std::memory_order_relaxed);
+        // Arm ASR caches a context-creation failure for the current dimensions.
+        // Do not keep building motion/depth sidecars when no ASR dispatch can
+        // consume them; retry automatically after a resize/reset clears failure.
         bool const captureDepthFrame =
-            g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::Sgsr2;
+            selectedUpscaler == UpscaleMethod::Sgsr2 ||
+            (selectedUpscaler == UpscaleMethod::ArmAsr && !g_armAsrRuntime.failed());
+        if (isRunningScene && g_upscaleMethod.load(std::memory_order_relaxed) == UpscaleMethod::ArmAsr) {
+            auto const sceneToken = director->getRunningScene();
+            if (sceneToken != g_armAsrSceneToken) {
+                // Reset before beginFrame() so the first sprites in the new
+                // scene can establish a valid first history frame.
+                g_armAsrSceneToken = sceneToken;
+                g_motionVectorHistory.reset();
+                g_motionVectorSidecar.reset();
+            }
+        }
         g_depthProxyFrameActive = isRunningScene && captureDepthFrame;
         bool const captureMotionFrame = isRunningScene &&
             (captureDepthFrame || captureForFrameGeneration);

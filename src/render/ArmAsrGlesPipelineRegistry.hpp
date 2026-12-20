@@ -51,6 +51,7 @@ public:
     ~ArmAsrGlesPipelineRegistry();
 
     void setApi(ArmAsrGlesPipelineApi api) { m_api = api; }
+    bool apiReady() const { return m_api.ready(); }
     ArmAsrPipelineHandle create(const ArmAsrGlesPipelineDesc& desc);
     GLuint program(ArmAsrPipelineHandle handle) const;
     bool bind(ArmAsrPipelineHandle handle) const;

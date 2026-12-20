@@ -9,7 +9,7 @@ history = Path("src/render/DepthProxyHistory.cpp").read_text(encoding="utf-8")
 assert "g_motionVectorSidecar.render(g_motionVectorHistory" in main
 assert "g_depthProxyRenderer.render(g_depthProxyHistory" in main
 assert "motion_valid={} depth_valid={}" in main
-assert "bool const hasGeometry = history.appendGpuData(vertices, spans, hasGeometricDepth);" in depth
+assert "bool const hasGeometry = history.appendGpuData(m_vertices, m_spans, hasGeometricDepth);" in depth
 assert "float const z = v.vertices.x * mvp[2]" in history
 assert "usesGeometricDepth = (maxDepth - minDepth) > 1e-5f;" in history
 assert "vertex.depth + orderBias" in history

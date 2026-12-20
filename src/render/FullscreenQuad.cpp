@@ -25,16 +25,15 @@ namespace {
 namespace bv::render {
 
     bool FullscreenQuad::initialize(std::string_view label) {
-        if (m_vbo != 0) {
-            return true;
-        }
-
+        if (m_vbo != 0) return true;
         glGenBuffers(1, &m_vbo);
         if (m_vbo == 0) {
             log::error("Unable to allocate {} fullscreen quad", label);
             return false;
         }
 
+        GLint previousArrayBuffer = 0;
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousArrayBuffer);
         glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
         glBufferData(
             GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(kVertices)), kVertices.data(), GL_STATIC_DRAW
@@ -42,33 +41,25 @@ namespace bv::render {
 
         GLint size = 0;
         glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &size);
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
         if (size != static_cast<GLint>(sizeof(kVertices))) {
             log::error("Unable to upload {} fullscreen quad", label);
             reset();
             return false;
         }
-
         return true;
     }
 
     void FullscreenQuad::bind() const {
         glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-        glEnableVertexAttribArray(FullscreenQuad::kPositionAttribute);
-        glEnableVertexAttribArray(FullscreenQuad::kTexCoordAttribute);
+        glEnableVertexAttribArray(kPositionAttribute);
+        glEnableVertexAttribArray(kTexCoordAttribute);
         glVertexAttribPointer(
-            FullscreenQuad::kPositionAttribute,
-            2,
-            GL_FLOAT,
-            GL_FALSE,
-            sizeof(Vertex),
+            kPositionAttribute, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
             reinterpret_cast<void*>(offsetof(Vertex, position))
         );
         glVertexAttribPointer(
-            FullscreenQuad::kTexCoordAttribute,
-            2,
-            GL_FLOAT,
-            GL_FALSE,
-            sizeof(Vertex),
+            kTexCoordAttribute, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
             reinterpret_cast<void*>(offsetof(Vertex, texCoord))
         );
     }

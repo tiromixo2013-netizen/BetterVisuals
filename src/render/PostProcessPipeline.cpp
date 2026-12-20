@@ -9,32 +9,48 @@ using namespace geode::prelude;
 
 namespace bv::render {
 
-    bool PostProcessPipeline::prepare(GLsizei width, GLsizei height) {
+    bool PostProcessPipeline::prepare(GLsizei width, GLsizei height, bool needPingPong) {
         if (width <= 0 || height <= 0) {
             return false;
         }
+        m_needsPingPong = needPingPong;
         glActiveTexture(GL_TEXTURE0);
         return initialize() && resizeTargets(width, height);
     }
 
     bool PostProcessPipeline::initialize() {
-        if (m_framebuffers[0] != 0) {
-            return true;
+        if (m_framebuffers[0] == 0) {
+            glGenTextures(1, &m_textures[0]);
+            glGenFramebuffers(1, &m_framebuffers[0]);
+            glGenRenderbuffers(1, &m_depthStencilBuffer);
+            if (m_textures[0] == 0 || m_framebuffers[0] == 0 ||
+                m_depthStencilBuffer == 0 ||
+                !m_quad.initialize("post-process pipeline")) {
+                log::error("Unable to allocate post-process pipeline OpenGL objects");
+                destroyResources();
+                return false;
+            }
+            gl::configureTexture(m_textures[0]);
         }
 
-        glGenTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
-        glGenFramebuffers(static_cast<GLsizei>(m_framebuffers.size()), m_framebuffers.data());
-        glGenRenderbuffers(1, &m_depthStencilRenderbuffer);
-        if (m_textures[0] == 0 || m_textures[1] == 0 || m_framebuffers[0] == 0 ||
-            m_framebuffers[1] == 0 || m_depthStencilRenderbuffer == 0 ||
-            !m_quad.initialize("post-process pipeline")) {
-            log::error("Unable to allocate post-process pipeline OpenGL objects");
-            destroyResources();
-            return false;
+        if (m_needsPingPong && m_framebuffers[1] == 0) {
+            glGenTextures(1, &m_textures[1]);
+            glGenFramebuffers(1, &m_framebuffers[1]);
+            if (m_textures[1] == 0 || m_framebuffers[1] == 0) {
+                log::error("Unable to allocate post-process ping-pong target");
+                destroyResources();
+                return false;
+            }
+            gl::configureTexture(m_textures[1]);
+            m_width = 0;
+            m_height = 0;
         }
-
-        for (auto texture : m_textures) {
-            gl::configureTexture(texture);
+        else if (!m_needsPingPong && m_framebuffers[1] != 0) {
+            glDeleteFramebuffers(1, &m_framebuffers[1]);
+            glDeleteTextures(1, &m_textures[1]);
+            m_framebuffers[1] = 0;
+            m_textures[1] = 0;
+            m_currentIndex = 0;
         }
         return true;
     }
@@ -44,34 +60,51 @@ namespace bv::render {
             return true;
         }
 
-        if (!gl::allocateTexture(m_textures[0], width, height) ||
-            !gl::allocateTexture(m_textures[1], width, height)) {
-            log::error("Unable to allocate {}x{} post-process textures", width, height);
+        if (!gl::allocateTexture(m_textures[0], width, height)) {
+            log::error("Unable to allocate {}x{} post-process scene texture", width, height);
+            destroyResources();
+            return false;
+        }
+        if (m_needsPingPong && !gl::allocateTexture(m_textures[1], width, height)) {
+            log::error("Unable to allocate {}x{} post-process ping-pong texture", width, height);
             destroyResources();
             return false;
         }
 
-        glBindRenderbuffer(GL_RENDERBUFFER, m_depthStencilRenderbuffer);
+        // The game's depth/stencil is used only while drawing the captured
+        // scene; no presentation shader samples it. Keep it as a renderbuffer
+        // instead of a texture to avoid an unnecessary sampleable attachment.
+        glBindRenderbuffer(GL_RENDERBUFFER, m_depthStencilBuffer);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+        if (glGetError() != GL_NO_ERROR) {
+            log::error("Unable to allocate {}x{} scene depth-stencil renderbuffer", width, height);
+            destroyResources();
+            return false;
+        }
 
-        for (std::size_t index = 0; index < m_framebuffers.size(); ++index) {
-            glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffers[index]);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffers[0]);
+        glFramebufferTexture2D(
+            GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_textures[0], 0
+        );
+        glFramebufferRenderbuffer(
+            GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER,
+            m_depthStencilBuffer
+        );
+        auto const firstStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        if (firstStatus != GL_FRAMEBUFFER_COMPLETE) {
+            log::error("Unable to create complete post-process scene target (status {:#x})", firstStatus);
+            destroyResources();
+            return false;
+        }
+
+        if (m_needsPingPong) {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffers[1]);
             glFramebufferTexture2D(
-                GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_textures[index], 0
+                GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_textures[1], 0
             );
-            if (index == 0) {
-                glFramebufferRenderbuffer(
-                    GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_depthStencilRenderbuffer
-                );
-                glFramebufferRenderbuffer(
-                    GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, m_depthStencilRenderbuffer
-                );
-            }
-            auto const status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-            if (status != GL_FRAMEBUFFER_COMPLETE) {
-                log::error(
-                    "Unable to create complete post-process target {} (status {:#x})", index, status
-                );
+            auto const secondStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            if (secondStatus != GL_FRAMEBUFFER_COMPLETE) {
+                log::error("Unable to create complete post-process ping-pong target (status {:#x})", secondStatus);
                 destroyResources();
                 return false;
             }
@@ -79,7 +112,18 @@ namespace bv::render {
 
         m_width = width;
         m_height = height;
+        m_currentIndex = 0;
         return true;
+    }
+
+    void PostProcessPipeline::setTextureFiltering(bool linear) {
+        auto const filter = linear ? GL_LINEAR : GL_NEAREST;
+        for (auto texture : m_textures) {
+            if (texture == 0) continue;
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        }
     }
 
     void PostProcessPipeline::beginSceneCapture() {
@@ -103,18 +147,12 @@ namespace bv::render {
         glDepthMask(GL_TRUE);
         glStencilMask(~0u);
 
-        // This capture is often only the GJBaseGameLayer, with the parent
-        // scene/background already rendered behind it. Never inherit the
-        // game's opaque clear alpha here: transparent pixels must stay
-        // transparent so SGSR can composite the layer over the real background.
-        std::array<GLfloat, 4> previousClearColor = {};
-        glGetFloatv(GL_COLOR_CLEAR_VALUE, previousClearColor.data());
-        glClearColor(0.f, 0.f, 0.f, 0.f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-        glClearColor(
-            previousClearColor[0], previousClearColor[1],
-            previousClearColor[2], previousClearColor[3]
-        );
+        // Clear the capture to transparent without querying and mutating the
+        // context-wide GL_CLEAR_COLOR state on every frame.
+        // This preserves the parent scene/background behind the captured layer.
+        constexpr GLfloat transparentClear[4] = {0.f, 0.f, 0.f, 0.f};
+        gl::clearColorBuffer(0, transparentClear);
+        glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
         glColorMask(colorWriteMask[0], colorWriteMask[1], colorWriteMask[2], colorWriteMask[3]);
         glDepthMask(depthWriteMask);
@@ -130,11 +168,13 @@ namespace bv::render {
     }
 
     RenderTarget PostProcessPipeline::nextTarget() const {
-        assert(m_textures[m_currentIndex] != m_textures[1 - m_currentIndex]);
+        assert(m_needsPingPong && m_framebuffers[1] != 0 &&
+            m_textures[m_currentIndex] != m_textures[1 - m_currentIndex]);
         return {m_framebuffers[1 - m_currentIndex], 0, 0, m_width, m_height};
     }
 
     void PostProcessPipeline::advanceStage() {
+        assert(m_needsPingPong && m_framebuffers[1] != 0);
         m_currentIndex = 1 - m_currentIndex;
     }
 
@@ -148,15 +188,16 @@ namespace bv::render {
 
     void PostProcessPipeline::destroyResources() {
         m_quad.reset();
-        glDeleteRenderbuffers(1, &m_depthStencilRenderbuffer);
+        glDeleteRenderbuffers(1, &m_depthStencilBuffer);
         glDeleteFramebuffers(static_cast<GLsizei>(m_framebuffers.size()), m_framebuffers.data());
         glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
-        m_depthStencilRenderbuffer = 0;
+        m_depthStencilBuffer = 0;
         m_framebuffers = {};
         m_textures = {};
         m_width = 0;
         m_height = 0;
         m_currentIndex = 0;
+        m_needsPingPong = false;
     }
 
 } // namespace bv::render

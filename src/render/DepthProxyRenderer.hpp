@@ -17,6 +17,8 @@ public:
 
     bool render(DepthProxyHistory const& history, GLsizei width, GLsizei height);
     GLuint depthStencilTexture() const { return m_depthStencilTexture; }
+    // FSR2 requires a sampleable 32-bit floating-point depth input.
+    GLuint fsrDepthTexture() const { return m_fsrDepthValid ? m_fsrDepthTexture : 0; }
     GLuint reactiveTexture() const { return m_colorTexture; }
     bool valid() const { return m_valid; }
     bool isGeometricDepth() const { return m_isGeometricDepth; }
@@ -31,12 +33,18 @@ private:
     GLuint m_vbo = 0;
     GLuint m_depthStencilTexture = 0;
     GLuint m_colorTexture = 0;
+    GLuint m_fsrDepthTexture = 0;
     GLuint m_framebuffer = 0;
     GLint m_spriteUniform = -1;
     GLsizei m_width = 0;
     GLsizei m_height = 0;
     bool m_valid = false;
     bool m_isGeometricDepth = false;
+    bool m_fsrDepthValid = false;
+    // Retain CPU staging capacity across frames.
+    std::vector<DepthProxyHistory::GpuVertex> m_vertices;
+    std::vector<DepthProxyHistory::DrawSpan> m_spans;
+    GLsizeiptr m_vboCapacityBytes = 0;
 };
 
 } // namespace bv::render

@@ -45,6 +45,7 @@ public:
     };
 
     void beginFrame();
+    void reset() { m_entries.clear(); m_orderedNodes.clear(); m_frame = 0; m_drawSequence = 0; }
     void record(cocos2d::CCSprite* sprite);
     void recordScreen(cocos2d::CCSprite* sprite, float const* modelViewProjection);
     void endFrame();

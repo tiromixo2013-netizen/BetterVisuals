@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/gles-fg-2-smart-frame-pacing
+      - work/asr-gles-fragment-source-adapter
   workflow_dispatch:
 
 permissions:
