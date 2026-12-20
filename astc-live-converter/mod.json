@@ -32,6 +32,13 @@
       "description": "Reuse ASTC output for identical texture bytes and dimensions. Cache files are stored in this mod's save directory.",
       "default": true,
       "enable-if": "enabled"
+    },
+    "adaptive-blocks": {
+      "type": "bool",
+      "name": "Adaptive ASTC 4x4 / 6x6",
+      "description": "Analyze neighboring RGBA and alpha edges. Sharp/detail-heavy textures use 4x4; sufficiently smooth textures use 6x6. Disable to force 4x4 for all eligible textures.",
+      "default": true,
+      "enable-if": "enabled"
     }
   }
 }
