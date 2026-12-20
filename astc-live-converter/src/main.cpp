@@ -118,7 +118,8 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
             astc_live::g_stats.encoded.fetch_add(1);
             astc_live::g_stats.astcBytes.fetch_add(astc.size());
 
-            geode::queueInMainThread([retained = std::move(retained), astc = std::move(astc), width, height]() mutable {
+            geode::queueInMainThread([retained = std::move(retained), astc = std::move(astc),
+                                      pixels = std::move(pixels), width, height]() mutable {
                 if (!astc_live::g_enabled.load(std::memory_order_acquire) ||
                     !retained || !astc_live::astcSupported()) {
                     astc_live::g_stats.skipped.fetch_add(1);
@@ -136,8 +137,22 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 GLenum const error = glGetError();
                 glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
 
-                if (error == GL_NO_ERROR) astc_live::g_stats.uploaded.fetch_add(1);
-                else astc_live::g_stats.failed.fetch_add(1);
+                if (error == GL_NO_ERROR) {
+                    astc_live::g_stats.uploaded.fetch_add(1);
+                } else {
+                    // Restore the original RGBA storage if the driver rejects ASTC.
+                    // This keeps the original Cocos upload as the fallback path.
+                    while (glGetError() != GL_NO_ERROR) {}
+                    glBindTexture(GL_TEXTURE_2D, retained->getName());
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                        static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0,
+                        GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+                    GLenum const restoreError = glGetError();
+                    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+                    astc_live::g_stats.failed.fetch_add(1);
+                    if (restoreError != GL_NO_ERROR)
+                        log::error("[ASTC] ASTC upload and RGBA restore both failed (GL error {}).", restoreError);
+                }
                 astc_live::g_workerBusy.store(false);
             });
         }).detach();
