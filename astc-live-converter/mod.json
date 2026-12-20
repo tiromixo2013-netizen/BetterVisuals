@@ -1,12 +1,17 @@
 {
   "geode": "5.9.0",
-  "gd": { "android": "2.2081" },
+  "gd": {
+    "android": "2.2081"
+  },
   "id": "tiromixo2013.astc-live-converter",
   "name": "ASTC Live Converter",
   "version": "0.1.0",
   "developer": "tiromixo2013",
   "description": "Experimental runtime ASTC texture conversion with safe fallback and reporting.",
-  "tags": ["performance", "enhancement"],
+  "tags": [
+    "performance",
+    "enhancement"
+  ],
   "settings": {
     "enabled": {
       "type": "bool",
@@ -18,6 +23,13 @@
       "type": "bool",
       "name": "Collect conversion report",
       "description": "Collect counters and timings; the summary is written to the Geode log when the mod unloads.",
+      "default": true,
+      "enable-if": "enabled"
+    },
+    "cache-enabled": {
+      "type": "bool",
+      "name": "Enable disk cache",
+      "description": "Reuse ASTC output for identical texture bytes and dimensions. Cache files are stored in this mod's save directory.",
       "default": true,
       "enable-if": "enabled"
     }
