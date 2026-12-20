@@ -242,8 +242,12 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
             }
             astc_live::g_stats.astcBytes.fetch_add(astc.size());
 
+            // The source bytes are needed only for analysis/encoding/cache-key generation.
+            // Release this temporary RGBA copy before waiting for the main-thread GL upload.
+            std::vector<uint8_t>().swap(pixels);
+
             geode::queueInMainThread([retained = std::move(retained), astc = std::move(astc),
-                                      pixels = std::move(pixels), width, height, blockSize]() mutable {
+                                      width, height, blockSize]() mutable {
                 if (!astc_live::g_enabled.load(std::memory_order_acquire) ||
                     !retained || !astc_live::astcSupported()) {
                     astc_live::g_stats.skipped.fetch_add(1);
@@ -269,19 +273,12 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                     if (blockSize == 6) astc_live::g_stats.uploaded6x6.fetch_add(1);
                     else astc_live::g_stats.uploaded4x4.fetch_add(1);
                 } else {
-                    // Restore the original RGBA storage if the driver rejects ASTC.
-                    // This keeps the original Cocos upload as the fallback path.
-                    while (glGetError() != GL_NO_ERROR) {}
-                    glBindTexture(GL_TEXTURE_2D, retained->getName());
-                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
-                        static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0,
-                        GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-                    GLenum const restoreError = glGetError();
-                    retained->m_ePixelFormat = kCCTexture2DPixelFormat_RGBA8888;
+                    // The original Cocos RGBA upload happened before this conversion attempt.
+                    // A rejected GL command leaves that existing texture image as the fallback;
+                    // do not allocate another full-size RGBA upload/copy here.
                     glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
                     astc_live::g_stats.failed.fetch_add(1);
-                    if (restoreError != GL_NO_ERROR)
-                        log::error("[ASTC] ASTC upload and RGBA restore both failed (GL error {}).", restoreError);
+                    log::warn("[ASTC] Compressed upload failed (GL error {}); keeping original RGBA texture.", error);
                 }
                 astc_live::g_workerBusy.store(false);
             });
