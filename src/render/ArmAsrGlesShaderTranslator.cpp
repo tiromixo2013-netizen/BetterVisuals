@@ -511,6 +511,45 @@ void normalizeTextureLodLevel(std::string& source) {
 // StoreNewLocks is declared with a float value parameter in Arm's GLSL
 // callbacks. Keep the zero argument floating-point; GLES does not implicitly
 // convert an integer literal to the scalar float parameter.
+// The FSR2 luminance-pyramid callback consumes floating-point pixel
+// coordinates, while the generic SPD reduction helper emits signed integers.
+// Convert only the first argument of this callback to its declared type.
+void normalizeSpdLoadSourceImageCoordinates(std::string& source) {
+    std::size_t search = 0;
+    while ((search = source.find("SpdLoadSourceImage", search)) != std::string::npos) {
+        const auto open = source.find('(', search + 19);
+        if (open == std::string::npos) break;
+        std::size_t comma = std::string::npos;
+        int depth = 0;
+        for (std::size_t i = open + 1; i < source.size(); ++i) {
+            if (source[i] == '(' || source[i] == '[') ++depth;
+            else if (source[i] == ')' || source[i] == ']') {
+                if (depth == 0) break;
+                --depth;
+            } else if (source[i] == ',' && depth == 0) {
+                comma = i;
+                break;
+            }
+        }
+        if (comma == std::string::npos) break;
+        auto first = open + 1;
+        while (first < comma && std::isspace(static_cast<unsigned char>(source[first]))) ++first;
+        auto last = comma;
+        while (last > first && std::isspace(static_cast<unsigned char>(source[last - 1]))) --last;
+        const std::string argument = source.substr(first, last - first);
+        const std::string prefix = "FfxInt32x2(";
+        if (argument.compare(0, prefix.size(), prefix) == 0 &&
+            argument.back() == ')') {
+            const std::string inner = argument.substr(prefix.size(),
+                argument.size() - prefix.size() - 1);
+            source.replace(first, last - first, "FfxFloat32x2(" + inner + ")");
+            search = first + prefix.size() + inner.size() + 1;
+        } else {
+            search = comma + 1;
+        }
+    }
+}
+
 void normalizeStoreNewLocksValue(std::string& source) {
     std::size_t search = 0;
     while ((search = source.find("StoreNewLocks", search)) != std::string::npos) {
@@ -755,6 +794,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     normalizeTexelFetchIntegerArguments(source);
     normalizeTextureGatherComponent(source);
     normalizeTextureLodLevel(source);
+    normalizeSpdLoadSourceImageCoordinates(source);
     normalizeStoreNewLocksValue(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
