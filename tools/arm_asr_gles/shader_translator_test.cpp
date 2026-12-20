@@ -229,9 +229,9 @@ void main() {
         ArmAsrGlesShaderTranslator::translateCompute(computeSpdBarrier);
     assert(static_cast<bool>(spdBarrierTranslated));
     assert(spdBarrierTranslated.source.find(
-        "memoryBarrierShared(); barrier();") != std::string::npos);
+        "memoryBarrier(); barrier();") != std::string::npos);
     assert(spdBarrierTranslated.source.find("groupMemoryBarrier()") == std::string::npos);
-    assert(spdBarrierTranslated.source.find("memoryBarrierShared()") != std::string::npos);
+    assert(spdBarrierTranslated.source.find("memoryBarrier()") != std::string::npos);
     assert(spdBarrierTranslated.source.find("barrier()") != std::string::npos);
     assert(spdBarrierTranslated.source.find("FFXM_GROUP_MEMORY_BARRIER();") == std::string::npos);
     assert(spdBarrierTranslated.source.find(
