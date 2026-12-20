@@ -407,20 +407,18 @@ void normalizeFsr2ComputeArgumentTypes(std::string& source) {
 }
 
 void injectGlesSpdFallback(std::string& source) {
-    // The expanded Arm SPD header can leave FFXM_GROUP_MEMORY_BARRIER as an
-    // unresolved identifier after macro redefinitions/conditional processing.
-    // Do not depend on a macro surviving the entire expanded translation unit:
-    // lower the one SPD workgroup barrier call directly to core GLES 3.2 ops.
+    // Lower Arm SPD's barrier invocation directly. This avoids relying on
+    // macro state across concatenated headers and conditional preprocessing.
     auto stripMacro = [&](std::string_view macroName) {
         std::string output;
         output.reserve(source.size());
         std::size_t cursor = 0;
         bool skipping = false;
         while (cursor < source.size()) {
-            auto const end = source.find('\\n', cursor);
+            auto const end = source.find('\n', cursor);
             auto const length = end == std::string::npos ? source.size() - cursor : end - cursor;
             auto const line = source.substr(cursor, length);
-            static const std::regex definePrefix(R"(^[ \\t]*#[ \\t]*define[ \\t]+)");
+            static const std::regex definePrefix(R"(^[ \t]*#[ \t]*define[ \t]+)");
             std::smatch defineMatch;
             bool const startsDefine = std::regex_search(line, defineMatch, definePrefix);
             if (startsDefine) {
@@ -434,10 +432,10 @@ void injectGlesSpdFallback(std::string& source) {
             }
             if (!skipping) {
                 output += line;
-                if (end != std::string::npos) output += '\\n';
+                if (end != std::string::npos) output += '\n';
             }
-            auto const last = line.find_last_not_of(" \\t\\r");
-            bool const continued = last != std::string::npos && line[last] == '\\\\';
+            auto const last = line.find_last_not_of(" \t\r");
+            bool const continued = last != std::string::npos && line[last] == '\\';
             if (skipping && !continued) skipping = false;
             if (end == std::string::npos) break;
             cursor = end + 1;
@@ -449,16 +447,15 @@ void injectGlesSpdFallback(std::string& source) {
     stripMacro("FFXM_GROUP_MEMORY_BARRIER");
 
     const auto version = source.find("#version 320 es");
-    const auto versionEnd = source.find('\\n', version);
+    if (version == std::string::npos) return;
+    const auto versionEnd = source.find('\n', version);
     if (versionEnd == std::string::npos) return;
     source.insert(versionEnd + 1,
-        "#undef FFXM_SPD_NO_WAVE_OPERATIONS\\n"
-        "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\\n");
+        "#undef FFXM_SPD_NO_WAVE_OPERATIONS\n"
+        "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\n");
 
-    // Replace the invocation itself, not merely its definition. This avoids
-    // preprocessor-order/undef issues in Arm's concatenated SPD headers while
-    // preserving both required workgroup synchronization operations.
-    const std::regex barrierCall(R"(\\bFFXM_GROUP_MEMORY_BARRIER\\s*\\(\\s*\\)\\s*;)");
+    // GLES 3.2 core provides both operations; preserve their ordering and scope.
+    const std::regex barrierCall(R"(\bFFXM_GROUP_MEMORY_BARRIER\s*\(\s*\)\s*;)");
     source = std::regex_replace(source, barrierCall,
         "groupMemoryBarrier(); barrier();");
 }
