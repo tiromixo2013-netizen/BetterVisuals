@@ -294,17 +294,32 @@ std::vector<MeshRect> buildAlphaMesh(uint8_t const* rgba, unsigned width, unsign
     auto mesh8 = buildGrid(occupied8, 8u, area8);
     auto mesh16 = buildGrid(occupied16, 16u, area16);
 
-    // Select the finer silhouette only when it covers less transparent area
-    // AND uses no more rectangles (therefore no more submitted vertices).
+    // Fully transparent texture: an empty mesh means the sprite can be skipped.
+    if (mesh8.empty()) return {};
+
+    // Use finer tile culling only when it reduces covered area without adding
+    // rectangles. Keep geometry bounded: if the silhouette is fragmented,
+    // submit one conservative alpha-bounds quad instead of dozens of triangles.
+    std::vector<MeshRect> selected;
     if (mesh16.size() <= mesh8.size() && area16 < area8) {
         g_meshGrid16Selected.fetch_add(1, std::memory_order_relaxed);
         auto const saved = static_cast<uint64_t>(
             std::max(0.0, (area8 - area16) * 1000.0));
         g_meshGrid16AreaSavedPermille.fetch_add(saved, std::memory_order_relaxed);
-        return mesh16;
+        selected = std::move(mesh16);
+    } else {
+        g_meshGrid8Selected.fetch_add(1, std::memory_order_relaxed);
+        selected = std::move(mesh8);
     }
-    g_meshGrid8Selected.fetch_add(1, std::memory_order_relaxed);
-    return mesh8;
+    if (selected.size() > 8u) {
+        float minX = 1.0f, minY = 1.0f, maxX = 0.0f, maxY = 0.0f;
+        for (auto const& r : selected) {
+            minX = std::min(minX, r.x0); minY = std::min(minY, r.y0);
+            maxX = std::max(maxX, r.x1); maxY = std::max(maxY, r.y1);
+        }
+        selected.assign(1, MeshRect{minX, minY, maxX, maxY});
+    }
+    return selected;
 }
 
 ccV3F_C4B_T2F interpolateQuad(ccV3F_C4B_T2F_Quad const& q, float x, float y) {
@@ -330,9 +345,15 @@ ccV3F_C4B_T2F interpolateQuad(ccV3F_C4B_T2F_Quad const& q, float x, float y) {
 }
 
 bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
-    if (!sprite || rects.empty() || !sprite->m_pobTexture) {
+    if (!sprite || !sprite->m_pobTexture) {
         g_meshInvalidInput.fetch_add(1, std::memory_order_relaxed);
         return false;
+    }
+    // Empty mesh is produced only by the full RGBA alpha scan proving that
+    // every source texel is alpha==0. No GL state or draw call is needed.
+    if (rects.empty()) {
+        g_meshDraws.fetch_add(1, std::memory_order_relaxed);
+        return true;
     }
     // Keep every unsupported Cocos sprite path on the original renderer.
     auto* texture = sprite->m_pobTexture;
