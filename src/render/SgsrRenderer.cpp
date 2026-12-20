@@ -5,6 +5,7 @@
 
 #include <Geode/Geode.hpp>
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <string_view>
 
@@ -208,6 +209,11 @@ namespace bv::render {
         GLint callerViewport[4] = {};
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &callerFramebuffer);
         glGetIntegerv(GL_VIEWPORT, callerViewport);
+        static std::atomic<bool> routeLogged = false;
+        if (!routeLogged.exchange(true, std::memory_order_relaxed)) {
+            log::info("[SGSR1][route] input={}x{} output={}x{} destination_fbo={} readback=none extra_fbo=none",
+                inputWidth, inputHeight, outputWidth, outputHeight, callerFramebuffer);
+        }
         // RGBY luma is gathered directly from the source RGB channels in the
         // SGSR1 shader. This avoids a full-resolution conversion texture/FBO.
         // SGSR operates on the game-layer capture and composites with
