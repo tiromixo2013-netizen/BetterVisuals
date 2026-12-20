@@ -74,6 +74,8 @@ void writeCache(std::filesystem::path const& path, std::vector<uint8_t> const& d
         if (!out || !out.write(reinterpret_cast<char const*>(data.data()), static_cast<std::streamsize>(data.size())))
             return;
     }
+    std::filesystem::remove(path, ec);
+    ec.clear();
     std::filesystem::rename(temp, path, ec);
     if (ec) {
         std::filesystem::remove(temp, ec);
@@ -138,12 +140,12 @@ void report() {
     log::info("[ASTC] inspected={} encoded={} uploaded={} failed={} skipped={} cache-hit={} cache-miss={} src={}B astc={}B encode={}ms",
         inspected, encoded, uploaded, failed, skipped, hits, misses, source, compressed, elapsed);
     std::ostringstream out;
-    out << "ASTC Live Converter report\\n"
-        << "inspected=" << inspected << "\\nencoded=" << encoded
-        << "\\nuploaded=" << uploaded << "\\nfailed=" << failed
-        << "\\nskipped=" << skipped << "\\ncache_hits=" << hits
-        << "\\ncache_misses=" << misses << "\\nsource_bytes=" << source
-        << "\\nastc_bytes=" << compressed << "\\nencode_ms=" << elapsed << "\\n";
+    out << "ASTC Live Converter report\n"
+        << "inspected=" << inspected << "\nencoded=" << encoded
+        << "\nuploaded=" << uploaded << "\nfailed=" << failed
+        << "\nskipped=" << skipped << "\ncache_hits=" << hits
+        << "\ncache_misses=" << misses << "\nsource_bytes=" << source
+        << "\nastc_bytes=" << compressed << "\nencode_ms=" << elapsed << "\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
@@ -191,12 +193,10 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                                                saveDir, width, height]() mutable {
             std::vector<uint8_t> astc;
             uint64_t elapsed = 0;
-            bool cacheHit = false;
             auto const key = astc_live::cacheKey(pixels, width, height);
             auto const expectedBytes = ((width + 3u) / 4u) * ((height + 3u) / 4u) * 16u;
             auto const path = astc_live::cachePath(saveDir, key);
             if (astc_live::g_cacheEnabled.load() && astc_live::readCache(path, expectedBytes, astc)) {
-                cacheHit = true;
                 astc_live::g_stats.cacheHits.fetch_add(1);
             } else {
                 if (astc_live::g_cacheEnabled.load()) astc_live::g_stats.cacheMisses.fetch_add(1);
