@@ -8,6 +8,7 @@ on:
       - fix/engine-derived-depth-capture
       - work/asr-gles-fragment-source-adapter
       - experiment/native-surface-lifecycle-probe
+      - experiment/cocos-game-render-window-scale
   pull_request:
     branches:
       - fix/engine-derived-depth-capture
