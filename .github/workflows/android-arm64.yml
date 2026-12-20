@@ -7,6 +7,7 @@ on:
       - feature/gles-fg-2-smart-frame-pacing
       - fix/engine-derived-depth-capture
       - work/asr-gles-fragment-source-adapter
+      - experiment/native-surface-lifecycle-probe
   pull_request:
     branches:
       - fix/engine-derived-depth-capture
