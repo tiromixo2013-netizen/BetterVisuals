@@ -1197,7 +1197,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     static const std::regex unresolvedSpdBarrier(
         R"(\bFFXM_GROUP_MEMORY_BARRIER\s*\(\s*\)\s*;?)");
     source = std::regex_replace(source, unresolvedSpdBarrier,
-        "barrier();");
+        "groupMemoryBarrier(); barrier();");
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
