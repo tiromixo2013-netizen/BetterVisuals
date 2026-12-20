@@ -771,7 +771,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // GLES requires a combined sampler uniform even though texelFetch ignores
     // filtering; use the point-clamp sampler mapping for these operations.
     std::regex const samplerlessOperation(
-        R"((\b(?:texelFetch|textureSize|textureQueryLevels|textureSamples)\s*\(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*,))");
+        R"((\b(texelFetch|textureSize|textureQueryLevels|textureSamples|textureLod)\s*\(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*,))");
     rewritten.clear();
     cursor = 0;
     for (std::sregex_iterator it(source.begin(), source.end(), samplerlessOperation), end;
@@ -779,14 +779,18 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
         auto const& match = *it;
         auto const position = static_cast<std::size_t>(match.position());
         rewritten.append(source, cursor, position - cursor);
-        auto const textureName = match[2].str();
+        auto const operation = match[2].str();
+        auto const textureName = match[3].str();
         if (textureTypes.contains(textureName)) {
             auto const textureType = textureTypes.at(textureName);
             auto const samplerType = textureType == "utexture2D" ? "usampler2D" :
                 textureType == "itexture2D" ? "isampler2D" : "sampler2D";
-            auto const uniformName = ensurePair(samplerType, textureName, "s_PointClamp");
+            // Explicit-LOD history sampling uses the linear-clamp sampler;
+            // integer fetches and size queries retain the point-clamp mapping.
+            auto const samplerName = operation == "textureLod" ? "s_LinearClamp" : "s_PointClamp";
+            auto const uniformName = ensurePair(samplerType, textureName, samplerName);
             if (uniformName.empty()) return result;
-            rewritten += match[1].str() + uniformName + match[3].str();
+            rewritten += match[1].str() + uniformName + match[4].str();
         } else {
             rewritten += match.str();
         }
