@@ -458,7 +458,7 @@ void injectGlesSpdFallback(std::string& source) {
         "#undef FFXM_SPD_NO_WAVE_OPERATIONS\n"
         "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\n"
         "#undef FFXM_GROUP_MEMORY_BARRIER\n"
-        "#define FFXM_GROUP_MEMORY_BARRIER() barrier()\n");
+        "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()\n");
 }
 
 void normalizeTexelFetchIntegerArguments(std::string& source) {
@@ -1190,16 +1190,6 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     // include/precision/sampler transformation, so the driver always sees
     // the function-like macro before ffxSpdWorkgroupShuffleBarrier().
     injectGlesSpdFallback(source);
-    // Do not rely on the GLSL preprocessor to expand this upstream macro:
-    // some Arm SPD header variants leave the call unresolved even after
-    // the fallback definition is injected. Use the generic GLES memory barrier, followed by the workgroup rendezvous.
-    // This is more conservative than memoryBarrierShared and avoids drivers
-    // with incomplete shared-memory barrier parsing.
-    static const std::regex unresolvedSpdBarrier(
-        R"(\bFFXM_GROUP_MEMORY_BARRIER\s*\(\s*\)\s*;?)");
-    source = std::regex_replace(source, unresolvedSpdBarrier,
-        "memoryBarrier(); barrier();");
-
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
         result.error = "Vulkan descriptor or include syntax remains after compute translation";
