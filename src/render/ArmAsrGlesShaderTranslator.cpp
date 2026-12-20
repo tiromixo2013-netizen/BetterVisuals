@@ -527,8 +527,6 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     removeGlesIncompatibleExtensionDirectives(source);
     normalizeFsr2OptionMacroDefinitions(source);
     hoistGlesExtensionDirectives(source);
-    normalizeFsr2OptionMacroDefinitions(source);
-    hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
@@ -743,6 +741,8 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     }
 
     removeGlesIncompatibleExtensionDirectives(source);
+    normalizeFsr2OptionMacroDefinitions(source);
+    hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
     lowerSimpleArrayBraceInitializers(source);
 
