@@ -389,6 +389,9 @@ void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     const std::regex floatZeroAssignment(
         R"(\b(FfxFloat32(?:x[234])?\s+[A-Za-z_][A-Za-z0-9_]*[^;=]*=\s*)0(\s*;))");
     source = std::regex_replace(source, floatZeroAssignment, "$1" + std::string("0.0") + "$2");
+    const std::regex knownFloatStores(
+        R"(\b(fLockStatus\s*\[[^\]]+\]|fPercievedLuminance)\s*=\s*0\s*;)");
+    source = std::regex_replace(source, knownFloatStores, "$1 = 0.0;");
     const std::regex floatInitializerTail(
         R"((^[ \t]*FfxFloat32[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=.*?)([+\-][ \t]*)([0-9]+)([ \t]*;))",
         std::regex_constants::multiline);
