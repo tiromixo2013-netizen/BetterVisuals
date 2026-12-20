@@ -16,7 +16,6 @@ namespace bv::render {
     private:
         GLuint m_program = 0;
         GLint m_textureUniform = -1;
-        GLint m_alphaTextureUniform = -1;
         GLint m_viewportUniform = -1;
         GLint m_operationModeUniform = -1;
         GLint m_sharpnessUniform = -1;
