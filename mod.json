@@ -399,7 +399,7 @@
       "type": "bool",
       "name": "ANGLE Vulkan Backend (Experimental)",
       "description": "Experimental Cocos-only EGL/GLES routing through the bundled ANGLE Vulkan runtime. Framework EGL remains unchanged; if the Cocos import preflight or first-context routing fails, BetterVisuals keeps the system EGL/GLES fallback.",
-      "default": true,
+      "default": false,
       "platforms": [
         "android"
       ]
