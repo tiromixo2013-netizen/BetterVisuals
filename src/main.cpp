@@ -1163,7 +1163,7 @@ namespace {
                 // or fullscreen-quad draw. GLES 3 framebuffer blit performs the
                 // scale directly between the shared scene target and FBO 0.
                 // Keep shader-based paths for real spatial upscalers and SSAA.
-                auto const simpleScaleBlit = !needsDownsample &&
+                auto const simpleScaleBlit = aaScale <= 1.f &&
                     (config.upscaling == UpscaleMethod::Nearest ||
                      config.upscaling == UpscaleMethod::Bilinear);
                 if (simpleScaleBlit) {
@@ -1176,7 +1176,8 @@ namespace {
                         callerTarget.x + callerTarget.width,
                         callerTarget.y + callerTarget.height,
                         GL_COLOR_BUFFER_BIT,
-                        config.upscaling == UpscaleMethod::Bilinear ? GL_LINEAR : GL_NEAREST
+                        (config.upscaling == UpscaleMethod::Bilinear || needsDownsample) ?
+                            GL_LINEAR : GL_NEAREST
                     );
                 }
                 else {
