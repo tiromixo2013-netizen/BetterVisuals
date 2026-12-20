@@ -17,9 +17,9 @@ Independent Geode mod project stored in this subdirectory of the existing reposi
 - No build or device test has been run in this environment. Treat this as an integration pass, not a verified working .geode.
 - Only Android ARM64 is configured by this CMake target. Other CPU architectures need matching ASTC Encoder ISA targets.
 - Only RGBA8888 textures are processed. RGB888, RGB565, alpha-only, ETC/PVR and other inputs stay on the original path.
-- No disk/in-memory ASTC cache, cache key, report export, mipmap conversion, context-loss re-upload, or shutdown worker join yet.
+- No disk/in-memory ASTC cache, cache key, report-file export, mipmap conversion, context-loss re-upload, or shutdown worker join yet. The current report is emitted to the Geode log on unload.
 - Cocos' pixel-format bookkeeping still says RGBA8888 after level-zero GL storage is replaced with ASTC. This needs a dedicated compatibility pass before shipping.
-- The original upload is performed first. A failed encoder call never replaces it. A GL driver allocation/upload failure after replacement is attempted needs physical-device verification; do not assume all drivers preserve prior storage on every failure mode.
+- The original upload is performed first. If the ASTC GL upload reports an error, the hook attempts to restore the saved RGBA pixels with `glTexImage2D`. This fallback is still driver-dependent and must be verified on physical devices; a second GL failure is logged.
 - The current worker is deliberately serialized, but the ASTC encoder context and source copy still consume memory. Large texture limits and performance need validation on low-memory phones.
 
 ## Build
