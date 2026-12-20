@@ -5,12 +5,22 @@
 
 namespace bv::render {
 
+    struct VertexAttributeState {
+        GLint enabled = GL_FALSE;
+        GLint buffer = 0;
+        GLint size = 4;
+        GLint stride = 0;
+        GLint type = GL_FLOAT;
+        GLint normalized = GL_FALSE;
+        void* pointer = nullptr;
+        bool operator==(VertexAttributeState const&) const = default;
+    };
+
     struct GlState {
         GLint program = 0;
         GLint activeTexture = GL_TEXTURE0;
         std::array<GLint, 3> textures2D = {};
         GLint arrayBuffer = 0;
-        GLint vertexArray = 0;
         std::array<GLint, 4> viewport = {};
         std::array<GLint, 4> scissorBox = {};
         std::array<GLfloat, 4> clearColor = {};
@@ -47,6 +57,7 @@ namespace bv::render {
         GLint frontFace = GL_CCW;
         GLint framebuffer = 0;
         GLint renderbuffer = 0;
+        std::array<VertexAttributeState, 2> attributes = {};
 
         bool operator==(GlState const&) const = default;
     };
