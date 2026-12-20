@@ -23,6 +23,7 @@ namespace bv::render {
         PostProcessPipeline& operator=(PostProcessPipeline const&) = delete;
 
         bool prepare(GLsizei width, GLsizei height, bool needPingPong = false);
+        void setTextureFiltering(bool linear);
         void beginSceneCapture();
         void bindQuad() const;
         RenderTarget nextTarget() const;
