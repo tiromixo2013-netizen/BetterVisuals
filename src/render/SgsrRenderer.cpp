@@ -31,7 +31,6 @@ precision mediump float;
 precision highp int;
 uniform highp vec4 u_viewportInfo;
 uniform mediump sampler2D u_texture;
-uniform mediump sampler2D u_alphaTexture;
 uniform int u_operationMode;
 uniform float u_sharpness;
 in highp vec2 v_uv;
@@ -55,7 +54,7 @@ vec2 weightY(float dx, float dy, float c, float stdDev) {
 }
 void main() {
     vec4 sourceSample = textureLod(u_texture, v_uv, 0.0);
-    float sourceAlpha = textureLod(u_alphaTexture, v_uv, 0.0).a;
+    float sourceAlpha = sourceSample.a;
     vec3 color = sourceSample.rgb;
 
     // LERP (mode 4) is the linear-sampling reference path.
@@ -176,19 +175,17 @@ namespace bv::render {
         }
 
         m_textureUniform = glGetUniformLocation(m_program, "u_texture");
-        m_alphaTextureUniform = glGetUniformLocation(m_program, "u_alphaTexture");
         m_viewportUniform = glGetUniformLocation(m_program, "u_viewportInfo");
         m_operationModeUniform = glGetUniformLocation(m_program, "u_operationMode");
         m_sharpnessUniform = glGetUniformLocation(m_program, "u_sharpness");
-        if (m_textureUniform < 0 || m_alphaTextureUniform < 0 ||
-            m_viewportUniform < 0 || m_operationModeUniform < 0 || m_sharpnessUniform < 0 ||
+        if (m_textureUniform < 0 || m_viewportUniform < 0 ||
+            m_operationModeUniform < 0 || m_sharpnessUniform < 0 ||
             !m_quad.initialize("SGSR1")) {
             reset();
             return false;
         }
         glUseProgram(m_program);
         glUniform1i(m_textureUniform, 0);
-        glUniform1i(m_alphaTextureUniform, 1);
         return true;
     }
 
@@ -239,8 +236,6 @@ namespace bv::render {
         glUniform1f(m_sharpnessUniform, std::clamp(sharpness, 0.f, 1.f));
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, inputTexture);
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, inputTexture);
         m_quad.bind();
         FullscreenQuad::draw();
         return true;
@@ -251,7 +246,6 @@ namespace bv::render {
         if (m_program) glDeleteProgram(m_program);
         m_program = 0;
         m_textureUniform = -1;
-        m_alphaTextureUniform = -1;
         m_viewportUniform = -1;
         m_operationModeUniform = -1;
         m_sharpnessUniform = -1;
