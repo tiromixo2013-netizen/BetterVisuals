@@ -415,6 +415,14 @@ void injectGlesSpdFallback(std::string& source) {
         "#endif\n");
 }
 
+void normalizeTextureGatherComponent(std::string& source) {
+    // GLSL ES textureGather's optional component selector is an integer,
+    // while the upstream Vulkan shader emits the equivalent float literal.
+    const std::regex component(
+        R"((\btextureGather\s*\([^,]+,\s*[^,]+,\s*)([0-9]+)\.0f?(\s*\)))");
+    source = std::regex_replace(source, component, "$1$2$3");
+}
+
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // Normalize integer literals only inside known float-valued expressions.
     // Do not rewrite function signatures or unrelated integer assignments.
@@ -605,6 +613,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     normalizeFsr2OptionMacroDefinitions(source);
     hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
+    normalizeTextureGatherComponent(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
     lowerVectorBraceInitializers(source);
