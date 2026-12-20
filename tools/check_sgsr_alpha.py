@@ -9,9 +9,11 @@ sgsr = Path("src/render/SgsrRenderer.cpp").read_text(encoding="utf-8")
 main = Path("src/main.cpp").read_text(encoding="utf-8")
 settings = json.loads(Path("mod.json").read_text(encoding="utf-8"))["settings"]
 
-assert "glGetFloatv(GL_COLOR_CLEAR_VALUE, previousClearColor.data())" in pipeline
-assert "glClearColor(0.f, 0.f, 0.f, 0.f)" in pipeline
-assert "previousClearColor[3]" in pipeline
+# Capture clearing uses an explicit transparent value without mutating/querying global clear color.
+assert "glClearBufferfv(GL_COLOR, 0, transparentClear)" in pipeline
+assert "constexpr GLfloat transparentClear[4] = {0.f, 0.f, 0.f, 0.f}" in pipeline
+assert "glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)" in pipeline
+assert "glGetFloatv(GL_COLOR_CLEAR_VALUE" not in pipeline
 assert "outColor = vec4(color, sourceAlpha)" in sgsr
 assert "u_operationMode == 3" in sgsr
 assert "u_operationMode == 4" in sgsr
