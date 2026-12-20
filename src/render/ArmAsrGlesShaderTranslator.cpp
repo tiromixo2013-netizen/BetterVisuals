@@ -420,12 +420,17 @@ void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // GLSL ES does not implicitly convert integer literals assigned to
     // FfxFloat32 values. Fix the two common zero-initialization patterns
     // emitted by FFXM, then handle mixed float-expression tails below.
-    const std::regex floatZeroAssignment(
-        R"(\b(FfxFloat32(?:x[234])?\s+[A-Za-z_][A-Za-z0-9_]*[^;=]*=\s*)0(\s*;))");
-    source = std::regex_replace(source, floatZeroAssignment, "$1" + std::string("0.0") + "$2");
-    const std::regex knownFloatStores(
-        R"(\b(fLockStatus\s*\[[^\]]+\]|fPercievedLuminance)\s*=\s*0\s*;)");
-    source = std::regex_replace(source, knownFloatStores, "$1 = 0.0;");
+    // Rewrite only the two concrete scalar stores in the Arm FSR2
+    // headers. A broad declaration-to-assignment regex can cross function
+    // boundaries and corrupt signatures such as KillLock.
+    const std::regex lockFloatStore(
+        R"(\\bfLockStatus\\s*\\[[^\\]]+\\]\\s*=\\s*0\\s*;)");
+    source = std::regex_replace(source, lockFloatStore,
+        "fLockStatus[LOCK_LIFETIME_REMAINING] = 0.0;");
+    const std::regex perceivedLuminanceStore(
+        R"(\\bfPercievedLuminance\\s*=\\s*0\\s*;)");
+    source = std::regex_replace(source, perceivedLuminanceStore,
+        "FfxFloat32 fPercievedLuminance = 0.0;");
     const std::regex floatInitializerTail(
         R"((^[ \t]*FfxFloat32[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=.*?)([+\-][ \t]*)([0-9]+)([ \t]*;))",
         std::regex_constants::multiline);
