@@ -36,8 +36,6 @@ namespace bv::render {
         GLuint sceneFramebuffer() const { return m_framebuffers[0]; }
         GLuint pingPongFramebuffer() const { return m_framebuffers[1]; }
         bool usesPingPong() const { return m_needsPingPong && m_framebuffers[1] != 0; }
-        // Actual depth-stencil attachment written by the game's scene draw.
-        GLuint sceneDepthTexture() const { return m_depthStencilTexture; }
 
     private:
         bool initialize();
@@ -46,7 +44,7 @@ namespace bv::render {
 
         std::array<GLuint, 2> m_textures = {};
         std::array<GLuint, 2> m_framebuffers = {};
-        GLuint m_depthStencilTexture = 0;
+        GLuint m_depthStencilBuffer = 0;
         FullscreenQuad m_quad;
         GLsizei m_width = 0;
         GLsizei m_height = 0;
