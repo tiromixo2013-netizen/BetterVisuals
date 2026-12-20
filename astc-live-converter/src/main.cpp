@@ -41,6 +41,7 @@ struct Stats {
     std::atomic<uint64_t> fileImageUniquePathHashSlots{0};
     std::atomic<uint64_t> rgbaInitCalls{0}, rgbaInputBytes{0};
     std::atomic<uint64_t> astcGpuBytes{0}, rgbaFallbackInputBytes{0};
+    std::atomic<uint64_t> uiImageRetainedReleased{0}, uiImageRetainedReleasedBytes{0};
     std::array<std::atomic<uint64_t>, 1024> filePathHashBits{};
 } g_stats;
 
@@ -193,6 +194,8 @@ void report() {
     auto const rgbaInputBytes = g_stats.rgbaInputBytes.load();
     auto const astcGpuBytes = g_stats.astcGpuBytes.load();
     auto const rgbaFallbackInputBytes = g_stats.rgbaFallbackInputBytes.load();
+    auto const uiImageRetainedReleased = g_stats.uiImageRetainedReleased.load();
+    auto const uiImageRetainedReleasedBytes = g_stats.uiImageRetainedReleasedBytes.load();
     log::info("[ASTC] inspected={} encoded={} uploaded={} failed={} skipped={} cache-hit={} cache-miss={} src={}B astc={}B encode={}ms",
         inspected, encoded, uploaded, failed, skipped, hits, misses, source, compressed, elapsed);
     std::ostringstream out;
@@ -217,7 +220,9 @@ void report() {
         << "\nrgba_input_bytes=" << rgbaInputBytes
         << "\nastc_gpu_upload_bytes=" << astcGpuBytes
         << "\nrgba_fallback_input_bytes=" << rgbaFallbackInputBytes
-        << "\nui_image_bytes_note=estimate from dimensions and alpha flag; addUIImage success is a VolatileTexture retention candidate, not proof of live retained bytes\n";
+        << "\nui_image_retained_released=" << uiImageRetainedReleased
+        << "\nui_image_retained_released_estimated_bytes=" << uiImageRetainedReleasedBytes
+        << "\nui_image_bytes_note=estimated retained CCImage bytes released only after ASTC upload; GPU-context reload fallback for these textures is disabled\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
@@ -243,6 +248,28 @@ struct $modify(ASTCLiveTextureCache, CCTextureCache) {
             astc_live::g_stats.uiImageCalls.fetch_add(1);
             astc_live::g_stats.uiImagePixels.fetch_add(pixels);
             astc_live::g_stats.uiImageEstimatedBytes.fetch_add(estimatedBytes);
+#if CC_ENABLE_CACHE_TEXTURE_DATA
+            // VolatileTexture retains CCImage for GL context-loss recovery.
+            // Release only the matching retained image after confirmed ASTC upload.
+            auto const pixelFormat = texture->getPixelFormat();
+            if (pixelFormat == astc_live::kAstc4x4PixelFormat ||
+                pixelFormat == astc_live::kAstc6x6PixelFormat) {
+                for (auto* volatileTexture : VolatileTexture::textures) {
+                    if (volatileTexture && volatileTexture->texture == texture &&
+                        volatileTexture->uiImage == image) {
+                        volatileTexture->uiImage = nullptr;
+                        volatileTexture->m_eCashedImageType =
+                            static_cast<decltype(volatileTexture->m_eCashedImageType)>(0);
+                        image->release();
+                        astc_live::g_stats.uiImageRetainedReleased.fetch_add(1);
+                        astc_live::g_stats.uiImageRetainedReleasedBytes.fetch_add(estimatedBytes);
+                        log::info("[ASTC] Released retained RGBA CCImage after ASTC upload ({}x{}, estimated {} bytes); context-loss reload disabled for this texture.",
+                            width, height, estimatedBytes);
+                        break;
+                    }
+                }
+            }
+#endif
         }
         return texture;
     }
