@@ -15,16 +15,19 @@ assert "previousClearColor[3]" in pipeline
 assert "outColor = vec4(color, sourceAlpha)" in sgsr
 assert "u_operationMode == 3" in sgsr
 assert "u_operationMode == 4" in sgsr
-assert "textureGather(u_texture, coord, 3)" in sgsr
-assert "textureGather(u_texture, coord, 1)" in sgsr
-assert "outColor = vec4(source.rgb, luma)" in sgsr
+assert "vec4 gatherLuma(vec2 uv)" in sgsr
+assert "textureGather(u_texture, uv, 0)" in sgsr
+assert "textureGather(u_texture, uv, 1)" in sgsr
+assert "textureGather(u_texture, uv, 2)" in sgsr
+assert "dot(sourceSample.rgb, vec3(0.299, 0.587, 0.114))" in sgsr
 assert "textureLod(u_alphaTexture, v_uv, 0.0).a" in sgsr
 assert "color = clamp(color, vec3(0.0), vec3(sourceAlpha))" in sgsr
 assert "uniform float u_sharpness" in sgsr
 assert "m_sharpnessUniform" in sgsr
 assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
-assert "m_rgbYFramebuffer" in sgsr
-assert "m_rgbYTexture" in sgsr
+assert "glGenFramebuffers" not in sgsr
+assert "glGenTextures" not in sgsr
+assert "m_rgbY" not in sgsr
 assert "glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(callerFramebuffer))" in sgsr
 assert "glViewport(callerViewport[0], callerViewport[1], callerViewport[2], callerViewport[3])" in sgsr
 assert "glUniform1i(m_operationModeUniform, operationMode)" in sgsr
