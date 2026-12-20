@@ -1020,6 +1020,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
     normalizeFsr2ComputeArgumentTypes(source);
+    normalizeSpdLoadSourceImageCoordinates(source);
     injectGlesSpdFallback(source);
     lowerSimpleArrayBraceInitializers(source);
 
