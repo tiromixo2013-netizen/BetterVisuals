@@ -416,26 +416,33 @@ void injectGlesSpdFallback(std::string& source) {
 }
 
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
-    // Restrict edits to the RHS of a single FfxFloat32 declaration line.
-    // This preserves the declaration and cannot cross a function boundary.
-    std::regex arithmeticInteger(R"(([+\-*/][ \t]*)([0-9]+)(?![A-Za-z0-9_.]))");
+    // Normalize integer literals only inside known float-valued expressions.
+    // Do not rewrite function signatures or unrelated integer assignments.
+    const std::regex integerLiteral(R"((^|[^A-Za-z0-9_.])([0-9]+)(?![A-Za-z0-9_.]))");
     std::size_t cursor = 0;
     while (cursor < source.size()) {
         const auto end = source.find('\n', cursor);
         const auto length = end == std::string::npos ? source.size() - cursor : end - cursor;
         auto line = source.substr(cursor, length);
         const auto first = line.find_first_not_of(" \t");
-        if (first != std::string::npos &&
-            line.compare(first, 10, "FfxFloat32") == 0) {
+        const bool floatDeclaration = first != std::string::npos &&
+            line.compare(first, 10, "FfxFloat32") == 0;
+        const bool floatLockAssignment = line.find("fLockStatus[") != std::string::npos &&
+            line.find("= 0;") != std::string::npos;
+        if (floatDeclaration) {
             const auto equal = line.find('=');
             const auto semicolon = line.find(';', equal == std::string::npos ? 0 : equal + 1);
             if (equal != std::string::npos && semicolon != std::string::npos) {
                 auto rhs = line.substr(equal + 1, semicolon - equal - 1);
-                rhs = std::regex_replace(rhs, arithmeticInteger, "$1$2.0");
+                rhs = std::regex_replace(rhs, integerLiteral, "$1$2.0");
                 line.replace(equal + 1, semicolon - equal - 1, rhs);
-                source.replace(cursor, length, line);
             }
+        } else if (floatLockAssignment) {
+            const auto assignment = line.find("= 0;");
+            line.replace(assignment, 4, "= 0.0;");
         }
+        if (line.size() != length || line != source.substr(cursor, length))
+            source.replace(cursor, length, line);
         if (end == std::string::npos) break;
         cursor += line.size() + 1;
     }
