@@ -513,7 +513,7 @@ void normalizeTextureLodLevel(std::string& source) {
 // convert an integer literal to the scalar float parameter.
 void normalizeStoreNewLocksValue(std::string& source) {
     const std::regex zeroValue(
-        R"((\\bStoreNewLocks\\s*\\(\\s*[A-Za-z_][A-Za-z0-9_]*\\s*,\\s*)0([uU]?)(\\s*\\)))");
+        R"((\bStoreNewLocks\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*)0([uU]?)(\s*\)))");
     source = std::regex_replace(source, zeroValue, "$1" + std::string("0.0") + "$3");
 }
 
