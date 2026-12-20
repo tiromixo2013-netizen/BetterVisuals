@@ -18,6 +18,7 @@ using namespace geode::prelude;
 
 namespace astc_live {
 constexpr GLenum kAstcRgba4x4 = 0x93B0; // GL_COMPRESSED_RGBA_ASTC_4x4_KHR
+constexpr CCTexture2DPixelFormat kAstcPixelFormat = static_cast<CCTexture2DPixelFormat>(10);
 constexpr size_t kMaxPixels = 2048u * 2048u;
 
 struct Stats {
@@ -29,10 +30,7 @@ struct Stats {
 std::atomic<bool> g_enabled{false};
 std::atomic<bool> g_report{true};
 std::atomic<bool> g_workerBusy{false};
-std::atomic<bool> g_shuttingDown{false};
 std::atomic<bool> g_cacheEnabled{true};
-std::thread g_worker;
-std::mutex g_workerMutex;
 
 uint64_t cacheKey(std::vector<uint8_t> const& pixels, unsigned width, unsigned height) {
     // FNV-1a; include dimensions and a codec/config version in the key.
@@ -191,11 +189,8 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
         astc_live::g_stats.sourceBytes.fetch_add(byteCount);
 
         auto const saveDir = Mod::get()->getSaveDir().string();
-        {
-            std::lock_guard<std::mutex> lock(astc_live::g_workerMutex);
-            if (astc_live::g_worker.joinable()) astc_live::g_worker.join();
-            astc_live::g_worker = std::thread([retained = std::move(retained), pixels = std::move(pixels),
-                                               saveDir, width, height]() mutable {
+        std::thread([retained = std::move(retained), pixels = std::move(pixels),
+                     saveDir, width, height]() mutable {
             std::vector<uint8_t> astc;
             uint64_t elapsed = 0;
             auto const key = astc_live::cacheKey(pixels, width, height);
@@ -219,8 +214,7 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
 
             geode::queueInMainThread([retained = std::move(retained), astc = std::move(astc),
                                       pixels = std::move(pixels), width, height]() mutable {
-                if (astc_live::g_shuttingDown.load(std::memory_order_acquire) ||
-                    !astc_live::g_enabled.load(std::memory_order_acquire) ||
+                if (!astc_live::g_enabled.load(std::memory_order_acquire) ||
                     !retained || !astc_live::astcSupported()) {
                     astc_live::g_stats.skipped.fetch_add(1);
                     astc_live::g_workerBusy.store(false);
@@ -238,6 +232,8 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
 
                 if (error == GL_NO_ERROR) {
+                    // Cocos has no ASTC enum; expose a private sentinel through metadata accessors.
+                    retained->m_ePixelFormat = astc_live::kAstcPixelFormat;
                     astc_live::g_stats.uploaded.fetch_add(1);
                 } else {
                     // Restore the original RGBA storage if the driver rejects ASTC.
@@ -248,6 +244,7 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                         static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0,
                         GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
                     GLenum const restoreError = glGetError();
+                    retained->m_ePixelFormat = kCCTexture2DPixelFormat_RGBA8888;
                     glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
                     astc_live::g_stats.failed.fetch_add(1);
                     if (restoreError != GL_NO_ERROR)
@@ -255,14 +252,27 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 }
                 astc_live::g_workerBusy.store(false);
             });
-            });
-        }
+        }).detach();
         return ok;
+    }
+
+    unsigned int bitsPerPixelForFormat() {
+        if (m_ePixelFormat == astc_live::kAstcPixelFormat) return 8;
+        return CCTexture2D::bitsPerPixelForFormat();
+    }
+
+    unsigned int bitsPerPixelForFormat(CCTexture2DPixelFormat format) {
+        if (format == astc_live::kAstcPixelFormat) return 8;
+        return CCTexture2D::bitsPerPixelForFormat(format);
+    }
+
+    const char* stringForFormat() {
+        if (m_ePixelFormat == astc_live::kAstcPixelFormat) return "ASTC 4x4 RGBA";
+        return CCTexture2D::stringForFormat();
     }
 };
 
 $on_mod(Loaded) {
-    astc_live::g_shuttingDown.store(false, std::memory_order_release);
     astc_live::g_enabled.store(Mod::get()->getSettingValue<bool>("enabled"));
     astc_live::g_cacheEnabled.store(Mod::get()->getSettingValue<bool>("cache-enabled"));
     astc_live::g_report.store(Mod::get()->getSettingValue<bool>("report-enabled"));
