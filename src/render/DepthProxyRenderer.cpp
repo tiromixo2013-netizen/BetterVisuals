@@ -234,10 +234,8 @@ bool DepthProxyRenderer::render(
     m_isGeometricDepth = false;
     if (width <= 0 || height <= 0) return false;
 
-    std::vector<DepthProxyHistory::GpuVertex> vertices;
-    std::vector<DepthProxyHistory::DrawSpan> spans;
     bool hasGeometricDepth = false;
-    bool const hasGeometry = history.appendGpuData(vertices, spans, hasGeometricDepth);
+    bool const hasGeometry = history.appendGpuData(m_vertices, m_spans, hasGeometricDepth);
     m_isGeometricDepth = hasGeometry && hasGeometricDepth;
 
     GlStateGuard state;
@@ -292,9 +290,14 @@ bool DepthProxyRenderer::render(
     }
 
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-    glBufferData(GL_ARRAY_BUFFER,
-        static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])),
-        vertices.data(), GL_STREAM_DRAW);
+    auto const uploadBytes = static_cast<GLsizeiptr>(m_vertices.size() * sizeof(m_vertices[0]));
+    // Allocate or grow VBO storage only when required; upload current frame data in-place.
+    if (uploadBytes > m_vboCapacityBytes) {
+        auto const grownCapacity = std::max<GLsizeiptr>(uploadBytes, m_vboCapacityBytes * 2);
+        glBufferData(GL_ARRAY_BUFFER, grownCapacity, nullptr, GL_STREAM_DRAW);
+        m_vboCapacityBytes = grownCapacity;
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, uploadBytes, m_vertices.data());
     glUseProgram(m_program);
     glUniform1i(m_spriteUniform, 0);
 
@@ -313,7 +316,7 @@ bool DepthProxyRenderer::render(
         reinterpret_cast<void*>(offsetof(DepthProxyHistory::GpuVertex, alpha)));
 
     glActiveTexture(GL_TEXTURE0);
-    for (auto const& span : spans) {
+    for (auto const& span : m_spans) {
         glBindTexture(GL_TEXTURE_2D, span.texture);
         glDrawArrays(GL_TRIANGLES, span.first, span.count);
     }
@@ -339,6 +342,9 @@ void DepthProxyRenderer::destroy() {
     m_valid = false;
     m_isGeometricDepth = false;
     m_fsrDepthValid = false;
+    m_vertices.clear();
+    m_spans.clear();
+    m_vboCapacityBytes = 0;
 }
 
 } // namespace bv::render
