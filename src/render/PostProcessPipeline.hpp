@@ -30,6 +30,7 @@ namespace bv::render {
         void reset();
 
         GLuint currentTexture() const;
+        GLuint currentFramebuffer() const { return m_framebuffers[m_currentIndex]; }
         // Read-only diagnostics for the shared scene-capture topology.
         GLuint sceneFramebuffer() const { return m_framebuffers[0]; }
         GLuint pingPongFramebuffer() const { return m_framebuffers[1]; }
