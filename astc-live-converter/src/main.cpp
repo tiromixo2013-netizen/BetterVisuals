@@ -1,7 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCTexture2D.hpp>
 #include <astcenc.h>
-#include <GLES3/gl3.h>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -83,11 +82,18 @@ void writeCache(std::filesystem::path const& path, std::vector<uint8_t> const& d
 }
 
 bool astcSupported() {
-    GLint count = 0;
-    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
-    for (GLint i = 0; i < count; ++i) {
-        auto ext = reinterpret_cast<char const*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
-        if (ext && std::string_view(ext) == "GL_KHR_texture_compression_astc_ldr") return true;
+    // GLES2 extension-string query avoids conflicts with Cocos' Android GL remapping.
+    auto const* extensions = reinterpret_cast<char const*>(glGetString(GL_EXTENSIONS));
+    if (!extensions) return false;
+    std::string_view list(extensions);
+    constexpr std::string_view target = "GL_KHR_texture_compression_astc_ldr";
+    size_t pos = 0;
+    while ((pos = list.find(target, pos)) != std::string_view::npos) {
+        bool const left = pos == 0 || list[pos - 1] == ' ';
+        size_t const end = pos + target.size();
+        bool const right = end == list.size() || list[end] == ' ';
+        if (left && right) return true;
+        pos = end;
     }
     return false;
 }
@@ -110,7 +116,6 @@ bool encodeRgba(std::vector<uint8_t> const& rgba, unsigned width, unsigned heigh
     astcenc_image image{};
     image.dim_x = width; image.dim_y = height; image.dim_z = 1;
     image.data_type = ASTCENC_TYPE_U8; image.data = slices;
-    image.row_stride = static_cast<size_t>(width) * 4u;
 
     astcenc_swizzle swizzle{};
     swizzle.r = ASTCENC_SWZ_R; swizzle.g = ASTCENC_SWZ_G;
@@ -267,12 +272,7 @@ $on_mod(Loaded) {
     log::info("[ASTC] CCTexture2D::initWithData hook active; conversion is OFF by default.");
 }
 
-$on_mod(Unloaded) {
-    astc_live::g_enabled.store(false, std::memory_order_release);
-    astc_live::g_shuttingDown.store(true, std::memory_order_release);
-    {
-        std::lock_guard<std::mutex> lock(astc_live::g_workerMutex);
-        if (astc_live::g_worker.joinable()) astc_live::g_worker.join();
-    }
-    if (astc_live::g_report.load()) astc_live::report();
+$on_mod(DataSaved) {
+    // Geode 5.x exposes DataSaved, not an Unloaded mod event.
+    if (astc_live::g_report.load(std::memory_order_acquire)) astc_live::report();
 }
