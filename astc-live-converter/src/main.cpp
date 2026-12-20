@@ -81,6 +81,7 @@ std::atomic<uint64_t> g_meshGrid16AreaSavedPermille{0};
 std::atomic<uint64_t> g_meshAtlasSubrectDraws{0};
 std::atomic<uint64_t> g_batchMeshDraws{0}, g_batchMeshFallbacks{0};
 std::atomic<uint64_t> g_batchMeshQuads{0}, g_batchMeshVertices{0};
+std::atomic<uint64_t> g_batchMeshHookCalls{0}, g_batchMeshOffsetCalls{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
     if (!sprite) return false;
@@ -347,8 +348,7 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
     }
     if (sprite->m_bFlipX || sprite->m_bFlipY) {
         g_meshFlipped.fetch_add(1, std::memory_order_relaxed);
-        return false;
-    }
+        return false;    }
     if (sprite->m_bUseVertexMod) {
         g_meshVertexModified.fetch_add(1, std::memory_order_relaxed);
         return false;
@@ -586,6 +586,8 @@ void report() {
         << "\nbatch_mesh_fallbacks=" << g_batchMeshFallbacks.load()
         << "\nbatch_mesh_quads=" << g_batchMeshQuads.load()
         << "\nbatch_mesh_vertices=" << g_batchMeshVertices.load()
+        << "\nbatch_mesh_hook_calls=" << g_batchMeshHookCalls.load()
+        << "\nbatch_mesh_offset_calls=" << g_batchMeshOffsetCalls.load()
         << "\nalpha_mesh_fallback_missing_shader=" << g_meshMissingShader.load()
         << "\nalpha_mesh_vertices=" << g_meshVertices.load()
         << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidates; opt-in standalone sprite mesh rendering\n";
@@ -606,11 +608,12 @@ namespace astc_live {
 // This keeps one GL draw call for the whole atlas. Any unsupported UV layout
 // falls back for the ENTIRE batch, preserving Cocos' original ordering/state.
 bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
-                          std::vector<MeshRect> const& rects) {
+                          unsigned int start, std::vector<MeshRect> const& rects) {
     if (!atlas || !quadCount || rects.empty()) return false;
     auto* texture = atlas->getTexture();
     auto* quads = atlas->getQuads();
-    if (!texture || !quads || quadCount > atlas->getTotalQuads() ||
+    auto const totalQuads = atlas->getTotalQuads();
+    if (!texture || !quads || start > totalQuads || quadCount > totalQuads - start ||
         texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0) return false;
 
     thread_local std::vector<ccV3F_C4B_T2F> vertices;
@@ -618,14 +621,14 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
     vertices.reserve(static_cast<size_t>(quadCount) * 12u);
 
     for (unsigned int i = 0; i < quadCount; ++i) {
-        auto const& q = quads[i];
+        auto const& q = quads[start + i];
         float const uBL = q.bl.texCoords.u, uBR = q.br.texCoords.u;
         float const uTL = q.tl.texCoords.u, uTR = q.tr.texCoords.u;
         float const vBL = q.bl.texCoords.v, vBR = q.br.texCoords.v;
         float const vTL = q.tl.texCoords.v, vTR = q.tr.texCoords.v;
         constexpr float eps = 0.0005f;
-        // Only axis-aligned UV quads are accepted. This covers ordinary
-        // atlas frames and flips, while rotated/warped frames fall back.
+        // Only axis-aligned UV quads are accepted. Rotated/warped atlas frames
+        // keep the original Cocos path for the entire draw to preserve order.
         if (std::abs(uBL - uTL) > eps || std::abs(uBR - uTR) > eps ||
             std::abs(vBL - vBR) > eps || std::abs(vTL - vTR) > eps ||
             std::abs(uBR - uBL) < eps || std::abs(vTL - vBL) < eps) {
@@ -651,7 +654,6 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
             float const xb = (u1 - uBL) / (uBR - uBL);
             float const ya = (v0 - vBL) / (vTL - vBL);
             float const yb = (v1 - vBL) / (vTL - vBL);
-            // Keep triangle winding consistent when a sprite is flipped.
             float const x0 = std::min(xa, xb), x1 = std::max(xa, xb);
             float const y0 = std::min(ya, yb), y1 = std::max(ya, yb);
             auto bl = interpolateQuad(q, x0, y0);
@@ -663,8 +665,6 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
         }
     }
 
-    // Empty output is ambiguous (fully transparent texture vs. unexpected UV
-    // convention). Keep the original draw until a non-empty mesh is proven.
     if (vertices.empty()) return false;
 
     ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
@@ -689,28 +689,50 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
     return true;
 }
 
+bool tryDrawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount, unsigned int start) {
+    g_batchMeshHookCalls.fetch_add(1, std::memory_order_relaxed);
+    if (start != 0) g_batchMeshOffsetCalls.fetch_add(1, std::memory_order_relaxed);
+    if (!atlas) return false;
+    auto* texture = atlas->getTexture();
+    std::shared_ptr<const std::vector<MeshRect>> mesh;
+    if (texture) {
+        std::lock_guard<std::mutex> lock(g_meshMutex);
+        auto it = g_textureMeshes.find(texture);
+        if (it != g_textureMeshes.end()) mesh = it->second;
+    }
+    return mesh && drawBatchAlphaMeshes(atlas, quadCount, start, *mesh);
+}
+
 } // namespace astc_live
 
-// Skip only the sprite's own quad when it is far outside the viewport.
- // CCNode::visit and update/child traversal remain untouched.
+// Cocos2d-x 2.2.3's drawQuads() delegates to the two-argument overload.
+// Hook all public entry points; unsupported batches always use the original path.
 struct $modify(ASTCLiveTextureAtlas, CCTextureAtlas) {
     void drawNumberOfQuads(unsigned int n) {
-        if (!astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
+        if (!astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed) ||
+            !astc_live::tryDrawBatchAlphaMeshes(this, n, 0)) {
+            if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed))
+                astc_live::g_batchMeshFallbacks.fetch_add(1, std::memory_order_relaxed);
             CCTextureAtlas::drawNumberOfQuads(n);
-            return;
         }
+    }
 
-        auto* texture = getTexture();
-        std::shared_ptr<const std::vector<astc_live::MeshRect>> mesh;
-        if (texture) {
-            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
-            auto it = astc_live::g_textureMeshes.find(texture);
-            if (it != astc_live::g_textureMeshes.end()) mesh = it->second;
+    void drawNumberOfQuads(unsigned int n, unsigned int start) {
+        if (!astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed) ||
+            !astc_live::tryDrawBatchAlphaMeshes(this, n, start)) {
+            if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed))
+                astc_live::g_batchMeshFallbacks.fetch_add(1, std::memory_order_relaxed);
+            CCTextureAtlas::drawNumberOfQuads(n, start);
         }
-        if (!mesh || !astc_live::drawBatchAlphaMeshes(this, n, *mesh)) {
-            astc_live::g_batchMeshFallbacks.fetch_add(1, std::memory_order_relaxed);
-            CCTextureAtlas::drawNumberOfQuads(n);
-            return;
+    }
+
+    void drawQuads() {
+        auto const n = getTotalQuads();
+        if (!astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed) ||
+            !astc_live::tryDrawBatchAlphaMeshes(this, n, 0)) {
+            if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed))
+                astc_live::g_batchMeshFallbacks.fetch_add(1, std::memory_order_relaxed);
+            CCTextureAtlas::drawQuads();
         }
     }
 };
