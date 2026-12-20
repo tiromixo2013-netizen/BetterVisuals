@@ -1091,9 +1091,16 @@ namespace {
         if (gameWindowResized) {
             auto const appliedScale = std::max(
                 g_appliedGameWindowScale.load(std::memory_order_relaxed), 0.001f);
-            for (auto& value : outputViewport) {
-                value = static_cast<GLint>(std::lround(static_cast<float>(value) / appliedScale));
-            }
+            outputViewport[0] = static_cast<GLint>(std::lround(
+                static_cast<float>(callerViewport[0]) / appliedScale));
+            outputViewport[1] = static_cast<GLint>(std::lround(
+                static_cast<float>(callerViewport[1]) / appliedScale));
+            // The scaled GL viewport can round one pixel away from Cocos' frame.
+            // Restore the exact native Cocos frame dimensions for presentation.
+            auto const nativeOutputWidth = g_nativeGameFrameWidth.load(std::memory_order_relaxed);
+            auto const nativeOutputHeight = g_nativeGameFrameHeight.load(std::memory_order_relaxed);
+            outputViewport[2] = static_cast<GLint>(std::lround(nativeOutputWidth));
+            outputViewport[3] = static_cast<GLint>(std::lround(nativeOutputHeight));
             outputWidth = static_cast<GLsizei>(outputViewport[2]);
             outputHeight = static_cast<GLsizei>(outputViewport[3]);
         }
@@ -2399,11 +2406,26 @@ class $modify(BetterVisualsDirectorHook, CCDirector) {
 class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
     void setFrameSize(float width, float height) {
         if (!g_applyingGameWindowFrameSize.load(std::memory_order_relaxed)) {
-            // A new platform frame size is the native baseline. Reapply scale
-            // on the next game GL visit after Cocos finishes its resize path.
-            g_nativeGameFrameWidth.store(width, std::memory_order_relaxed);
-            g_nativeGameFrameHeight.store(height, std::memory_order_relaxed);
-            g_appliedGameWindowScale.store(1.f, std::memory_order_relaxed);
+            auto const appliedScale = g_appliedGameWindowScale.load(std::memory_order_relaxed);
+            auto const nativeWidth = g_nativeGameFrameWidth.load(std::memory_order_relaxed);
+            auto const nativeHeight = g_nativeGameFrameHeight.load(std::memory_order_relaxed);
+            auto const isScaledFrameEcho = appliedScale < 0.999f &&
+                nativeWidth > 0.f && nativeHeight > 0.f &&
+                std::abs(width - nativeWidth * appliedScale) <= 1.f &&
+                std::abs(height - nativeHeight * appliedScale) <= 1.f;
+            // Cocos or another hook may repeat the already-scaled frame size.
+            // Do not mistake that echo for a new native size, or each resize
+            // callback would multiply the scale again and progressively zoom.
+            if (!isScaledFrameEcho) {
+                g_nativeGameFrameWidth.store(width, std::memory_order_relaxed);
+                g_nativeGameFrameHeight.store(height, std::memory_order_relaxed);
+                g_appliedGameWindowScale.store(1.f, std::memory_order_relaxed);
+                log::info("[RenderScale][GameWindow] native baseline updated={}x{}", width, height);
+            }
+            else {
+                log::debug("[RenderScale][GameWindow] ignored scaled-frame echo={}x{} scale={:.3f}",
+                    width, height, appliedScale);
+            }
         }
         CCEGLViewProtocol::setFrameSize(width, height);
     }
