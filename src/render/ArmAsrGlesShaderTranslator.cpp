@@ -1195,7 +1195,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     // the fallback definition is injected. Emit the GLES 3.2 primitives
     // directly in the final translated source instead.
     static const std::regex unresolvedSpdBarrier(
-        R"(\\bFFXM_GROUP_MEMORY_BARRIER\\s*\\(\\s*\\)\\s*;?)");
+        R"(\bFFXM_GROUP_MEMORY_BARRIER\s*\(\s*\)\s*;?)");
     source = std::regex_replace(source, unresolvedSpdBarrier,
         "groupMemoryBarrier(); barrier();");
 
