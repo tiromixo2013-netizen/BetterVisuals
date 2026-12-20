@@ -170,6 +170,8 @@ namespace bv::render {
     }
 
     GlStateGuard::GlStateGuard() : m_state(captureGlState()) {
+    }
+
     GlStateGuard::~GlStateGuard() {
         restoreGlState(m_state);
     }
