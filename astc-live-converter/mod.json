@@ -49,7 +49,7 @@
     "alpha-mesh-render-enabled": {
       "type": "bool",
       "name": "Render alpha-silhouette meshes (experimental)",
-      "description": "Uses conservative 8x8 occupied-tile meshes only for standalone, full-texture, unrotated sprites. Atlas, trimmed, flipped and vertex-modified sprites use the original Cocos quad. Disable if any visual artifact appears.",
+      "description": "Uses alpha-aware rendering for standalone sprites: fully transparent textures are skipped, sparse silhouettes use up to 8 occupied-tile rectangles, and fragmented silhouettes fall back to one conservative alpha-bounds quad. Unsupported atlas, rotated, flipped, trimmed and vertex-modified paths keep original Cocos rendering. Preserves all texels with alpha > 0. Experimental; disable if any visual artifact appears.",
       "default": false,
       "enable-if": "enabled"
     },
