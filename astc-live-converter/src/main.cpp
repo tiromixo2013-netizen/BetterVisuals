@@ -23,6 +23,8 @@
 #include <array>
 #include <algorithm>
 #include <vector>
+#include <unordered_map>
+#include <cstddef>
 
 using namespace geode::prelude;
 
@@ -61,6 +63,12 @@ std::atomic<bool> g_adaptiveBlocks{true};
 std::atomic<bool> g_renderCullingEnabled{true};
 std::atomic<bool> g_alphaProbeEnabled{false};
 std::atomic<bool> g_alphaMeshProbeEnabled{false};
+std::atomic<bool> g_alphaMeshRenderEnabled{false};
+
+struct MeshRect { float x0, y0, x1, y1; };
+std::mutex g_meshMutex;
+std::unordered_map<CCTexture2D*, std::vector<MeshRect>> g_textureMeshes;
+std::atomic<uint64_t> g_meshDraws{0}, g_meshFallbacks{0}, g_meshVertices{0};
 std::atomic<uint64_t> g_meshCandidateRects{0}, g_meshCandidateTriangles{0}, g_meshCandidateSavedQuads{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
@@ -223,6 +231,109 @@ void probeAlphaMeshCandidate(uint8_t const* rgba, unsigned width, unsigned heigh
     g_meshCandidateSavedQuads.fetch_add(rectangles < 32u ? 32u - rectangles : 0u, std::memory_order_relaxed);
 }
 
+std::vector<MeshRect> buildAlphaMesh(uint8_t const* rgba, unsigned width, unsigned height) {
+    std::array<uint8_t, 64> occupied{};
+    for (unsigned y = 0; y < height; ++y) {
+        for (unsigned x = 0; x < width; ++x) {
+            if (rgba[(static_cast<size_t>(y) * width + x) * 4u + 3u] == 0) continue;
+            unsigned const tx = std::min(7u, (x * 8u) / width);
+            unsigned const ty = std::min(7u, (y * 8u) / height);
+            occupied[ty * 8u + tx] = 1;
+        }
+    }
+    std::vector<MeshRect> result;
+    result.reserve(32);
+    for (unsigned y = 0; y < 8; ++y) for (unsigned x = 0; x < 8; ++x) {
+        if (!occupied[y * 8u + x]) continue;
+        unsigned right = x;
+        while (right + 1u < 8u && occupied[y * 8u + right + 1u]) ++right;
+        unsigned bottom = y;
+        bool extend = true;
+        while (extend && bottom + 1u < 8u) {
+            for (unsigned xx = x; xx <= right; ++xx)
+                if (!occupied[(bottom + 1u) * 8u + xx]) { extend = false; break; }
+            if (extend) ++bottom;
+        }
+        for (unsigned yy = y; yy <= bottom; ++yy)
+            for (unsigned xx = x; xx <= right; ++xx) occupied[yy * 8u + xx] = 0;
+        // Source RGBA rows are top-down; Cocos' quad UVs map top to v=0.
+        result.push_back({x / 8.0f, 1.0f - (bottom + 1u) / 8.0f,
+                          (right + 1u) / 8.0f, 1.0f - y / 8.0f});
+    }
+    return result;
+}
+
+ccV3F_C4B_T2F interpolateQuad(ccV3F_C4B_T2F_Quad const& q, float x, float y) {
+    auto blend = [](float a, float b, float t) { return a + (b - a) * t; };
+    auto bilerp = [&](float bl, float br, float tl, float tr) {
+        return blend(blend(bl, br, x), blend(tl, tr, x), y);
+    };
+    ccV3F_C4B_T2F out{};
+    out.vertices.x = bilerp(q.bl.vertices.x, q.br.vertices.x, q.tl.vertices.x, q.tr.vertices.x);
+    out.vertices.y = bilerp(q.bl.vertices.y, q.br.vertices.y, q.tl.vertices.y, q.tr.vertices.y);
+    out.vertices.z = bilerp(q.bl.vertices.z, q.br.vertices.z, q.tl.vertices.z, q.tr.vertices.z);
+    out.texCoords.u = bilerp(q.bl.texCoords.u, q.br.texCoords.u, q.tl.texCoords.u, q.tr.texCoords.u);
+    out.texCoords.v = bilerp(q.bl.texCoords.v, q.br.texCoords.v, q.tl.texCoords.v, q.tr.texCoords.v);
+    auto channel = [&](GLubyte bl, GLubyte br, GLubyte tl, GLubyte tr) {
+        return static_cast<GLubyte>(std::clamp(
+            bilerp(bl, br, tl, tr), 0.0f, 255.0f));
+    };
+    out.colors.r = channel(q.bl.colors.r, q.br.colors.r, q.tl.colors.r, q.tr.colors.r);
+    out.colors.g = channel(q.bl.colors.g, q.br.colors.g, q.tl.colors.g, q.tr.colors.g);
+    out.colors.b = channel(q.bl.colors.b, q.br.colors.b, q.tl.colors.b, q.tr.colors.b);
+    out.colors.a = channel(q.bl.colors.a, q.br.colors.a, q.tl.colors.a, q.tr.colors.a);
+    return out;
+}
+
+bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
+    if (!sprite || rects.empty() || !sprite->m_pobTexture) return false;
+    // This first renderer intentionally excludes atlases, trimmed/rotated frames,
+    // flips and vertex-modified sprites. Those continue through stock Cocos draw.
+    auto* texture = sprite->m_pobTexture;
+    auto const& rect = sprite->m_obRect;
+    auto const& size = texture->getContentSize();
+    if (sprite->m_pobBatchNode || sprite->m_bRectRotated ||
+        sprite->m_bFlipX || sprite->m_bFlipY || sprite->m_bUseVertexMod ||
+        sprite->m_bDontDraw || std::abs(rect.origin.x) > 0.01f ||
+        std::abs(rect.origin.y) > 0.01f ||
+        std::abs(rect.size.width - size.width) > 0.5f ||
+        std::abs(rect.size.height - size.height) > 0.5f ||
+        texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0)
+        return false;
+
+    auto* program = sprite->getShaderProgram();
+    if (!program) return false;
+    thread_local std::vector<ccV3F_C4B_T2F> vertices;
+    vertices.clear();
+    vertices.reserve(rects.size() * 6u);
+    auto const& q = sprite->m_sQuad;
+    for (auto const& r : rects) {
+        auto bl = interpolateQuad(q, r.x0, r.y0);
+        auto br = interpolateQuad(q, r.x1, r.y0);
+        auto tl = interpolateQuad(q, r.x0, r.y1);
+        auto tr = interpolateQuad(q, r.x1, r.y1);
+        vertices.push_back(bl); vertices.push_back(br); vertices.push_back(tl);
+        vertices.push_back(tl); vertices.push_back(br); vertices.push_back(tr);
+    }
+    program->use();
+    program->setUniformsForBuiltins();
+    ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
+    ccGLBindTexture2D(texture->getName());
+    ccGLBlendFunc(sprite->m_sBlendFunc.src, sprite->m_sBlendFunc.dst);
+    auto const stride = static_cast<GLsizei>(sizeof(ccV3F_C4B_T2F));
+    auto const* base = reinterpret_cast<uint8_t const*>(vertices.data());
+    glVertexAttribPointer(kCCVertexAttrib_Position, 3, GL_FLOAT, GL_FALSE, stride,
+        base + offsetof(ccV3F_C4B_T2F, vertices));
+    glVertexAttribPointer(kCCVertexAttrib_Color, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+        base + offsetof(ccV3F_C4B_T2F, colors));
+    glVertexAttribPointer(kCCVertexAttrib_TexCoords, 2, GL_FLOAT, GL_FALSE, stride,
+        base + offsetof(ccV3F_C4B_T2F, texCoords));
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    g_meshDraws.fetch_add(1, std::memory_order_relaxed);
+    g_meshVertices.fetch_add(vertices.size(), std::memory_order_relaxed);
+    return true;
+}
+
 unsigned chooseBlockSize(uint8_t const* rgba, unsigned width, unsigned height) {
     if (!g_adaptiveBlocks.load(std::memory_order_relaxed) || width < 64 || height < 64) return 4;
     uint64_t pairs = 0, edges = 0;
@@ -375,6 +486,14 @@ struct $modify(ASTCLiveSprite, CCSprite) {
             astc_live::isSpriteOutsideVisibleArea(this)) {
             astc_live::g_stats.spriteDrawsCulled.fetch_add(1, std::memory_order_relaxed);
             return;
+        }
+        if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
+            std::vector<astc_live::MeshRect> mesh;
+            { std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+              auto it = astc_live::g_textureMeshes.find(m_pobTexture);
+              if (it != astc_live::g_textureMeshes.end()) mesh = it->second; }
+            if (!mesh.empty() && astc_live::drawAlphaMesh(this, mesh)) return;
+            astc_live::g_meshFallbacks.fetch_add(1, std::memory_order_relaxed);
         }
         CCSprite::draw();
     }
@@ -564,6 +683,11 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
         m_bHasMipmaps = false;
         this->setShaderProgram(CCShaderCache::sharedShaderCache()->programForKey(kCCShader_PositionTexture));
 
+        if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
+            auto mesh = astc_live::buildAlphaMesh(rgba, width, height);
+            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+            astc_live::g_textureMeshes[this] = std::move(mesh);
+        }
         astc_live::g_stats.uploaded.fetch_add(1);
         if (blockSize == 6) astc_live::g_stats.uploaded6x6.fetch_add(1);
         else astc_live::g_stats.uploaded4x4.fetch_add(1);
@@ -597,6 +721,7 @@ $on_mod(Loaded) {
     astc_live::g_renderCullingEnabled.store(Mod::get()->getSettingValue<bool>("render-culling-enabled"));
     astc_live::g_alphaProbeEnabled.store(Mod::get()->getSettingValue<bool>("alpha-probe-enabled"));
     astc_live::g_alphaMeshProbeEnabled.store(Mod::get()->getSettingValue<bool>("alpha-mesh-probe-enabled"));
+    astc_live::g_alphaMeshRenderEnabled.store(Mod::get()->getSettingValue<bool>("alpha-mesh-render-enabled"));
     listenForSettingChanges<bool>("enabled", [](bool v) { astc_live::g_enabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("report-enabled", [](bool v) { astc_live::g_report.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("cache-enabled", [](bool v) { astc_live::g_cacheEnabled.store(v, std::memory_order_release); });
@@ -604,6 +729,9 @@ $on_mod(Loaded) {
     listenForSettingChanges<bool>("render-culling-enabled", [](bool v) { astc_live::g_renderCullingEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("alpha-probe-enabled", [](bool v) { astc_live::g_alphaProbeEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("alpha-mesh-probe-enabled", [](bool v) { astc_live::g_alphaMeshProbeEnabled.store(v, std::memory_order_release); });
+    listenForSettingChanges<bool>("alpha-mesh-render-enabled", [](bool v) {
+        astc_live::g_alphaMeshRenderEnabled.store(v, std::memory_order_release);
+    });
     log::info("[ASTC] Texture hook active; ASTC conversion is OFF by default; conservative sprite culling is {}.",
         astc_live::g_renderCullingEnabled.load() ? "ON" : "OFF");
 }
