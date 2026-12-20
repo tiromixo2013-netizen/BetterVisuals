@@ -408,17 +408,46 @@ void normalizeFsr2ComputeArgumentTypes(std::string& source) {
 
 void injectGlesSpdFallback(std::string& source) {
     // GLES 3.2 has workgroup barriers but not the optional subgroup quad
-    // operations required by SPD's wave path. Select the library's explicit
-    // no-wave permutation and provide its core GLES barrier primitive.
+    // operations required by SPD's wave path. Upstream expanded headers may
+    // define FFXM_GROUP_MEMORY_BARRIER as an object-like or incompatible
+    // function-like macro. Remove every upstream definition (including
+    // continued definitions), then force the exact GLES 3.2 fallback.
+    auto stripMacro = [&](std::string_view macroName) {
+        std::string output;
+        output.reserve(source.size());
+        std::size_t cursor = 0;
+        bool skipping = false;
+        while (cursor < source.size()) {
+            auto const end = source.find('\n', cursor);
+            auto const length = end == std::string::npos ? source.size() - cursor : end - cursor;
+            auto const line = source.substr(cursor, length);
+            auto const first = line.find_first_not_of(" \t");
+            bool const startsDefine = first != std::string::npos &&
+                line.compare(first, 7, "#define") == 0;
+            if (startsDefine && line.find(macroName, first + 7) != std::string::npos)
+                skipping = true;
+            if (!skipping) {
+                output += line;
+                if (end != std::string::npos) output += '\n';
+            }
+            auto const last = line.find_last_not_of(" \t\r");
+            bool const continued = last != std::string::npos && line[last] == '\\';
+            if (skipping && !continued) skipping = false;
+            if (end == std::string::npos) break;
+            cursor = end + 1;
+        }
+        source.swap(output);
+    };
+    stripMacro("FFXM_SPD_NO_WAVE_OPERATIONS");
+    stripMacro("FFXM_GROUP_MEMORY_BARRIER");
+
     const auto versionEnd = source.find('\n', source.find("#version 320 es"));
     if (versionEnd == std::string::npos) return;
     source.insert(versionEnd + 1,
-        "#ifndef FFXM_SPD_NO_WAVE_OPERATIONS\n"
+        "#undef FFXM_SPD_NO_WAVE_OPERATIONS\n"
         "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\n"
-        "#endif\n"
-        "#ifndef FFXM_GROUP_MEMORY_BARRIER\n"
-        "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()\n"
-        "#endif\n");
+        "#undef FFXM_GROUP_MEMORY_BARRIER\n"
+        "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()\n");
 }
 
 void normalizeTexelFetchIntegerArguments(std::string& source) {
