@@ -353,15 +353,18 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
         g_meshDontDraw.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-    if (std::abs(rect.origin.x) > 0.01f ||
-        std::abs(rect.origin.y) > 0.01f ||
-        std::abs(rect.size.width - size.width) > 0.5f ||
-        std::abs(rect.size.height - size.height) > 0.5f ||
-        texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0) {
+    if (texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0 ||
+        size.width <= 0.0f || size.height <= 0.0f ||
+        rect.size.width <= 0.0f || rect.size.height <= 0.0f ||
+        rect.origin.x < -0.01f || rect.origin.y < -0.01f ||
+        rect.origin.x + rect.size.width > size.width + 0.5f ||
+        rect.origin.y + rect.size.height > size.height + 0.5f) {
         g_meshTrimmedRect.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
 
+    // Non-rotated atlas frames are safe to clip against the full-texture
+    // alpha mesh. BatchNode remains on Cocos' original batched path.
     auto* program = sprite->getShaderProgram();
     if (!program) {
         g_meshMissingShader.fetch_add(1, std::memory_order_relaxed);
@@ -371,13 +374,35 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
     vertices.clear();
     vertices.reserve(rects.size() * 6u);
     auto const& q = sprite->m_sQuad;
+    float const frameX0 = rect.origin.x / size.width;
+    float const frameX1 = (rect.origin.x + rect.size.width) / size.width;
+    float const frameY0 = rect.origin.y / size.height;
+    float const frameY1 = (rect.origin.y + rect.size.height) / size.height;
     for (auto const& r : rects) {
-        auto bl = interpolateQuad(q, r.x0, r.y0);
-        auto br = interpolateQuad(q, r.x1, r.y0);
-        auto tl = interpolateQuad(q, r.x0, r.y1);
-        auto tr = interpolateQuad(q, r.x1, r.y1);
+        float const x0 = std::max(r.x0, frameX0);
+        float const x1 = std::min(r.x1, frameX1);
+        float const y0 = std::max(r.y0, frameY0);
+        float const y1 = std::min(r.y1, frameY1);
+        if (x1 <= x0 || y1 <= y0) continue;
+
+        // Convert the intersected full-texture UV-space rectangle to the
+        // sprite's local quad. Texture Y grows opposite to quad-local Y.
+        float const localX0 = (x0 - frameX0) / (frameX1 - frameX0);
+        float const localX1 = (x1 - frameX0) / (frameX1 - frameX0);
+        float const localY0 = (frameY1 - y1) / (frameY1 - frameY0);
+        float const localY1 = (frameY1 - y0) / (frameY1 - frameY0);
+        auto bl = interpolateQuad(q, localX0, localY0);
+        auto br = interpolateQuad(q, localX1, localY0);
+        auto tl = interpolateQuad(q, localX0, localY1);
+        auto tr = interpolateQuad(q, localX1, localY1);
         vertices.push_back(bl); vertices.push_back(br); vertices.push_back(tl);
         vertices.push_back(tl); vertices.push_back(br); vertices.push_back(tr);
+    }
+    // A fully transparent atlas frame has no intersecting occupied tiles.
+    // It is safe to emit no geometry instead of the original full quad.
+    if (vertices.empty()) {
+        g_meshDraws.fetch_add(1, std::memory_order_relaxed);
+        return true;
     }
     program->use();
     program->setUniformsForBuiltins();
@@ -546,6 +571,7 @@ void report() {
         << "\nalpha_mesh_fallback_vertex_modified=" << g_meshVertexModified.load()
         << "\nalpha_mesh_fallback_dont_draw=" << g_meshDontDraw.load()
         << "\nalpha_mesh_fallback_trimmed_or_invalid_rect=" << g_meshTrimmedRect.load()
+        << "\nalpha_mesh_atlas_subrects_supported=" << g_meshDraws.load()
         << "\nalpha_mesh_fallback_missing_shader=" << g_meshMissingShader.load()
         << "\nalpha_mesh_vertices=" << g_meshVertices.load()
         << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidates; opt-in standalone sprite mesh rendering\n";
