@@ -517,7 +517,7 @@ void normalizeTextureLodLevel(std::string& source) {
 void normalizeSpdLoadSourceImageCoordinates(std::string& source) {
     std::size_t search = 0;
     while ((search = source.find("SpdLoadSourceImage", search)) != std::string::npos) {
-        const auto open = source.find('(', search + 19);
+        const auto open = source.find('(', search + 18);
         if (open == std::string::npos) break;
         std::size_t comma = std::string::npos;
         int depth = 0;
