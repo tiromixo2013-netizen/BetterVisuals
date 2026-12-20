@@ -512,9 +512,28 @@ void normalizeTextureLodLevel(std::string& source) {
 // callbacks. Keep the zero argument floating-point; GLES does not implicitly
 // convert an integer literal to the scalar float parameter.
 void normalizeStoreNewLocksValue(std::string& source) {
-    const std::regex zeroValue(
-        R"((\bStoreNewLocks\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*)0([uU]?)(\s*\)))");
-    source = std::regex_replace(source, zeroValue, "$1" + std::string("0.0") + "$3");
+    std::size_t search = 0;
+    while ((search = source.find("StoreNewLocks", search)) != std::string::npos) {
+        const auto open = source.find('(', search + 13);
+        if (open == std::string::npos) break;
+        const auto comma = source.find(',', open + 1);
+        const auto close = comma == std::string::npos ? std::string::npos :
+            source.find(')', comma + 1);
+        if (comma == std::string::npos || close == std::string::npos) break;
+        auto valueStart = comma + 1;
+        while (valueStart < close &&
+               std::isspace(static_cast<unsigned char>(source[valueStart]))) ++valueStart;
+        auto valueEnd = close;
+        while (valueEnd > valueStart &&
+               std::isspace(static_cast<unsigned char>(source[valueEnd - 1]))) --valueEnd;
+        const auto value = source.substr(valueStart, valueEnd - valueStart);
+        if (value == "0" || value == "0u" || value == "0U") {
+            source.replace(valueStart, valueEnd - valueStart, "0.0");
+            search = valueStart + 3;
+        } else {
+            search = close + 1;
+        }
+    }
 }
 
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
