@@ -167,6 +167,18 @@ ArmAsrGlesBackend::ArmAsrGlesBackend(ArmAsrGlesComputeApi computeApi)
             eglGetProcAddress("glMemoryBarrier"));
     }
     m_binder.setApi(bindingApi);
+
+    // FSR2 pipelines contain constant-buffer bindings. The pipeline registry
+    // rejects pipelines with CBVs unless these GLES entry points are wired.
+    ArmAsrGlesPipelineApi pipelineApi{};
+    pipelineApi.getUniformBlockIndex =
+        reinterpret_cast<ArmAsrGlesPipelineApi::GetUniformBlockIndex>(
+            eglGetProcAddress("glGetUniformBlockIndex"));
+    pipelineApi.uniformBlockBinding =
+        reinterpret_cast<ArmAsrGlesPipelineApi::UniformBlockBinding>(
+            eglGetProcAddress("glUniformBlockBinding"));
+    m_pipelines.setApi(pipelineApi);
+
     computeApi.resolveProgram = &ArmAsrGlesBackend::resolveComputeProgram;
     computeApi.bindResources = &ArmAsrGlesBackend::bindComputeResources;
     computeApi.restoreResources = &ArmAsrGlesBackend::restoreBoundResources;
@@ -209,6 +221,12 @@ bool ArmAsrGlesBackend::initialize(arm::FfxmInterface& interface) {
     interface.device = this;
     m_interface = &interface;
     m_initialized = true;
+    if (!m_pipelines.apiReady()) {
+        log::error("[Arm ASR] GLES uniform-block API unavailable; cannot create FSR2 pipelines");
+        reset();
+        return false;
+    }
+    log::info("[Arm ASR] GLES backend initialized: uniform-block API ready");
     return true;
 }
 
