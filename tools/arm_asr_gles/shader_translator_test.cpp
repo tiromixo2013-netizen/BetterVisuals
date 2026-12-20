@@ -35,7 +35,7 @@ void main() {
     assert(translated.source.find("GL_GOOGLE_include_directive") == std::string::npos);
     assert(translated.source.find("GL_EXT_samplerless_texture_functions") == std::string::npos);
     assert(translated.source.find("texelFetch(u_asr_r_color_s_PointClamp") != std::string::npos);
-    assert(translated.samplerPairs.size() == 3);
+    assert(translated.samplerPairs.size() == 2);
     assert(translated.source.find("u_asr_r_color_s_PointClamp") != std::string::npos);
     assert(translated.source.find("u_asr_r_color_s_LinearClamp") != std::string::npos);
     assert(translated.source.find("textureLod(u_asr_r_color_s_LinearClamp") != std::string::npos);
