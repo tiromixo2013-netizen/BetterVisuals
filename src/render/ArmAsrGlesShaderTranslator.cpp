@@ -390,7 +390,7 @@ void normalizeFsr2ComputeArgumentTypes(std::string& source) {
     const std::regex computeNdcCall(
         R"(\bComputeNdc\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))");
     source = std::regex_replace(source, computeNdcCall,
-        "ComputeNdc($1, FfxInt32x2($2))");
+        "ComputeNdc(FfxFloat32x2($1), FfxInt32x2($2))");
 
     // SpdLoadSourceImage receives float pixel coordinates, whereas
     // RenderSize() returns signed integer dimensions in the GLES callbacks.
