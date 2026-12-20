@@ -458,7 +458,7 @@ void injectGlesSpdFallback(std::string& source) {
         "#undef FFXM_SPD_NO_WAVE_OPERATIONS\n"
         "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\n"
         "#undef FFXM_GROUP_MEMORY_BARRIER\n"
-        "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()\n");
+        "#define FFXM_GROUP_MEMORY_BARRIER() memoryBarrierShared(); barrier()\n");
 }
 
 void normalizeTexelFetchIntegerArguments(std::string& source) {
@@ -1197,7 +1197,7 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     static const std::regex unresolvedSpdBarrier(
         R"(\bFFXM_GROUP_MEMORY_BARRIER\s*\(\s*\)\s*;?)");
     source = std::regex_replace(source, unresolvedSpdBarrier,
-        "groupMemoryBarrier(); barrier();");
+        "memoryBarrierShared(); barrier();");
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
