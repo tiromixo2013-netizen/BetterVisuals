@@ -1065,11 +1065,10 @@ namespace {
         if (config.upscaling == UpscaleMethod::Sgsr) {
             static std::atomic<bool> routeLogged = false;
             if (!routeLogged.exchange(true, std::memory_order_relaxed)) {
-                log::info("[SGSR1][capture] caller_fbo={} capture_fbo={} capture_texture={} pingpong={} pingpong_fbo={} depth_stencil_texture={} input={}x{} output={}x{}",
+                log::info("[SGSR1][capture] caller_fbo={} capture_fbo={} capture_texture={} pingpong={} pingpong_fbo={} depth_stencil=renderbuffer input={}x{} output={}x{}",
                     callerFramebuffer, g_postProcessPipeline.sceneFramebuffer(),
                     g_postProcessPipeline.currentTexture(), g_postProcessPipeline.usesPingPong(),
                     g_postProcessPipeline.pingPongFramebuffer(),
-                    g_postProcessPipeline.sceneDepthTexture(),
                     internalWidth, internalHeight, width, height);
             }
         }
