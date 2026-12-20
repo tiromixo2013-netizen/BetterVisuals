@@ -177,7 +177,14 @@
         "arrow-step": 0.05,
         "slider": true,
         "slider-step": 0.01
-      }
+      },
+      "enable-if": "upscaling-enabled"
+    },
+    "upscaling-enabled": {
+      "type": "bool",
+      "name": "Enable Upscaling",
+      "description": "Enable the selected upscaler. When disabled, the scene renders at native output resolution and bypasses all upscaler passes.",
+      "default": true
     },
     "upscale-method": {
       "type": "string",
@@ -195,7 +202,8 @@
         "Nearest",
         "Bilinear",
         "UltraScale UER"
-      ]
+      ],
+      "enable-if": "upscaling-enabled"
     },
     "upscale-sharpness": {
       "type": "float",
@@ -224,7 +232,8 @@
         "Balanced",
         "Performance",
         "Ultra Performance"
-      ]
+      ],
+      "enable-if": "upscaling-enabled"
     },
     "aa-title": {
       "type": "title",
