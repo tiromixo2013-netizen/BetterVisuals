@@ -1159,27 +1159,7 @@ namespace {
 #ifdef GEODE_IS_ANDROID
                 g_renderGpuProfiler.beginUpscale();
 #endif
-                // Plain Render Scale / Nearest / Bilinear needs no shader program
-                // or fullscreen-quad draw. GLES 3 framebuffer blit performs the
-                // scale directly between the shared scene target and FBO 0.
-                // Keep shader-based paths for real spatial upscalers and SSAA.
-                auto const simpleScaleBlit = !needsDownsample &&
-                    (config.upscaling == UpscaleMethod::Nearest ||
-                     config.upscaling == UpscaleMethod::Bilinear);
-                if (simpleScaleBlit) {
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER,
-                        g_postProcessPipeline.currentFramebuffer());
-                    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, callerTarget.framebuffer);
-                    glBlitFramebuffer(
-                        0, 0, internalWidth, internalHeight,
-                        callerTarget.x, callerTarget.y,
-                        callerTarget.x + callerTarget.width,
-                        callerTarget.y + callerTarget.height,
-                        GL_COLOR_BUFFER_BIT,
-                        config.upscaling == UpscaleMethod::Bilinear ? GL_LINEAR : GL_NEAREST
-                    );
-                }
-                else {
+                {
                     glActiveTexture(GL_TEXTURE0);
                     glBindTexture(GL_TEXTURE_2D, sourceTexture);
 
