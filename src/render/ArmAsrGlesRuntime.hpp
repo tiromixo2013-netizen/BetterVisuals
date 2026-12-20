@@ -26,6 +26,9 @@ public:
 
     void reset();
     bool valid() const { return m_contextCreated && m_outputTexture != 0; }
+    // A failed context creation is cached for the current dimensions; callers
+    // can avoid producing motion/depth sidecars that cannot be consumed.
+    bool failed() const { return m_failed; }
     GLuint outputTexture() const { return m_outputTexture; }
 
 private:
