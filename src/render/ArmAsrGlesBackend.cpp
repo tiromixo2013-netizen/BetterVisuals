@@ -386,10 +386,25 @@ arm::FfxmErrorCode ArmAsrGlesBackend::createComputePipeline(
         *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
     }
     ArmAsrGlesPipelineDesc pd{}; pd.stage=ArmAsrShaderStage::Compute; pd.computeSource=translated.source;
-    if(!buildSamplerBindings(blob,*desc,translated,pd.samplers)||!buildUniformBlocks(blob,pd.uniformBlocks)) {
-        log::error("[Arm ASR][callback] compute resource metadata failed: effect={} pass={}",
-            static_cast<int>(effect), static_cast<int>(pass));
-        *output={}; return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    if (!buildSamplerBindings(blob, *desc, translated, pd.samplers)) {
+        log::error("[Arm ASR][callback] compute sampler metadata failed: effect={} pass={} srvTextures={} samplers={} translatedPairs={} pipelineSamplers={}",
+            static_cast<int>(effect), static_cast<int>(pass), blob.srvTextureCount,
+            blob.samplerCount, translated.samplerPairs.size(), desc->samplerCount);
+        for (std::uint32_t i = 0; i < translated.samplerPairs.size(); ++i) {
+            auto const& pair = translated.samplerPairs[i];
+            log::error("[Arm ASR][callback] sampler pair[{}]: texture={} sampler={} uniform={}",
+                i, pair.textureName, pair.samplerName, pair.uniformName);
+        }
+        *output = {};
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
+    }
+    if (!buildUniformBlocks(blob, pd.uniformBlocks)) {
+        log::error("[Arm ASR][callback] compute uniform-block metadata failed: effect={} pass={} cbvCount={} namesPresent={} bindingsPresent={}",
+            static_cast<int>(effect), static_cast<int>(pass), blob.cbvCount,
+            blob.boundConstantBufferNames != nullptr,
+            blob.boundConstantBuffers != nullptr);
+        *output = {};
+        return arm::FFXM_ERROR_BACKEND_API_ERROR;
     }
     const auto handle=backend->m_pipelines.create(pd);
     if(!handle) {
