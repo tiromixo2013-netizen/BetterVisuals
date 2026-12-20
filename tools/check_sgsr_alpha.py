@@ -9,11 +9,14 @@ sgsr = Path("src/render/SgsrRenderer.cpp").read_text(encoding="utf-8")
 main = Path("src/main.cpp").read_text(encoding="utf-8")
 settings = json.loads(Path("mod.json").read_text(encoding="utf-8"))["settings"]
 
-# Capture clearing uses an explicit transparent value without mutating/querying global clear color.
-assert "glClearBufferfv(static_cast<GLenum>(0x1800), 0, transparentClear)" in pipeline
-assert "constexpr GLfloat transparentClear[4] = {0.f, 0.f, 0.f, 0.f}" in pipeline
+# Capture clearing uses a cached GLES3 entrypoint; the compatibility fallback
+# preserves global clear color only when GLES3 proc lookup is unavailable.
+gl_helpers = Path("src/render/Gl.hpp").read_text(encoding="utf-8")
+assert "gl::clearColorBuffer(0, transparentClear)" in pipeline
+assert 'eglGetProcAddress("glClearBufferfv")' in gl_helpers
+assert "static auto clearBuffer" in gl_helpers
+assert "glClear(GL_COLOR_BUFFER_BIT)" in gl_helpers
 assert "glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)" in pipeline
-assert "glGetFloatv(GL_COLOR_CLEAR_VALUE" not in pipeline
 assert "outColor = vec4(color, sourceAlpha)" in sgsr
 assert "u_operationMode == 3" in sgsr
 assert "u_operationMode == 4" in sgsr
