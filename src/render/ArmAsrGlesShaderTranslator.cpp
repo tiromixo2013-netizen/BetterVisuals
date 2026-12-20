@@ -182,6 +182,54 @@ void forceFp32Gles(std::string& source) {
         source.insert(versionEnd + 1, "#define FFXM_HALF 0\n");
 }
 
+void normalizeFsr2OptionMacroDefinitions(std::string& source) {
+    // The expanded Arm headers can define these options more than once with
+    // different replacement bodies. Keep one explicit GLES fallback value.
+    static const std::regex optionDefine(
+        R"(^[ \t]*#\s*define[ \t]+(FFXM_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS|FFXM_FSR2_OPTION_JITTERED_MOTION_VECTORS)\b[^\n]*(?:\n|$))",
+        std::regex_constants::multiline);
+    source = std::regex_replace(source, optionDefine, "");
+    const auto versionEnd = source.find('\n', source.find("#version 320 es"));
+    if (versionEnd == std::string::npos) return;
+    source.insert(versionEnd + 1,
+        "#ifndef FFXM_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS\n"
+        "#define FFXM_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS 0\n"
+        "#endif\n"
+        "#ifndef FFXM_FSR2_OPTION_JITTERED_MOTION_VECTORS\n"
+        "#define FFXM_FSR2_OPTION_JITTERED_MOTION_VECTORS 0\n"
+        "#endif\n");
+}
+
+void hoistGlesExtensionDirectives(std::string& source) {
+    // GLSL ES requires extension directives before non-preprocessor tokens.
+    // Preserve each directive and its ordering, but place it directly after
+    // #version so expanded headers cannot introduce a late directive.
+    std::vector<std::string> directives;
+    std::string output;
+    output.reserve(source.size());
+    std::size_t cursor = 0;
+    while (cursor < source.size()) {
+        const auto end = source.find('\n', cursor);
+        const auto length = end == std::string::npos ? source.size() - cursor : end - cursor;
+        const auto line = source.substr(cursor, length);
+        const auto first = line.find_first_not_of(" \t\r");
+        if (first != std::string::npos && line.compare(first, 10, "#extension") == 0) {
+            directives.push_back(line);
+        } else {
+            output += line;
+            if (end != std::string::npos) output += '\n';
+        }
+        if (end == std::string::npos) break;
+        cursor = end + 1;
+    }
+    source.swap(output);
+    const auto versionEnd = source.find('\n', source.find("#version 320 es"));
+    if (versionEnd == std::string::npos || directives.empty()) return;
+    std::string block;
+    for (const auto& directive : directives) block += directive + "\n";
+    source.insert(versionEnd + 1, block);
+}
+
 void removeGlesIncompatibleExtensionDirectives(std::string& source) {
     std::string output;
     output.reserve(source.size());
@@ -477,6 +525,10 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateFragment(
     // These Vulkan-only extensions are no longer needed after includes and
     // separate texture/sampler expressions have been translated.
     removeGlesIncompatibleExtensionDirectives(source);
+    normalizeFsr2OptionMacroDefinitions(source);
+    hoistGlesExtensionDirectives(source);
+    normalizeFsr2OptionMacroDefinitions(source);
+    hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
     normalizeUnsignedEasuZeroInitializer(source);
     lowerSimpleArrayBraceInitializers(source);
