@@ -31,6 +31,15 @@ def main() -> None:
     assert "glGenTextures" not in sgsr
     assert "m_rgbY" not in sgsr + sgsr_h
     assert "glBindTexture(GL_TEXTURE_2D, inputTexture)" in sgsr
+    assert "glReadPixels" not in sgsr
+    assert "glBlitFramebuffer" not in sgsr
+    assert "glCopyTex" not in sgsr
+    assert "glGenFramebuffers" not in sgsr
+    assert "destination_fbo={} readback=none extra_fbo=none" in sgsr
+    assert "glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(callerFramebuffer))" in sgsr
+    assert "sceneFramebuffer() const { return m_framebuffers[0]; }" in pipeline_h
+    assert "pingPongFramebuffer() const { return m_framebuffers[1]; }" in pipeline_h
+    assert "usesPingPong() const" in pipeline_h
 
     # Spatial/compute upscalers do not allocate their own presentation FBOs.
     # SGSR2 retains one reattached FBO for its temporal working/history targets.
