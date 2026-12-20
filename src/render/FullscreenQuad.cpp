@@ -25,26 +25,15 @@ namespace {
 namespace bv::render {
 
     bool FullscreenQuad::initialize(std::string_view label) {
-        if (m_vbo != 0 && m_vao != 0) {
-            return true;
-        }
-
-        GLint previousVertexArray = 0;
-        GLint previousArrayBuffer = 0;
-        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &previousVertexArray);
-        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousArrayBuffer);
-
-        glGenVertexArrays(1, &m_vao);
+        if (m_vbo != 0) return true;
         glGenBuffers(1, &m_vbo);
-        if (m_vbo == 0 || m_vao == 0) {
+        if (m_vbo == 0) {
             log::error("Unable to allocate {} fullscreen quad", label);
-            glBindVertexArray(static_cast<GLuint>(previousVertexArray));
-            glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
-            reset();
             return false;
         }
 
-        glBindVertexArray(m_vao);
+        GLint previousArrayBuffer = 0;
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousArrayBuffer);
         glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
         glBufferData(
             GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(kVertices)), kVertices.data(), GL_STATIC_DRAW
@@ -52,32 +41,27 @@ namespace bv::render {
 
         GLint size = 0;
         glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &size);
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
         if (size != static_cast<GLint>(sizeof(kVertices))) {
             log::error("Unable to upload {} fullscreen quad", label);
-            glBindVertexArray(static_cast<GLuint>(previousVertexArray));
-            glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
             reset();
             return false;
         }
-
-        glEnableVertexAttribArray(FullscreenQuad::kPositionAttribute);
-        glEnableVertexAttribArray(FullscreenQuad::kTexCoordAttribute);
-        glVertexAttribPointer(
-            FullscreenQuad::kPositionAttribute, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-            reinterpret_cast<void*>(offsetof(Vertex, position))
-        );
-        glVertexAttribPointer(
-            FullscreenQuad::kTexCoordAttribute, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-            reinterpret_cast<void*>(offsetof(Vertex, texCoord))
-        );
-
-        glBindVertexArray(static_cast<GLuint>(previousVertexArray));
-        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
         return true;
     }
 
     void FullscreenQuad::bind() const {
-        glBindVertexArray(m_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+        glEnableVertexAttribArray(kPositionAttribute);
+        glEnableVertexAttribArray(kTexCoordAttribute);
+        glVertexAttribPointer(
+            kPositionAttribute, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+            reinterpret_cast<void*>(offsetof(Vertex, position))
+        );
+        glVertexAttribPointer(
+            kTexCoordAttribute, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+            reinterpret_cast<void*>(offsetof(Vertex, texCoord))
+        );
     }
 
     void FullscreenQuad::draw() {
@@ -85,10 +69,6 @@ namespace bv::render {
     }
 
     void FullscreenQuad::reset() {
-        if (m_vao != 0) {
-            glDeleteVertexArrays(1, &m_vao);
-            m_vao = 0;
-        }
         if (m_vbo != 0) {
             glDeleteBuffers(1, &m_vbo);
             m_vbo = 0;
