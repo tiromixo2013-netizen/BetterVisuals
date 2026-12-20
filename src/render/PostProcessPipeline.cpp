@@ -118,6 +118,16 @@ namespace bv::render {
         return true;
     }
 
+    void PostProcessPipeline::setTextureFiltering(bool linear) {
+        auto const filter = linear ? GL_LINEAR : GL_NEAREST;
+        for (auto texture : m_textures) {
+            if (texture == 0) continue;
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        }
+    }
+
     void PostProcessPipeline::beginSceneCapture() {
         assert(m_framebuffers[0] != 0 && "Post-process pipeline must be prepared before capture");
         m_currentIndex = 0;
