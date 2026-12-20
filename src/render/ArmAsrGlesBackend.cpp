@@ -115,20 +115,53 @@ bool buildSamplerBindings(const arm::FfxmShaderBlob& blob,
     const bv::render::ArmAsrGlesShaderTranslation& translated,
     std::vector<bv::render::ArmAsrSamplerBinding>& output) {
     output.clear();
+
+    // The GLES translator sees the expanded FSR2 translation unit and may
+    // discover sampler pairs used by other permutations/passes. Only pairs
+    // declared in this specific shader blob are active for this pipeline.
     for (const auto& pair : translated.samplerPairs) {
-        std::uint32_t unit=UINT32_MAX;
-        for (std::uint32_t i=0;i<blob.srvTextureCount;++i)
-            if (blob.boundSRVTextureNames && blob.boundSRVTextureNames[i] &&
-                pair.textureName==blob.boundSRVTextureNames[i]) { unit=blob.boundSRVTextures[i]; break; }
-        bool samplerFound=false;
-        for (std::uint32_t i=0;i<blob.samplerCount && blob.boundSamplerNames && blob.boundSamplers;++i) {
-            if (!blob.boundSamplerNames[i] || pair.samplerName!=blob.boundSamplerNames[i]) continue;
-            for (std::size_t j=0;j<desc.samplerCount;++j)
-                if (desc.samplers && desc.samplers[j].binding==blob.boundSamplers[i]) samplerFound=true;
+        std::uint32_t unit = UINT32_MAX;
+        bool textureDeclared = false;
+        for (std::uint32_t i = 0; i < blob.srvTextureCount; ++i) {
+            if (!blob.boundSRVTextureNames || !blob.boundSRVTextureNames[i] ||
+                pair.textureName != blob.boundSRVTextureNames[i]) continue;
+            textureDeclared = true;
+            unit = blob.boundSRVTextures[i];
             break;
         }
-        if (unit==UINT32_MAX || !samplerFound) return false;
-        output.push_back({pair.uniformName,static_cast<GLint>(unit)});
+        if (!textureDeclared) continue;
+
+        bool samplerDeclared = false;
+        bool samplerFound = false;
+        for (std::uint32_t i = 0; i < blob.samplerCount; ++i) {
+            if (!blob.boundSamplerNames || !blob.boundSamplers ||
+                !blob.boundSamplerNames[i] ||
+                pair.samplerName != blob.boundSamplerNames[i]) continue;
+            samplerDeclared = true;
+            for (std::size_t j = 0; j < desc.samplerCount; ++j) {
+                if (desc.samplers && desc.samplers[j].binding == blob.boundSamplers[i]) {
+                    samplerFound = true;
+                    break;
+                }
+            }
+            break;
+        }
+        if (!samplerDeclared) continue;
+        if (unit == UINT32_MAX || !samplerFound) return false;
+        output.push_back({pair.uniformName, static_cast<GLint>(unit)});
+    }
+
+    // Every active SRV and sampler must have a corresponding translated
+    // combined-sampler uniform; inactive pairs from other permutations are
+    // intentionally ignored above.
+    for (std::uint32_t i = 0; i < blob.srvTextureCount; ++i) {
+        if (!blob.boundSRVTextureNames || !blob.boundSRVTextureNames[i]) return false;
+        const auto& textureName = blob.boundSRVTextureNames[i];
+        const bool paired = std::any_of(output.begin(), output.end(),
+            [&](const auto& binding) {
+                return binding.uniformName.find(textureName) != std::string::npos;
+            });
+        if (!paired) return false;
     }
     return true;
 }
