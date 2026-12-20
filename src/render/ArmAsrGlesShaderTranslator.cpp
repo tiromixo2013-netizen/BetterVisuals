@@ -416,26 +416,25 @@ void injectGlesSpdFallback(std::string& source) {
 }
 
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
-    // Keep these substitutions line-local and narrowly scoped. The previous
-    // broad declaration matcher crossed function boundaries in expanded GLSL.
-    const std::regex lockFloatStore(
-        R"((\bfLockStatus\s*\[[^\]]+\]\s*=\s*)0(\s*;))");
-    source = std::regex_replace(source, lockFloatStore,
-        "$1" + std::string("0.0") + "$2");
-    const std::regex perceivedLuminanceStore(
-        R"((\bFfxFloat32\s+fPercievedLuminance\s*=\s*)0(\s*;))");
-    source = std::regex_replace(source, perceivedLuminanceStore,
-        "$1" + std::string("0.0") + "$2");
-    // Convert integer literals only inside a single FfxFloat32 initializer
-    // line. This covers FSR2's mixed float expressions without matching
-    // function signatures or crossing declaration boundaries.
-    const std::regex floatInitializerIntegerTail(
-        R"((^[ \t]*FfxFloat32[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=[^;\n]*?[+\-][ \t]*)([0-9]+)(?=[ \t)*;]))",
-        std::regex_constants::multiline);
-    source = std::regex_replace(source, floatInitializerIntegerTail, "$1$2.0");
-    // Do not rewrite arbitrary arithmetic tails: expanded FSR2 code contains
-    // mixed integer/float expressions where such edits can delete declarations
-    // or alter operators. Keep only the two exact scalar-store conversions above.
+    // Convert only the two known scalar initializers, without regex replacement
+    // back-reference parsing that can truncate the variable declaration.
+    auto normalizeLine = [](std::string& text, std::string_view declaration) {
+        std::size_t cursor = 0;
+        while (cursor < text.size()) {
+            const auto end = text.find('\n', cursor);
+            const auto length = end == std::string::npos ? text.size() - cursor : end - cursor;
+            auto line = text.substr(cursor, length);
+            if (line.find(declaration) != std::string::npos) {
+                const auto assignment = line.find("= 0;");
+                if (assignment != std::string::npos)
+                    text.replace(cursor + assignment, 4, "= 0.0;");
+            }
+            if (end == std::string::npos) break;
+            cursor = end + 1;
+        }
+    };
+    normalizeLine(source, "FfxFloat32 fPercievedLuminance");
+    normalizeLine(source, "fLockStatus[");
 }
 
 std::string makeUniformName(std::string_view texture, std::string_view sampler) {
