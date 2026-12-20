@@ -36,6 +36,11 @@ uniform float u_sharpness;
 in highp vec2 v_uv;
 layout(location = 0) out vec4 outColor;
 
+vec4 gatherLuma(vec2 uv) {
+    return textureGather(u_texture, uv, 0) * 0.299 +
+           textureGather(u_texture, uv, 1) * 0.587 +
+           textureGather(u_texture, uv, 2) * 0.114;
+}
 float fastLanczos2(float x) {
     float wA = x - 4.0;
     float wB = x * wA - wA;
@@ -70,14 +75,15 @@ void main() {
 
     // RGBA (1) gathers green-channel luma. RGBY (3) gathers luma packed into
     // alpha by the RGBY conversion pass. The original alpha is sampled apart.
-    float centerLuma = (u_operationMode == 3) ? sourceSample.a : sourceSample.g;
+    float centerLuma = (u_operationMode == 3) ?
+        dot(sourceSample.rgb, vec3(0.299, 0.587, 0.114)) : sourceSample.g;
     highp vec2 imgCoord = (v_uv * u_viewportInfo.zw) + vec2(-0.5, 0.5);
     highp vec2 imgCoordPixel = floor(imgCoord);
     highp vec2 coord = imgCoordPixel * u_viewportInfo.xy;
     vec2 pl = imgCoord - imgCoordPixel;
 
     vec4 left;
-    if (u_operationMode == 3) left = textureGather(u_texture, coord, 3);
+    if (u_operationMode == 3) left = gatherLuma(coord);
     else left = textureGather(u_texture, coord, 1);
     float edgeVote = abs(left.z - left.y) + abs(centerLuma - left.y) + abs(centerLuma - left.z);
     if (edgeVote > (8.0 / 255.0)) {
@@ -85,9 +91,9 @@ void main() {
         vec4 right;
         vec4 upDown;
         if (u_operationMode == 3) {
-            right = textureGather(u_texture, coord + vec2(u_viewportInfo.x, 0.0), 3);
-            upDown.xy = textureGather(u_texture, coord + vec2(0.0, -u_viewportInfo.y), 3).wz;
-            upDown.zw = textureGather(u_texture, coord + vec2(0.0, u_viewportInfo.y), 3).yx;
+            right = gatherLuma(coord + vec2(u_viewportInfo.x, 0.0));
+            upDown.xy = gatherLuma(coord + vec2(0.0, -u_viewportInfo.y)).wz;
+            upDown.zw = gatherLuma(coord + vec2(0.0, u_viewportInfo.y)).yx;
         } else {
             right = textureGather(u_texture, coord + vec2(u_viewportInfo.x, 0.0), 1);
             upDown.xy = textureGather(u_texture, coord + vec2(0.0, -u_viewportInfo.y), 1).wz;
@@ -131,18 +137,6 @@ void main() {
 }
 )glsl";
 
-    constexpr char kRgbYFragment[] = R"glsl(#version 310 es
-precision mediump float;
-uniform sampler2D u_texture;
-in highp vec2 v_uv;
-layout(location = 0) out vec4 outColor;
-void main() {
-    vec4 source = textureLod(u_texture, v_uv, 0.0);
-    float luma = dot(source.rgb, vec3(0.299, 0.587, 0.114));
-    outColor = vec4(source.rgb, luma);
-}
-)glsl";
-
     bool supportsGles31() {
         auto const raw = reinterpret_cast<char const*>(glGetString(GL_VERSION));
         if (!raw) return false;
@@ -175,9 +169,7 @@ namespace bv::render {
         std::array<std::string_view, 1> vertexSources{kVertex};
         std::array<std::string_view, 1> fragmentSources{kFragment};
         m_program = compileShaderProgram("Snapdragon Game Super Resolution 1", vertexSources, fragmentSources);
-        std::array<std::string_view, 1> rgbYSources{kRgbYFragment};
-        m_rgbYProgram = compileShaderProgram("SGSR1 RGBY input conversion", vertexSources, rgbYSources);
-        if (!m_program || !m_rgbYProgram) {
+        if (!m_program) {
             reset();
             return false;
         }
@@ -187,18 +179,15 @@ namespace bv::render {
         m_viewportUniform = glGetUniformLocation(m_program, "u_viewportInfo");
         m_operationModeUniform = glGetUniformLocation(m_program, "u_operationMode");
         m_sharpnessUniform = glGetUniformLocation(m_program, "u_sharpness");
-        m_rgbYTextureUniform = glGetUniformLocation(m_rgbYProgram, "u_texture");
         if (m_textureUniform < 0 || m_alphaTextureUniform < 0 ||
             m_viewportUniform < 0 || m_operationModeUniform < 0 || m_sharpnessUniform < 0 ||
-            m_rgbYTextureUniform < 0 || !m_quad.initialize("SGSR1")) {
+            !m_quad.initialize("SGSR1")) {
             reset();
             return false;
         }
         glUseProgram(m_program);
         glUniform1i(m_textureUniform, 0);
         glUniform1i(m_alphaTextureUniform, 1);
-        glUseProgram(m_rgbYProgram);
-        glUniform1i(m_rgbYTextureUniform, 0);
         return true;
     }
 
@@ -219,54 +208,8 @@ namespace bv::render {
         GLint callerViewport[4] = {};
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &callerFramebuffer);
         glGetIntegerv(GL_VIEWPORT, callerViewport);
-        GLuint upscaleTexture = inputTexture;
-
-        if (operationMode == 3) {
-            if (!m_rgbYTexture) glGenTextures(1, &m_rgbYTexture);
-            if (!m_rgbYFramebuffer) glGenFramebuffers(1, &m_rgbYFramebuffer);
-            if (!m_rgbYTexture || !m_rgbYFramebuffer) return false;
-
-            if (m_rgbYWidth != inputWidth || m_rgbYHeight != inputHeight) {
-                glActiveTexture(GL_TEXTURE0);
-                glBindTexture(GL_TEXTURE_2D, m_rgbYTexture);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                glTexImage2D(
-                    GL_TEXTURE_2D, 0, GL_RGBA, inputWidth, inputHeight, 0,
-                    GL_RGBA, GL_UNSIGNED_BYTE, nullptr
-                );
-                glBindFramebuffer(GL_FRAMEBUFFER, m_rgbYFramebuffer);
-                glFramebufferTexture2D(
-                    GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_rgbYTexture, 0
-                );
-                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-                    log::error("[SGSR1] RGBY conversion framebuffer is incomplete");
-                    return false;
-                }
-                m_rgbYWidth = inputWidth;
-                m_rgbYHeight = inputHeight;
-            }
-
-            // RGBY uses alpha as luminance. Convert into a temporary texture,
-            // while the original input remains bound separately for true alpha.
-            glBindFramebuffer(GL_FRAMEBUFFER, m_rgbYFramebuffer);
-            glViewport(0, 0, inputWidth, inputHeight);
-            glDisable(GL_BLEND);
-            glDisable(GL_DEPTH_TEST);
-            glDisable(GL_STENCIL_TEST);
-            glDisable(GL_SCISSOR_TEST);
-            glDisable(GL_CULL_FACE);
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            glUseProgram(m_rgbYProgram);
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, inputTexture);
-            m_quad.bind();
-            FullscreenQuad::draw();
-            upscaleTexture = m_rgbYTexture;
-        }
-
+        // RGBY luma is gathered directly from the source RGB channels in the
+        // SGSR1 shader. This avoids a full-resolution conversion texture/FBO.
         // SGSR operates on the game-layer capture and composites with
         // premultiplied alpha over the parent scene/background.
         glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(callerFramebuffer));
@@ -289,7 +232,7 @@ namespace bv::render {
         glUniform1i(m_operationModeUniform, operationMode);
         glUniform1f(m_sharpnessUniform, std::clamp(sharpness, 0.f, 1.f));
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, upscaleTexture);
+        glBindTexture(GL_TEXTURE_2D, inputTexture);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, inputTexture);
         m_quad.bind();
@@ -299,22 +242,13 @@ namespace bv::render {
 
     void SgsrRenderer::reset() {
         m_quad.reset();
-        if (m_rgbYFramebuffer) glDeleteFramebuffers(1, &m_rgbYFramebuffer);
-        if (m_rgbYTexture) glDeleteTextures(1, &m_rgbYTexture);
         if (m_program) glDeleteProgram(m_program);
-        if (m_rgbYProgram) glDeleteProgram(m_rgbYProgram);
-        m_rgbYFramebuffer = 0;
-        m_rgbYTexture = 0;
         m_program = 0;
-        m_rgbYProgram = 0;
         m_textureUniform = -1;
         m_alphaTextureUniform = -1;
         m_viewportUniform = -1;
         m_operationModeUniform = -1;
         m_sharpnessUniform = -1;
-        m_rgbYTextureUniform = -1;
-        m_rgbYWidth = 0;
-        m_rgbYHeight = 0;
         m_attempted = false;
     }
 } // namespace bv::render
