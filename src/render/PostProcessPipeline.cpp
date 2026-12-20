@@ -22,9 +22,9 @@ namespace bv::render {
         if (m_framebuffers[0] == 0) {
             glGenTextures(1, &m_textures[0]);
             glGenFramebuffers(1, &m_framebuffers[0]);
-            glGenTextures(1, &m_depthStencilTexture);
+            glGenRenderbuffers(1, &m_depthStencilBuffer);
             if (m_textures[0] == 0 || m_framebuffers[0] == 0 ||
-                m_depthStencilTexture == 0 ||
+                m_depthStencilBuffer == 0 ||
                 !m_quad.initialize("post-process pipeline")) {
                 log::error("Unable to allocate post-process pipeline OpenGL objects");
                 destroyResources();
@@ -71,15 +71,13 @@ namespace bv::render {
             return false;
         }
 
-        glBindTexture(GL_TEXTURE_2D, m_depthStencilTexture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, width, height, 0,
-            GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
+        // The game's depth/stencil is used only while drawing the captured
+        // scene; no presentation shader samples it. Keep it as a renderbuffer
+        // instead of a texture to avoid an unnecessary sampleable attachment.
+        glBindRenderbuffer(GL_RENDERBUFFER, m_depthStencilBuffer);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
         if (glGetError() != GL_NO_ERROR) {
-            log::error("Unable to allocate {}x{} scene depth-stencil texture", width, height);
+            log::error("Unable to allocate {}x{} scene depth-stencil renderbuffer", width, height);
             destroyResources();
             return false;
         }
@@ -88,9 +86,9 @@ namespace bv::render {
         glFramebufferTexture2D(
             GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_textures[0], 0
         );
-        glFramebufferTexture2D(
-            GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D,
-            m_depthStencilTexture, 0
+        glFramebufferRenderbuffer(
+            GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER,
+            m_depthStencilBuffer
         );
         auto const firstStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         if (firstStatus != GL_FRAMEBUFFER_COMPLETE) {
@@ -190,10 +188,10 @@ namespace bv::render {
 
     void PostProcessPipeline::destroyResources() {
         m_quad.reset();
-        glDeleteTextures(1, &m_depthStencilTexture);
+        glDeleteRenderbuffers(1, &m_depthStencilBuffer);
         glDeleteFramebuffers(static_cast<GLsizei>(m_framebuffers.size()), m_framebuffers.data());
         glDeleteTextures(static_cast<GLsizei>(m_textures.size()), m_textures.data());
-        m_depthStencilTexture = 0;
+        m_depthStencilBuffer = 0;
         m_framebuffers = {};
         m_textures = {};
         m_width = 0;
