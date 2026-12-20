@@ -61,15 +61,12 @@ def main() -> None:
     assert "auto const internalWidth = scaledDimension(width, boundedScale)" in main_cpp
     assert "glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer)" in main_cpp
     assert "g_renderScaleRenderer.apply(sourceTexture" in main_cpp
-    # Plain Render Scale uses a direct GLES framebuffer blit instead of a
-    # shader program + fullscreen quad. Real upscalers retain their own passes.
-    assert "auto const simpleScaleBlit = !needsDownsample" in main_cpp
-    assert "g_postProcessPipeline.currentFramebuffer()" in main_cpp
-    assert "glBindFramebuffer(GL_READ_FRAMEBUFFER" in main_cpp
-    assert "glBindFramebuffer(GL_DRAW_FRAMEBUFFER, callerTarget.framebuffer)" in main_cpp
-    assert "glBlitFramebuffer(" in main_cpp
-    assert "config.upscaling == UpscaleMethod::Bilinear ? GL_LINEAR : GL_NEAREST" in main_cpp
-    assert "currentFramebuffer() const { return m_framebuffers[m_currentIndex]; }" in pipeline_h
+    # Render Scale uses the portable shader presentation path; no unsupported
+    # framebuffer blit or separate read/draw framebuffer targets are introduced.
+    assert "g_postProcessPipeline.currentTexture()" in main_cpp
+    assert "glBlitFramebuffer" not in main_cpp
+    assert "GL_READ_FRAMEBUFFER" not in main_cpp
+    assert "GL_DRAW_FRAMEBUFFER" not in main_cpp
 
     # The scene is sampled from the shared capture texture and presented to
     # the caller's framebuffer (FBO 0 in the normal Android game path).
