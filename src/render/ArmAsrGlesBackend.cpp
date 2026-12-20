@@ -159,7 +159,7 @@ bool buildSamplerBindings(const arm::FfxmShaderBlob& blob,
         const auto& textureName = blob.boundSRVTextureNames[i];
         const bool paired = std::any_of(output.begin(), output.end(),
             [&](const auto& binding) {
-                return binding.uniformName.find(textureName) != std::string::npos;
+                return binding.name.find(textureName) != std::string_view::npos;
             });
         if (!paired) return false;
     }
