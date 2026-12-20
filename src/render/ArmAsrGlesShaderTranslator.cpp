@@ -416,11 +416,40 @@ void injectGlesSpdFallback(std::string& source) {
 }
 
 void normalizeTextureGatherComponent(std::string& source) {
-    // GLSL ES textureGather's optional component selector is an integer,
-    // while the upstream Vulkan shader emits the equivalent float literal.
-    const std::regex component(
-        R"((\btextureGather\s*\([^)]*,\s*)([0-9]+)\.0f?(\s*\)))");
-    source = std::regex_replace(source, component, "$1$2$3");
+    // Parse balanced parentheses: texture coordinates may contain nested
+    // calls, so a regex stopping at the first ')' misses the selector.
+    std::size_t search = 0;
+    while ((search = source.find("textureGather", search)) != std::string::npos) {
+        const auto open = source.find('(', search + 13);
+        if (open == std::string::npos) break;
+        int depth = 1;
+        std::size_t close = open + 1;
+        for (; close < source.size() && depth > 0; ++close) {
+            if (source[close] == '(') ++depth;
+            else if (source[close] == ')') --depth;
+        }
+        if (depth != 0) break;
+        const auto callEnd = close - 1;
+        std::size_t lastComma = std::string::npos;
+        int nested = 0;
+        for (std::size_t i = open + 1; i < callEnd; ++i) {
+            if (source[i] == '(' || source[i] == '[') ++nested;
+            else if (source[i] == ')' || source[i] == ']') --nested;
+            else if (source[i] == ',' && nested == 0) lastComma = i;
+        }
+        if (lastComma != std::string::npos) {
+            auto first = lastComma + 1;
+            while (first < callEnd && std::isspace(static_cast<unsigned char>(source[first]))) ++first;
+            auto last = callEnd;
+            while (last > first && std::isspace(static_cast<unsigned char>(source[last - 1]))) --last;
+            const auto selector = source.substr(first, last - first);
+            static const std::regex floatInteger(R"(^([0-9]+)\.0f?$)");
+            std::smatch match;
+            if (std::regex_match(selector, match, floatInteger))
+                source.replace(first, last - first, match[1].str());
+        }
+        search = callEnd + 1;
+    }
 }
 
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
