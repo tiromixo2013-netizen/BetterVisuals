@@ -470,7 +470,10 @@ void report() {
         << "\nalpha_mesh_candidate_rectangles=" << g_meshCandidateRects.load()
         << "\nalpha_mesh_candidate_triangles=" << g_meshCandidateTriangles.load()
         << "\nalpha_mesh_candidate_saved_quads=" << g_meshCandidateSavedQuads.load()
-        << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidate only; GPU draw path unchanged\n";
+        << "\nalpha_mesh_draws=" << g_meshDraws.load()
+        << "\nalpha_mesh_fallbacks=" << g_meshFallbacks.load()
+        << "\nalpha_mesh_vertices=" << g_meshVertices.load()
+        << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidates; opt-in standalone sprite mesh rendering\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
     std::error_code ec;
     std::filesystem::create_directories(reportPath.parent_path(), ec);
