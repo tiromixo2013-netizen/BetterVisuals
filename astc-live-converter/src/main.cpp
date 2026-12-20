@@ -763,7 +763,100 @@ bool tryDrawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount, unsi
     return drawBatchAlphaMeshes(atlas, quadCount, start, *mesh);
 }
 
+
+constexpr char kAlphaDiscardVertexShader[] = R"GLSL(
+attribute vec4 a_position;
+attribute vec2 a_texCoord;
+attribute vec4 a_color;
+#ifdef GL_ES
+varying lowp vec4 v_fragmentColor;
+varying mediump vec2 v_texCoord;
+#else
+varying vec4 v_fragmentColor;
+varying vec2 v_texCoord;
+#endif
+void main() {
+    gl_Position = CC_MVPMatrix * a_position;
+    v_fragmentColor = a_color;
+    v_texCoord = a_texCoord;
+}
+)GLSL";
+
+constexpr char kAlphaDiscardTextureColorFragment[] = R"GLSL(
+#ifdef GL_ES
+precision lowp float;
+#endif
+varying vec4 v_fragmentColor;
+varying vec2 v_texCoord;
+uniform sampler2D CC_Texture0;
+void main() {
+    vec4 texColor = texture2D(CC_Texture0, v_texCoord);
+    if (texColor.a <= 0.0) discard;
+    gl_FragColor = v_fragmentColor * texColor;
+}
+)GLSL";
+
+constexpr char kAlphaDiscardTextureFragment[] = R"GLSL(
+#ifdef GL_ES
+precision lowp float;
+#endif
+varying vec2 v_texCoord;
+uniform sampler2D CC_Texture0;
+void main() {
+    vec4 texColor = texture2D(CC_Texture0, v_texCoord);
+    if (texColor.a <= 0.0) discard;
+    gl_FragColor = texColor;
+}
+)GLSL";
+
+bool installAlphaDiscardProgram(CCShaderCache* cache, char const* key, char const* fragment) {
+    if (!cache) return false;
+    auto* program = new CCGLProgram();
+    bool ok = program->initWithVertexShaderByteArray(
+        kAlphaDiscardVertexShader, fragment
+    );
+    if (ok) {
+        program->addAttribute(kCCAttributeNamePosition, kCCVertexAttrib_Position);
+        program->addAttribute(kCCAttributeNameColor, kCCVertexAttrib_Color);
+        program->addAttribute(kCCAttributeNameTexCoord, kCCVertexAttrib_TexCoords);
+        ok = program->link();
+    }
+    if (ok) {
+        program->updateUniforms();
+        cache->addProgram(program, key);
+    } else {
+        log::warn("[ASTC] Alpha-discard shader compile/link failed for '{}'; keeping Cocos default.", key);
+    }
+    program->release();
+    return ok;
+}
+
+void installAlphaDiscardShaders(CCShaderCache* cache) {
+    static std::atomic<bool> logged{false};
+    bool const colorOk = installAlphaDiscardProgram(
+        cache, kCCShader_PositionTextureColor, kAlphaDiscardTextureColorFragment
+    );
+    bool const textureOk = installAlphaDiscardProgram(
+        cache, kCCShader_PositionTexture, kAlphaDiscardTextureFragment
+    );
+    if (colorOk && textureOk && !logged.exchange(true, std::memory_order_relaxed)) {
+        log::info("[ASTC] Alpha-zero discard shaders installed for Sprite and Texture draw paths.");
+    }
+}
+
 } // namespace astc_live
+
+struct $modify(ASTCLiveAlphaDiscardShaderCache, CCShaderCache) {
+    void loadDefaultShaders() {
+        CCShaderCache::loadDefaultShaders();
+        astc_live::installAlphaDiscardShaders(this);
+    }
+
+    void reloadDefaultShaders() {
+        CCShaderCache::reloadDefaultShaders();
+        astc_live::installAlphaDiscardShaders(this);
+    }
+};
 
 // Cocos2d-x 2.2.3's drawQuads() delegates to the two-argument overload.
 // Hook all public entry points; unsupported batches always use the original path.
