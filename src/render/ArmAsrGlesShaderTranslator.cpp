@@ -382,6 +382,40 @@ void normalizeUnsignedEasuZeroInitializer(std::string& source) {
         "con3[2] = con3[3] = 0u;");
 }
 
+// Arm's FSR2 compute callbacks use signed pixel coordinates while
+// some helper call sites carry float viewport dimensions. Preserve the
+// original coordinate math by converting only the dimension operand to the
+// exact API type expected by ComputeNdc.
+void normalizeFsr2ComputeArgumentTypes(std::string& source) {
+    const std::regex computeNdcCall(
+        R"(\bComputeNdc\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))");
+    source = std::regex_replace(source, computeNdcCall,
+        "ComputeNdc($1, FfxInt32x2($2))");
+
+    // SpdLoadSourceImage receives float pixel coordinates, whereas
+    // RenderSize() returns signed integer dimensions in the GLES callbacks.
+    const std::regex floatPixelBounds(
+        R"(FFXM_LESS_THAN\s*\(\s*tex\s*,\s*RenderSize\s*\(\s*\)\s*\))");
+    source = std::regex_replace(source, floatPixelBounds,
+        "FFXM_LESS_THAN(tex, FfxFloat32x2(RenderSize()))");
+}
+
+void injectGlesSpdFallback(std::string& source) {
+    // GLES 3.2 has workgroup barriers but Adreno 610 does not expose the
+    // optional subgroup quad operations required by SPD's wave path. Select
+    // the library's explicit no-wave path and map its group barrier to the
+    // core GLES compute synchronization primitives.
+    const auto versionEnd = source.find('\\n', source.find("#version 320 es"));
+    if (versionEnd == std::string::npos) return;
+    source.insert(versionEnd + 1,
+        "#ifndef FFXM_SPD_NO_WAVE_OPERATIONS\\n"
+        "#define FFXM_SPD_NO_WAVE_OPERATIONS 1\\n"
+        "#endif\\n"
+        "#ifndef FFXM_GROUP_MEMORY_BARRIER\\n"
+        "#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()\\n"
+        "#endif\\n");
+}
+
 void normalizeFfxFloat32IntegerLiterals(std::string& source) {
     // GLSL ES does not implicitly convert integer literals assigned to
     // FfxFloat32 values. Fix the two common zero-initialization patterns
@@ -777,6 +811,8 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     normalizeFsr2OptionMacroDefinitions(source);
     hoistGlesExtensionDirectives(source);
     normalizeFfxFloat32IntegerLiterals(source);
+    normalizeFsr2ComputeArgumentTypes(source);
+    injectGlesSpdFallback(source);
     lowerSimpleArrayBraceInitializers(source);
 
     std::unordered_map<std::string, std::string> textureTypes;
