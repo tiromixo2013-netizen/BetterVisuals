@@ -661,12 +661,9 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
         }
     }
 
-    // A fully transparent atlas can be skipped without disturbing ordering.
-    if (vertices.empty()) {
-        g_batchMeshDraws.fetch_add(1, std::memory_order_relaxed);
-        g_batchMeshQuads.fetch_add(quadCount, std::memory_order_relaxed);
-        return true;
-    }
+    // Empty output is ambiguous (fully transparent texture vs. unexpected UV
+    // convention). Keep the original draw until a non-empty mesh is proven.
+    if (vertices.empty()) return false;
 
     ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
     ccGLBindTexture2D(texture->getName());
