@@ -20,6 +20,7 @@
 #include <string_view>
 #include <thread>
 #include <array>
+#include <algorithm>
 #include <vector>
 
 using namespace geode::prelude;
@@ -58,6 +59,8 @@ std::atomic<bool> g_cacheEnabled{true};
 std::atomic<bool> g_adaptiveBlocks{true};
 std::atomic<bool> g_renderCullingEnabled{true};
 std::atomic<bool> g_alphaProbeEnabled{false};
+std::atomic<bool> g_alphaMeshProbeEnabled{false};
+std::atomic<uint64_t> g_meshCandidateRects{0}, g_meshCandidateTriangles{0}, g_meshCandidateSavedQuads{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
     if (!sprite) return false;
@@ -178,6 +181,45 @@ void probeAlphaCoverage(uint8_t const* rgba, unsigned width, unsigned height) {
     g_stats.alphaBoundsSavedPixels.fetch_add(pixels - boundsPixels, std::memory_order_relaxed);
     g_stats.alphaEmptyTiles8x8.fetch_add(64u - occupied, std::memory_order_relaxed);
     g_stats.alphaTotalTiles8x8.fetch_add(64u, std::memory_order_relaxed);
+}
+
+
+void probeAlphaMeshCandidate(uint8_t const* rgba, unsigned width, unsigned height) {
+    if (!rgba || !width || !height) return;
+    // Conservative 8x8 occupancy mesh candidate. A tile is retained if ANY
+    // texel has alpha > 0, preserving antialiasing and soft-glow texels.
+    std::array<uint8_t, 64> occupied{};
+    for (unsigned y = 0; y < height; ++y) {
+        for (unsigned x = 0; x < width; ++x) {
+            if (rgba[(static_cast<size_t>(y) * width + x) * 4u + 3u] == 0) continue;
+            unsigned const tx = std::min(7u, (x * 8u) / width);
+            unsigned const ty = std::min(7u, (y * 8u) / height);
+            occupied[ty * 8u + tx] = 1;
+        }
+    }
+    // Greedy rectangle cover of occupied tiles. This is candidate topology
+    // only; rendering is intentionally unchanged until atlas/transform paths
+    // and Cocos vertex submission are validated on-device.
+    unsigned rectangles = 0;
+    for (unsigned y = 0; y < 8; ++y) for (unsigned x = 0; x < 8; ++x) {
+        if (!occupied[y * 8u + x]) continue;
+        unsigned right = x;
+        while (right + 1u < 8u && occupied[y * 8u + right + 1u]) ++right;
+        unsigned bottom = y;
+        bool extend = true;
+        while (extend && bottom + 1u < 8u) {
+            for (unsigned xx = x; xx <= right; ++xx)
+                if (!occupied[(bottom + 1u) * 8u + xx]) { extend = false; break; }
+            if (extend) ++bottom;
+        }
+        for (unsigned yy = y; yy <= bottom; ++yy)
+            for (unsigned xx = x; xx <= right; ++xx)
+                occupied[yy * 8u + xx] = 0;
+        ++rectangles;
+    }
+    g_meshCandidateRects.fetch_add(rectangles, std::memory_order_relaxed);
+    g_meshCandidateTriangles.fetch_add(static_cast<uint64_t>(rectangles) * 2u, std::memory_order_relaxed);
+    g_meshCandidateSavedQuads.fetch_add(rectangles < 32u ? 32u - rectangles : 0u, std::memory_order_relaxed);
 }
 
 unsigned chooseBlockSize(uint8_t const* rgba, unsigned width, unsigned height) {
@@ -428,6 +470,8 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
         auto const* rgba = static_cast<uint8_t const*>(data);
         if (astc_live::g_alphaProbeEnabled.load(std::memory_order_relaxed))
             astc_live::probeAlphaCoverage(rgba, width, height);
+        if (astc_live::g_alphaMeshProbeEnabled.load(std::memory_order_relaxed))
+            astc_live::probeAlphaMeshCandidate(rgba, width, height);
         size_t const byteCount = static_cast<size_t>(width) * height * 4u;
         astc_live::g_stats.inspected.fetch_add(1);
         astc_live::g_stats.sourceBytes.fetch_add(byteCount);
@@ -548,12 +592,14 @@ $on_mod(Loaded) {
     astc_live::g_report.store(Mod::get()->getSettingValue<bool>("report-enabled"));
     astc_live::g_renderCullingEnabled.store(Mod::get()->getSettingValue<bool>("render-culling-enabled"));
     astc_live::g_alphaProbeEnabled.store(Mod::get()->getSettingValue<bool>("alpha-probe-enabled"));
+    astc_live::g_alphaMeshProbeEnabled.store(Mod::get()->getSettingValue<bool>("alpha-mesh-probe-enabled"));
     listenForSettingChanges<bool>("enabled", [](bool v) { astc_live::g_enabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("report-enabled", [](bool v) { astc_live::g_report.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("cache-enabled", [](bool v) { astc_live::g_cacheEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("adaptive-blocks", [](bool v) { astc_live::g_adaptiveBlocks.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("render-culling-enabled", [](bool v) { astc_live::g_renderCullingEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("alpha-probe-enabled", [](bool v) { astc_live::g_alphaProbeEnabled.store(v, std::memory_order_release); });
+    listenForSettingChanges<bool>("alpha-mesh-probe-enabled", [](bool v) { astc_live::g_alphaMeshProbeEnabled.store(v, std::memory_order_release); });
     log::info("[ASTC] Texture hook active; ASTC conversion is OFF by default; conservative sprite culling is {}.",
         astc_live::g_renderCullingEnabled.load() ? "ON" : "OFF");
 }
