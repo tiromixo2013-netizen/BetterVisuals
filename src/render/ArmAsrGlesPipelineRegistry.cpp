@@ -3,6 +3,9 @@
 
 #include <limits>
 #include <string>
+#include <Geode/Geode.hpp>
+
+using namespace geode::prelude;
 
 #ifndef GL_COMPUTE_SHADER
 #define GL_COMPUTE_SHADER 0x91B9
@@ -24,6 +27,18 @@ GLuint compileStage(GLenum type, std::string_view source) {
     GLint compiled = GL_FALSE;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
     if (compiled != GL_TRUE) {
+        GLint infoLength = 0;
+        glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &infoLength);
+        std::string infoLog;
+        if (infoLength > 1) {
+            infoLog.resize(static_cast<std::size_t>(infoLength));
+            GLsizei written = 0;
+            glGetShaderInfoLog(shader, infoLength, &written, infoLog.data());
+            if (written >= 0) infoLog.resize(static_cast<std::size_t>(written));
+        }
+        log::error("[Arm ASR][GLES shader] compile failed: stage={} sourceBytes={} info={}",
+            static_cast<unsigned int>(type), source.size(),
+            infoLog.empty() ? "<driver returned no shader log>" : infoLog);
         glDeleteShader(shader);
         return 0;
     }
@@ -87,7 +102,20 @@ ArmAsrPipelineHandle ArmAsrGlesPipelineRegistry::create(
     if (vertex) glDeleteShader(vertex);
     if (fragment) glDeleteShader(fragment);
     if (compute) glDeleteShader(compute);
-    if (linked != GL_TRUE || glGetError() != GL_NO_ERROR) {
+    const GLenum linkError = glGetError();
+    if (linked != GL_TRUE || linkError != GL_NO_ERROR) {
+        GLint infoLength = 0;
+        glGetProgramiv(programObject, GL_INFO_LOG_LENGTH, &infoLength);
+        std::string infoLog;
+        if (infoLength > 1) {
+            infoLog.resize(static_cast<std::size_t>(infoLength));
+            GLsizei written = 0;
+            glGetProgramInfoLog(programObject, infoLength, &written, infoLog.data());
+            if (written >= 0) infoLog.resize(static_cast<std::size_t>(written));
+        }
+        log::error("[Arm ASR][GLES program] link failed: stage={} glError=0x{:04X} info={}",
+            static_cast<unsigned int>(desc.stage), static_cast<unsigned int>(linkError),
+            infoLog.empty() ? "<driver returned no program log>" : infoLog);
         glDeleteProgram(programObject);
         return 0;
     }
