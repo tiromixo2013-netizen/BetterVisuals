@@ -228,6 +228,12 @@ namespace {
     GLsizei g_captureFullWidth = 0;
     GLsizei g_captureFullHeight = 0;
 
+    // Cocos game-render window size, independent of Android's ANativeWindow.
+    std::atomic<float> g_nativeGameFrameWidth = 0.f;
+    std::atomic<float> g_nativeGameFrameHeight = 0.f;
+    std::atomic<float> g_appliedGameWindowScale = 1.f;
+    std::atomic<bool> g_applyingGameWindowFrameSize = false;
+
     void recordCpuAtlasBatchSample(CCSpriteBatchNode* batch,
         std::chrono::steady_clock::time_point started) {
         auto const elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -263,6 +269,70 @@ namespace {
             w *= scaleX;
             h *= scaleY;
         }
+    }
+
+    bool applyGameWindowScale(float requestedScale) {
+#ifdef GEODE_IS_MOBILE
+        auto* director = CCDirector::sharedDirector();
+        auto* view = director ? director->getOpenGLView() : nullptr;
+        if (!director || !view) return false;
+
+        auto const frameSize = view->getFrameSize();
+        float nativeWidth = g_nativeGameFrameWidth.load(std::memory_order_relaxed);
+        float nativeHeight = g_nativeGameFrameHeight.load(std::memory_order_relaxed);
+        if (nativeWidth <= 0.f || nativeHeight <= 0.f) {
+            nativeWidth = frameSize.width;
+            nativeHeight = frameSize.height;
+            if (nativeWidth <= 0.f || nativeHeight <= 0.f) return false;
+            g_nativeGameFrameWidth.store(nativeWidth, std::memory_order_relaxed);
+            g_nativeGameFrameHeight.store(nativeHeight, std::memory_order_relaxed);
+        }
+
+        static GLint cachedMaxTextureSize = 0;
+        if (cachedMaxTextureSize <= 0) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
+        if (cachedMaxTextureSize <= 0) return false;
+
+        auto const maxScale = std::min(
+            static_cast<float>(cachedMaxTextureSize) / nativeWidth,
+            static_cast<float>(cachedMaxTextureSize) / nativeHeight
+        );
+        auto const scale = std::clamp(requestedScale, 0.25f, maxScale);
+        auto const targetWidth = std::max(1.f, std::round(nativeWidth * scale));
+        auto const targetHeight = std::max(1.f, std::round(nativeHeight * scale));
+        auto const actualScale = std::min(targetWidth / nativeWidth, targetHeight / nativeHeight);
+
+        if (std::abs(actualScale - g_appliedGameWindowScale.load(std::memory_order_relaxed)) < 0.001f &&
+            std::abs(frameSize.width - targetWidth) < 0.5f &&
+            std::abs(frameSize.height - targetHeight) < 0.5f) return true;
+
+        g_applyingGameWindowFrameSize.store(true, std::memory_order_relaxed);
+        view->setFrameSize(targetWidth, targetHeight);
+        g_applyingGameWindowFrameSize.store(false, std::memory_order_relaxed);
+
+        // Update only Cocos' game view and projection; Android's system surface is untouched.
+        director->updateScreenScale(CCSizeMake(targetWidth, targetHeight));
+        director->setViewport();
+        director->setProjection(static_cast<ccDirectorProjection>(0));
+
+        auto const appliedFrame = view->getFrameSize();
+        if (appliedFrame.width <= 0.f || appliedFrame.height <= 0.f ||
+            std::abs(appliedFrame.width - targetWidth) > 1.f ||
+            std::abs(appliedFrame.height - targetHeight) > 1.f) {
+            log::warn("[RenderScale][GameWindow] resize rejected requested={}x{} actual={}x{}",
+                targetWidth, targetHeight, appliedFrame.width, appliedFrame.height);
+            return false;
+        }
+
+        auto const verifiedScale = std::min(
+            appliedFrame.width / nativeWidth, appliedFrame.height / nativeHeight);
+        g_appliedGameWindowScale.store(verifiedScale, std::memory_order_relaxed);
+        log::info("[RenderScale][GameWindow] frame={}x{} native={}x{} scale={:.3f} system_window=UNCHANGED",
+            appliedFrame.width, appliedFrame.height, nativeWidth, nativeHeight, verifiedScale);
+        return true;
+#else
+        (void)requestedScale;
+        return false;
+#endif
     }
 
     void resetRenderResources() {
@@ -972,17 +1042,6 @@ namespace {
 
     void renderSceneWithPostProcessing(auto&& visitNext) {
         auto const config = selectedPostProcessConfig();
-        GLint callerFramebuffer = 0;
-        std::array<GLint, 4> callerViewport = {};
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &callerFramebuffer);
-        glGetIntegerv(GL_VIEWPORT, callerViewport.data());
-        auto const width = static_cast<GLsizei>(callerViewport[2]);
-        auto const height = static_cast<GLsizei>(callerViewport[3]);
-        if (width <= 0 || height <= 0) {
-            visitNext();
-            return;
-        }
-
         auto const effectCount = config.effectCount();
         auto const configuredScale = g_renderScale.load(std::memory_order_relaxed);
         auto const presetScale = g_upscaleQualityScale.load(std::memory_order_relaxed);
@@ -1006,29 +1065,54 @@ namespace {
         auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
             config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        // GL_MAX_TEXTURE_SIZE is immutable for the lifetime of a GLES context.
-        // Do not issue a driver query every rendered frame.
-        static GLint cachedMaxTextureSize = 0;
-        if (cachedMaxTextureSize <= 0) {
-            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
-        }
-        GLint const maxTextureSize = cachedMaxTextureSize;
-        if (maxTextureSize <= 0) {
+        auto const gameWindowResized = applyGameWindowScale(effectiveScale);
+
+        GLint callerFramebuffer = 0;
+        std::array<GLint, 4> callerViewport = {};
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &callerFramebuffer);
+        glGetIntegerv(GL_VIEWPORT, callerViewport.data());
+        auto const width = static_cast<GLsizei>(callerViewport[2]);
+        auto const height = static_cast<GLsizei>(callerViewport[3]);
+        if (width <= 0 || height <= 0) {
             visitNext();
             return;
         }
-        // Apply the hardware texture limit as one uniform scale factor.
-        // Clamping width and height independently distorts the scene aspect ratio
-        // whenever only one dimension exceeds GL_MAX_TEXTURE_SIZE.
-        auto const maxDimensionScale = std::min(
-            static_cast<float>(maxTextureSize) / static_cast<float>(width),
-            static_cast<float>(maxTextureSize) / static_cast<float>(height)
-        );
-        auto const boundedScale = std::min(effectiveScale, maxDimensionScale);
-        auto const internalWidth = scaledDimension(width, boundedScale);
-        auto const internalHeight = scaledDimension(height, boundedScale);
-        auto const needsPresentation = internalWidth != width || internalHeight != height;
-        auto const needsDownsample = internalWidth > width || internalHeight > height;
+
+        auto outputViewport = callerViewport;
+        GLsizei outputWidth = width;
+        GLsizei outputHeight = height;
+        GLsizei internalWidth = width;
+        GLsizei internalHeight = height;
+        if (gameWindowResized) {
+            auto const appliedScale = std::max(
+                g_appliedGameWindowScale.load(std::memory_order_relaxed), 0.001f);
+            for (auto& value : outputViewport) {
+                value = static_cast<GLint>(std::lround(static_cast<float>(value) / appliedScale));
+            }
+            outputWidth = static_cast<GLsizei>(outputViewport[2]);
+            outputHeight = static_cast<GLsizei>(outputViewport[3]);
+        }
+        else {
+            static GLint cachedMaxTextureSize = 0;
+            if (cachedMaxTextureSize <= 0) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
+            if (cachedMaxTextureSize <= 0) {
+                visitNext();
+                return;
+            }
+            auto const maxDimensionScale = std::min(
+                static_cast<float>(cachedMaxTextureSize) / static_cast<float>(width),
+                static_cast<float>(cachedMaxTextureSize) / static_cast<float>(height)
+            );
+            auto const boundedScale = std::min(effectiveScale, maxDimensionScale);
+            internalWidth = scaledDimension(width, boundedScale);
+            internalHeight = scaledDimension(height, boundedScale);
+        }
+        if (outputWidth <= 0 || outputHeight <= 0) {
+            visitNext();
+            return;
+        }
+        auto const needsPresentation = internalWidth != outputWidth || internalHeight != outputHeight;
+        auto const needsDownsample = internalWidth > outputWidth || internalHeight > outputHeight;
         if (config.upscaling == UpscaleMethod::UltraScaleUer && !needsPresentation &&
             !g_uerBypassLogged.exchange(true, std::memory_order_relaxed)) {
             log::warn("[UltraScale UER] Selected but bypassed: source and output sizes are equal. Choose a preset below Native or Render Scale below 1.0.");
@@ -1047,7 +1131,7 @@ namespace {
         PostProcessFailureKey const failureKey{
             key,
             static_cast<GLuint>(callerFramebuffer),
-            callerViewport,
+            outputViewport,
         };
 
         if (g_failedPostProcessKey && *g_failedPostProcessKey == failureKey) {
@@ -1069,16 +1153,16 @@ namespace {
                     callerFramebuffer, g_postProcessPipeline.sceneFramebuffer(),
                     g_postProcessPipeline.currentTexture(), g_postProcessPipeline.usesPingPong(),
                     g_postProcessPipeline.pingPongFramebuffer(),
-                    internalWidth, internalHeight, width, height);
+                    internalWidth, internalHeight, outputWidth, outputHeight);
             }
         }
 
         bv::render::RenderTarget const callerTarget{
             static_cast<GLuint>(callerFramebuffer),
-            callerViewport[0],
-            callerViewport[1],
-            width,
-            height,
+            outputViewport[0],
+            outputViewport[1],
+            outputWidth,
+            outputHeight,
         };
 
 #ifdef GEODE_IS_ANDROID
@@ -1089,15 +1173,15 @@ namespace {
         g_isSceneCaptureActive = true;
         g_captureWidth = internalWidth;
         g_captureHeight = internalHeight;
-        g_captureFullWidth = width;
-        g_captureFullHeight = height;
+        g_captureFullWidth = internalWidth;
+        g_captureFullHeight = internalHeight;
 
         bool armAsrJitterApplied = false;
         if (config.upscaling == UpscaleMethod::ArmAsr) {
             auto* director = CCDirector::get();
             auto const sceneToken = director ? director->getRunningScene() : nullptr;
             bool const runtimeReady = g_armAsrRuntime.prepare(
-                internalWidth, internalHeight, width, height, sceneToken);
+                internalWidth, internalHeight, outputWidth, outputHeight, sceneToken);
             // Do not jitter the first frame: it establishes valid motion/depth
             // history. Start temporal dispatch only after both sidecars exist.
             if (runtimeReady && director && g_motionVectorSidecar.valid() &&
@@ -2308,6 +2392,61 @@ class $modify(BetterVisualsDirectorHook, CCDirector) {
 
 #ifdef GEODE_IS_MOBILE
 class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
+    void setFrameSize(float width, float height) {
+        if (!g_applyingGameWindowFrameSize.load(std::memory_order_relaxed)) {
+            // A new platform frame size is the native baseline. Reapply scale
+            // on the next game GL visit after Cocos finishes its resize path.
+            g_nativeGameFrameWidth.store(width, std::memory_order_relaxed);
+            g_nativeGameFrameHeight.store(height, std::memory_order_relaxed);
+            g_appliedGameWindowScale.store(1.f, std::memory_order_relaxed);
+        }
+        CCEGLViewProtocol::setFrameSize(width, height);
+    }
+
+    void handleTouchesBegin(int count, int* ids, float* xs, float* ys, double timestamp) {
+        auto const scale = g_appliedGameWindowScale.load(std::memory_order_relaxed);
+        if (count > 0 && scale > 0.f && scale != 1.f && xs && ys) {
+            for (int i = 0; i < count; ++i) { xs[i] *= scale; ys[i] *= scale; }
+            CCEGLViewProtocol::handleTouchesBegin(count, ids, xs, ys, timestamp);
+            for (int i = 0; i < count; ++i) { xs[i] /= scale; ys[i] /= scale; }
+            return;
+        }
+        CCEGLViewProtocol::handleTouchesBegin(count, ids, xs, ys, timestamp);
+    }
+
+    void handleTouchesMove(int count, int* ids, float* xs, float* ys, double timestamp) {
+        auto const scale = g_appliedGameWindowScale.load(std::memory_order_relaxed);
+        if (count > 0 && scale > 0.f && scale != 1.f && xs && ys) {
+            for (int i = 0; i < count; ++i) { xs[i] *= scale; ys[i] *= scale; }
+            CCEGLViewProtocol::handleTouchesMove(count, ids, xs, ys, timestamp);
+            for (int i = 0; i < count; ++i) { xs[i] /= scale; ys[i] /= scale; }
+            return;
+        }
+        CCEGLViewProtocol::handleTouchesMove(count, ids, xs, ys, timestamp);
+    }
+
+    void handleTouchesEnd(int count, int* ids, float* xs, float* ys, double timestamp) {
+        auto const scale = g_appliedGameWindowScale.load(std::memory_order_relaxed);
+        if (count > 0 && scale > 0.f && scale != 1.f && xs && ys) {
+            for (int i = 0; i < count; ++i) { xs[i] *= scale; ys[i] *= scale; }
+            CCEGLViewProtocol::handleTouchesEnd(count, ids, xs, ys, timestamp);
+            for (int i = 0; i < count; ++i) { xs[i] /= scale; ys[i] /= scale; }
+            return;
+        }
+        CCEGLViewProtocol::handleTouchesEnd(count, ids, xs, ys, timestamp);
+    }
+
+    void handleTouchesCancel(int count, int* ids, float* xs, float* ys, double timestamp) {
+        auto const scale = g_appliedGameWindowScale.load(std::memory_order_relaxed);
+        if (count > 0 && scale > 0.f && scale != 1.f && xs && ys) {
+            for (int i = 0; i < count; ++i) { xs[i] *= scale; ys[i] *= scale; }
+            CCEGLViewProtocol::handleTouchesCancel(count, ids, xs, ys, timestamp);
+            for (int i = 0; i < count; ++i) { xs[i] /= scale; ys[i] /= scale; }
+            return;
+        }
+        CCEGLViewProtocol::handleTouchesCancel(count, ids, xs, ys, timestamp);
+    }
+
     void setScissorInPoints(float x, float y, float w, float h) {
         scaleCaptureScissor(x, y, w, h);
         CCEGLViewProtocol::setScissorInPoints(x, y, w, h);
