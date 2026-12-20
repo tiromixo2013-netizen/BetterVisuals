@@ -37,6 +37,7 @@ jobs:
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
           python3 tools/check_fbo_topology.py
+          python3 tools/check_game_window_scale.py
 
       - name: Test Arm ASR GLES fragment source adapter
         run: |
