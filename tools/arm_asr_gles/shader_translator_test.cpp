@@ -214,6 +214,27 @@ void main() {
     assert(computeTranslated.source.find("float runtimeValue = float(gl_GlobalInvocationID.x);") != std::string::npos);
     assert(computeTranslated.source.find("imageStore") != std::string::npos);
 
+    constexpr char computeSpdBarrier[] = R"glsl(#version 450
+#define FFXM_SPD_NO_WAVE_OPERATIONS 0
+#define FFXM_GROUP_MEMORY_BARRIER
+layout(local_size_x = 8) in;
+void ffxSpdWorkgroupShuffleBarrier() {
+    FFXM_GROUP_MEMORY_BARRIER();
+}
+void main() {
+    ffxSpdWorkgroupShuffleBarrier();
+}
+)glsl";
+    auto spdBarrierTranslated =
+        ArmAsrGlesShaderTranslator::translateCompute(computeSpdBarrier);
+    assert(static_cast<bool>(spdBarrierTranslated));
+    assert(spdBarrierTranslated.source.find(
+        "#undef FFXM_GROUP_MEMORY_BARRIER\n#define FFXM_GROUP_MEMORY_BARRIER() groupMemoryBarrier(); barrier()") != std::string::npos);
+    assert(spdBarrierTranslated.source.find(
+        "#define FFXM_GROUP_MEMORY_BARRIER\n") == std::string::npos);
+    assert(spdBarrierTranslated.source.find(
+        "#undef FFXM_SPD_NO_WAVE_OPERATIONS\n#define FFXM_SPD_NO_WAVE_OPERATIONS 1") != std::string::npos);
+
     constexpr char computeWithTexture[] = R"glsl(#version 450
 #extension GL_EXT_samplerless_texture_functions : require
 layout(local_size_x = 8) in;
