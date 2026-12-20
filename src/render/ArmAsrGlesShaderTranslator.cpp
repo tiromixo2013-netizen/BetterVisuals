@@ -1190,6 +1190,14 @@ ArmAsrGlesShaderTranslation ArmAsrGlesShaderTranslator::translateCompute(
     // include/precision/sampler transformation, so the driver always sees
     // the function-like macro before ffxSpdWorkgroupShuffleBarrier().
     injectGlesSpdFallback(source);
+    // Do not rely on the GLSL preprocessor to expand this upstream macro:
+    // some Arm SPD header variants leave the call unresolved even after
+    // the fallback definition is injected. Emit the GLES 3.2 primitives
+    // directly in the final translated source instead.
+    static const std::regex unresolvedSpdBarrier(
+        R"(\\bFFXM_GROUP_MEMORY_BARRIER\\s*\\(\\s*\\)\\s*;?)");
+    source = std::regex_replace(source, unresolvedSpdBarrier,
+        "groupMemoryBarrier(); barrier();");
 
     if (hasToken(source, "layout(set") || hasToken(source, "layout (set") ||
         hasToken(source, "GL_GOOGLE_include_directive")) {
