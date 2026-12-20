@@ -82,6 +82,8 @@ std::atomic<uint64_t> g_meshAtlasSubrectDraws{0};
 std::atomic<uint64_t> g_batchMeshDraws{0}, g_batchMeshFallbacks{0};
 std::atomic<uint64_t> g_batchMeshQuads{0}, g_batchMeshVertices{0};
 std::atomic<uint64_t> g_batchMeshHookCalls{0}, g_batchMeshOffsetCalls{0};
+std::atomic<uint64_t> g_batchMeshEmptySkips{0}, g_batchMeshQuadsSkipped{0};
+std::atomic<uint64_t> g_batchMeshLowBenefitFallbacks{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
     if (!sprite) return false;
@@ -609,6 +611,9 @@ void report() {
         << "\nbatch_mesh_vertices=" << g_batchMeshVertices.load()
         << "\nbatch_mesh_hook_calls=" << g_batchMeshHookCalls.load()
         << "\nbatch_mesh_offset_calls=" << g_batchMeshOffsetCalls.load()
+        << "\nbatch_mesh_empty_skips=" << g_batchMeshEmptySkips.load()
+        << "\nbatch_mesh_quads_skipped=" << g_batchMeshQuadsSkipped.load()
+        << "\nbatch_mesh_low_benefit_fallbacks=" << g_batchMeshLowBenefitFallbacks.load()
         << "\nalpha_mesh_fallback_missing_shader=" << g_meshMissingShader.load()
         << "\nalpha_mesh_vertices=" << g_meshVertices.load()
         << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidates; opt-in standalone sprite mesh rendering\n";
@@ -630,7 +635,16 @@ namespace astc_live {
 // falls back for the ENTIRE batch, preserving Cocos' original ordering/state.
 bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
                           unsigned int start, std::vector<MeshRect> const& rects) {
-    if (!atlas || !quadCount || rects.empty()) return false;
+    if (!atlas || !quadCount) return false;
+    if (rects.empty()) {
+        // The ASTC source scan proved that every texel is fully transparent.
+        // Skip this entire atlas submission without touching GL state.
+        g_batchMeshEmptySkips.fetch_add(1, std::memory_order_relaxed);
+        g_batchMeshQuadsSkipped.fetch_add(quadCount, std::memory_order_relaxed);
+        g_batchMeshDraws.fetch_add(1, std::memory_order_relaxed);
+        g_batchMeshQuads.fetch_add(quadCount, std::memory_order_relaxed);
+        return true;
+    }
     auto* texture = atlas->getTexture();
     auto* quads = atlas->getQuads();
     auto const totalQuads = atlas->getTotalQuads();
@@ -641,7 +655,9 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
     vertices.clear();
     vertices.reserve(static_cast<size_t>(quadCount) * 12u);
 
+    uint64_t skippedQuads = 0;
     for (unsigned int i = 0; i < quadCount; ++i) {
+        size_t const verticesBeforeQuad = vertices.size();
         auto const& q = quads[start + i];
         float const uBL = q.bl.texCoords.u, uBR = q.br.texCoords.u;
         float const uTL = q.tl.texCoords.u, uTR = q.tr.texCoords.u;
@@ -684,9 +700,17 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
             vertices.push_back(bl); vertices.push_back(br); vertices.push_back(tl);
             vertices.push_back(tl); vertices.push_back(br); vertices.push_back(tr);
         }
+        if (vertices.size() == verticesBeforeQuad) ++skippedQuads;
     }
 
-    if (vertices.empty()) return false;
+    if (vertices.empty()) {
+        // All quads in this atlas batch map only to transparent texels.
+        g_batchMeshEmptySkips.fetch_add(1, std::memory_order_relaxed);
+        g_batchMeshQuadsSkipped.fetch_add(quadCount, std::memory_order_relaxed);
+        g_batchMeshDraws.fetch_add(1, std::memory_order_relaxed);
+        g_batchMeshQuads.fetch_add(quadCount, std::memory_order_relaxed);
+        return true;
+    }
 
     ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
     ccGLBindTexture2D(texture->getName());
@@ -706,6 +730,7 @@ bool drawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount,
 
     g_batchMeshDraws.fetch_add(1, std::memory_order_relaxed);
     g_batchMeshQuads.fetch_add(quadCount, std::memory_order_relaxed);
+    g_batchMeshQuadsSkipped.fetch_add(skippedQuads, std::memory_order_relaxed);
     g_batchMeshVertices.fetch_add(vertices.size(), std::memory_order_relaxed);
     return true;
 }
@@ -721,7 +746,21 @@ bool tryDrawBatchAlphaMeshes(CCTextureAtlas* atlas, unsigned int quadCount, unsi
         auto it = g_textureMeshes.find(texture);
         if (it != g_textureMeshes.end()) mesh = it->second;
     }
-    return mesh && drawBatchAlphaMeshes(atlas, quadCount, start, *mesh);
+    if (!mesh) return false;
+
+    // A single near-full-texture rectangle cannot remove enough fragments to
+    // justify rebuilding every atlas quad into a CPU-side triangle stream.
+    // Let Cocos use its indexed batch path in that case.
+    if (mesh->size() == 1u) {
+        auto const& r = mesh->front();
+        float const area = std::max(0.0f, r.x1 - r.x0) *
+                           std::max(0.0f, r.y1 - r.y0);
+        if (area >= 0.90f) {
+            g_batchMeshLowBenefitFallbacks.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+    }
+    return drawBatchAlphaMeshes(atlas, quadCount, start, *mesh);
 }
 
 } // namespace astc_live
