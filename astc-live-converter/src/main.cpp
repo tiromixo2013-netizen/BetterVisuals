@@ -70,6 +70,9 @@ struct MeshRect { float x0, y0, x1, y1; };
 std::mutex g_meshMutex;
 std::unordered_map<CCTexture2D*, std::vector<MeshRect>> g_textureMeshes;
 std::atomic<uint64_t> g_meshDraws{0}, g_meshFallbacks{0}, g_meshVertices{0};
+std::atomic<uint64_t> g_meshNoMap{0}, g_meshInvalidInput{0}, g_meshBatchNode{0};
+std::atomic<uint64_t> g_meshRotated{0}, g_meshFlipped{0}, g_meshVertexModified{0};
+std::atomic<uint64_t> g_meshDontDraw{0}, g_meshTrimmedRect{0}, g_meshMissingShader{0};
 std::atomic<uint64_t> g_meshCandidateRects{0}, g_meshCandidateTriangles{0}, g_meshCandidateSavedQuads{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
@@ -287,23 +290,48 @@ ccV3F_C4B_T2F interpolateQuad(ccV3F_C4B_T2F_Quad const& q, float x, float y) {
 }
 
 bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
-    if (!sprite || rects.empty() || !sprite->m_pobTexture) return false;
-    // This first renderer intentionally excludes atlases, trimmed/rotated frames,
-    // flips and vertex-modified sprites. Those continue through stock Cocos draw.
+    if (!sprite || rects.empty() || !sprite->m_pobTexture) {
+        g_meshInvalidInput.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    // Keep every unsupported Cocos sprite path on the original renderer.
     auto* texture = sprite->m_pobTexture;
     auto const& rect = sprite->m_obRect;
     auto const& size = texture->getContentSize();
-    if (sprite->m_pobBatchNode || sprite->m_bRectRotated ||
-        sprite->m_bFlipX || sprite->m_bFlipY || sprite->m_bUseVertexMod ||
-        sprite->m_bDontDraw || std::abs(rect.origin.x) > 0.01f ||
+    if (sprite->m_pobBatchNode) {
+        g_meshBatchNode.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    if (sprite->m_bRectRotated) {
+        g_meshRotated.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    if (sprite->m_bFlipX || sprite->m_bFlipY) {
+        g_meshFlipped.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    if (sprite->m_bUseVertexMod) {
+        g_meshVertexModified.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    if (sprite->m_bDontDraw) {
+        g_meshDontDraw.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    if (std::abs(rect.origin.x) > 0.01f ||
         std::abs(rect.origin.y) > 0.01f ||
         std::abs(rect.size.width - size.width) > 0.5f ||
         std::abs(rect.size.height - size.height) > 0.5f ||
-        texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0)
+        texture->getPixelsWide() == 0 || texture->getPixelsHigh() == 0) {
+        g_meshTrimmedRect.fetch_add(1, std::memory_order_relaxed);
         return false;
+    }
 
     auto* program = sprite->getShaderProgram();
-    if (!program) return false;
+    if (!program) {
+        g_meshMissingShader.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
     thread_local std::vector<ccV3F_C4B_T2F> vertices;
     vertices.clear();
     vertices.reserve(rects.size() * 6u);
@@ -472,6 +500,15 @@ void report() {
         << "\nalpha_mesh_candidate_saved_quads=" << g_meshCandidateSavedQuads.load()
         << "\nalpha_mesh_draws=" << g_meshDraws.load()
         << "\nalpha_mesh_fallbacks=" << g_meshFallbacks.load()
+        << "\nalpha_mesh_fallback_no_texture_mesh=" << g_meshNoMap.load()
+        << "\nalpha_mesh_fallback_invalid_input=" << g_meshInvalidInput.load()
+        << "\nalpha_mesh_fallback_batch_node=" << g_meshBatchNode.load()
+        << "\nalpha_mesh_fallback_rotated=" << g_meshRotated.load()
+        << "\nalpha_mesh_fallback_flipped=" << g_meshFlipped.load()
+        << "\nalpha_mesh_fallback_vertex_modified=" << g_meshVertexModified.load()
+        << "\nalpha_mesh_fallback_dont_draw=" << g_meshDontDraw.load()
+        << "\nalpha_mesh_fallback_trimmed_or_invalid_rect=" << g_meshTrimmedRect.load()
+        << "\nalpha_mesh_fallback_missing_shader=" << g_meshMissingShader.load()
         << "\nalpha_mesh_vertices=" << g_meshVertices.load()
         << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidates; opt-in standalone sprite mesh rendering\n";
     auto const reportPath = std::filesystem::path(Mod::get()->getSaveDir().string()) / "astc-report.txt";
@@ -498,8 +535,11 @@ struct $modify(ASTCLiveSprite, CCSprite) {
         if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
             std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
             auto it = astc_live::g_textureMeshes.find(m_pobTexture);
-            if (it != astc_live::g_textureMeshes.end() &&
-                astc_live::drawAlphaMesh(this, it->second)) return;
+            if (it == astc_live::g_textureMeshes.end()) {
+                astc_live::g_meshNoMap.fetch_add(1, std::memory_order_relaxed);
+            } else if (astc_live::drawAlphaMesh(this, it->second)) {
+                return;
+            }
             astc_live::g_meshFallbacks.fetch_add(1, std::memory_order_relaxed);
         }
         CCSprite::draw();
