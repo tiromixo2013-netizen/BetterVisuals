@@ -34,6 +34,7 @@ jobs:
           python3 tools/check_fsr_lite.py
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
+          python3 tools/check_fbo_topology.py
 
       - name: Test Arm ASR GLES fragment source adapter
         run: |
