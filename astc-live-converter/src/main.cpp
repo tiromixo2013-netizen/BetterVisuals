@@ -77,6 +77,7 @@ std::atomic<uint64_t> g_meshDontDraw{0}, g_meshTrimmedRect{0}, g_meshMissingShad
 std::atomic<uint64_t> g_meshCandidateRects{0}, g_meshCandidateTriangles{0}, g_meshCandidateSavedQuads{0};
 std::atomic<uint64_t> g_meshGrid8Selected{0}, g_meshGrid16Selected{0};
 std::atomic<uint64_t> g_meshGrid16AreaSavedPermille{0};
+std::atomic<uint64_t> g_meshAtlasSubrectDraws{0};
 
 bool isSpriteOutsideVisibleArea(CCSprite* sprite) {
     if (!sprite) return false;
@@ -373,6 +374,10 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
     thread_local std::vector<ccV3F_C4B_T2F> vertices;
     vertices.clear();
     vertices.reserve(rects.size() * 6u);
+    bool const isAtlasSubrect =
+        std::abs(rect.origin.x) > 0.01f || std::abs(rect.origin.y) > 0.01f ||
+        std::abs(rect.size.width - size.width) > 0.5f ||
+        std::abs(rect.size.height - size.height) > 0.5f;
     auto const& q = sprite->m_sQuad;
     float const frameX0 = rect.origin.x / size.width;
     float const frameX1 = (rect.origin.x + rect.size.width) / size.width;
@@ -402,6 +407,7 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
     // It is safe to emit no geometry instead of the original full quad.
     if (vertices.empty()) {
         g_meshDraws.fetch_add(1, std::memory_order_relaxed);
+        if (isAtlasSubrect) g_meshAtlasSubrectDraws.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
     program->use();
@@ -423,6 +429,7 @@ bool drawAlphaMesh(CCSprite* sprite, std::vector<MeshRect> const& rects) {
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
     glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
     g_meshDraws.fetch_add(1, std::memory_order_relaxed);
+    if (isAtlasSubrect) g_meshAtlasSubrectDraws.fetch_add(1, std::memory_order_relaxed);
     g_meshVertices.fetch_add(vertices.size(), std::memory_order_relaxed);
     return true;
 }
@@ -571,7 +578,7 @@ void report() {
         << "\nalpha_mesh_fallback_vertex_modified=" << g_meshVertexModified.load()
         << "\nalpha_mesh_fallback_dont_draw=" << g_meshDontDraw.load()
         << "\nalpha_mesh_fallback_trimmed_or_invalid_rect=" << g_meshTrimmedRect.load()
-        << "\nalpha_mesh_atlas_subrects_supported=" << g_meshDraws.load()
+        << "\nalpha_mesh_atlas_subrect_draws=" << g_meshAtlasSubrectDraws.load()
         << "\nalpha_mesh_fallback_missing_shader=" << g_meshMissingShader.load()
         << "\nalpha_mesh_vertices=" << g_meshVertices.load()
         << "\nalpha_mesh_probe_note=8x8 greedy rectangle candidates; opt-in standalone sprite mesh rendering\n";
