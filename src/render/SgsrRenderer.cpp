@@ -73,8 +73,8 @@ void main() {
         return;
     }
 
-    // RGBA (1) gathers green-channel luma. RGBY (3) gathers luma packed into
-    // alpha by the RGBY conversion pass. The original alpha is sampled apart.
+    // RGBA (1) gathers green-channel luma. RGBY (3) derives the same luma
+    // directly from RGB gathers, avoiding a separate conversion texture/FBO.
     float centerLuma = (u_operationMode == 3) ?
         dot(sourceSample.rgb, vec3(0.299, 0.587, 0.114)) : sourceSample.g;
     highp vec2 imgCoord = (v_uv * u_viewportInfo.zw) + vec2(-0.5, 0.5);
