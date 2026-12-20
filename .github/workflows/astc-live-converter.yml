@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - astc-live-converter/android-arm64
+      - astc-live-converter/alpha-silhouette-probe
     paths:
       - "astc-live-converter/**"
       - ".github/workflows/astc-live-converter.yml"
