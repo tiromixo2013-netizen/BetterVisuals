@@ -228,12 +228,6 @@ namespace {
     GLsizei g_captureFullWidth = 0;
     GLsizei g_captureFullHeight = 0;
 
-    // Cocos game-render window size, independent of Android's ANativeWindow.
-    std::atomic<float> g_nativeGameFrameWidth = 0.f;
-    std::atomic<float> g_nativeGameFrameHeight = 0.f;
-    std::atomic<float> g_appliedGameWindowScale = 1.f;
-    std::atomic<bool> g_applyingGameWindowFrameSize = false;
-
     void recordCpuAtlasBatchSample(CCSpriteBatchNode* batch,
         std::chrono::steady_clock::time_point started) {
         auto const elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -278,77 +272,7 @@ namespace {
         if (!director || !view) return false;
 
         auto const frameSize = view->getFrameSize();
-        float nativeWidth = g_nativeGameFrameWidth.load(std::memory_order_relaxed);
-        float nativeHeight = g_nativeGameFrameHeight.load(std::memory_order_relaxed);
-        if (nativeWidth <= 0.f || nativeHeight <= 0.f) {
-            nativeWidth = frameSize.width;
-            nativeHeight = frameSize.height;
-            if (nativeWidth <= 0.f || nativeHeight <= 0.f) return false;
-            g_nativeGameFrameWidth.store(nativeWidth, std::memory_order_relaxed);
-            g_nativeGameFrameHeight.store(nativeHeight, std::memory_order_relaxed);
-        }
-
-        static GLint cachedMaxTextureSize = 0;
-        if (cachedMaxTextureSize <= 0) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
-        if (cachedMaxTextureSize <= 0) return false;
-
-        auto const maxScale = std::min(
-            static_cast<float>(cachedMaxTextureSize) / nativeWidth,
-            static_cast<float>(cachedMaxTextureSize) / nativeHeight
-        );
-        auto const scale = std::clamp(requestedScale, std::min(0.25f, maxScale), maxScale);
-        auto const targetWidth = std::max(1.f, std::round(nativeWidth * scale));
-        auto const targetHeight = std::max(1.f, std::round(nativeHeight * scale));
-        auto const actualScale = std::min(targetWidth / nativeWidth, targetHeight / nativeHeight);
-
-        if (std::abs(actualScale - g_appliedGameWindowScale.load(std::memory_order_relaxed)) < 0.001f &&
-            std::abs(frameSize.width - targetWidth) < 0.5f &&
-            std::abs(frameSize.height - targetHeight) < 0.5f) return true;
-
-        g_applyingGameWindowFrameSize.store(true, std::memory_order_relaxed);
-        view->setFrameSize(targetWidth, targetHeight);
-        g_applyingGameWindowFrameSize.store(false, std::memory_order_relaxed);
-
-        // Resize only the physical Cocos game frame/viewport. Keep the logical
-        // winSize at its native dimensions so menus, scroll views, and popup
-        // layout continue to use their original coordinates. Rebuild projection
-        // from that unchanged logical size; Android's system surface is untouched.
-        director->setViewport();
-        director->setProjection(static_cast<ccDirectorProjection>(0));
-
-        auto const appliedFrame = view->getFrameSize();
-        if (appliedFrame.width <= 0.f || appliedFrame.height <= 0.f) {
-            log::warn("[RenderScale][GameWindow] invalid Cocos frame after resize request={}x{} actual={}x{}",
-                targetWidth, targetHeight, appliedFrame.width, appliedFrame.height);
-            return false;
-        }
-
-        auto const verifiedScale = std::min(
-            appliedFrame.width / nativeWidth, appliedFrame.height / nativeHeight);
-        if (std::abs(appliedFrame.width - targetWidth) > 1.f ||
-            std::abs(appliedFrame.height - targetHeight) > 1.f) {
-            log::warn("[RenderScale][GameWindow] resize adjusted requested={}x{} actual={}x{}; presenting from actual Cocos scale",
-                targetWidth, targetHeight, appliedFrame.width, appliedFrame.height);
-        }
-        g_appliedGameWindowScale.store(verifiedScale, std::memory_order_relaxed);
-        log::info("[RenderScale][GameWindow] frame={}x{} native={}x{} scale={:.3f} system_window=UNCHANGED",
-            appliedFrame.width, appliedFrame.height, nativeWidth, nativeHeight, verifiedScale);
-        return true;
-#else
-        (void)requestedScale;
-        return false;
-#endif
-    }
-
-    void resetRenderResources() {
-        g_postProcessPipeline.reset();
-        g_fxaaRenderer.reset();
-        g_ssaaRenderer.reset();
-        g_renderScaleRenderer.reset();
-        g_fsrRenderer.reset();
-        g_fsrLiteRenderer.reset();
-        g_ultraScaleUerRenderer.reset();
-        g_uerSpdRenderer.reset();
+ derer.reset();
         g_mwsrRenderer.reset();
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
@@ -375,8 +299,6 @@ namespace {
         if ((!g_modEnabled.load(std::memory_order_relaxed) ||
              g_temporarilyDisabled.load(std::memory_order_relaxed)) &&
             (g_preparedPostProcessKey || g_failedPostProcessKey)) {
-            // Restore the original Cocos game frame when the mod is disabled.
-            (void)applyGameWindowScale(1.f);
             resetRenderResources();
         }
     }
@@ -1072,10 +994,9 @@ namespace {
         auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
             config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        // Scale the Cocos render frame while preserving its native logical winSize.
-        // This keeps the low-overhead window-scale path without shrinking UI layout coordinates.
-        // The shared scene hook still applies to gameplay and menus alike.
-        auto const gameWindowResized = applyGameWindowScale(effectiveScale);
+        // Keep Cocos' native frame, viewport and touch coordinate system unchanged.
+        // Render Scale is applied only to the off-screen scene target below.
+        constexpr bool gameWindowResized = false;
 
         GLint callerFramebuffer = 0;
         std::array<GLint, 4> callerViewport = {};
@@ -2409,32 +2330,6 @@ class $modify(BetterVisualsDirectorHook, CCDirector) {
 
 #ifdef GEODE_IS_MOBILE
 class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
-    void setFrameSize(float width, float height) {
-        if (!g_applyingGameWindowFrameSize.load(std::memory_order_relaxed)) {
-            auto const appliedScale = g_appliedGameWindowScale.load(std::memory_order_relaxed);
-            auto const nativeWidth = g_nativeGameFrameWidth.load(std::memory_order_relaxed);
-            auto const nativeHeight = g_nativeGameFrameHeight.load(std::memory_order_relaxed);
-            auto const isScaledFrameEcho = appliedScale < 0.999f &&
-                nativeWidth > 0.f && nativeHeight > 0.f &&
-                std::abs(width - nativeWidth * appliedScale) <= 1.f &&
-                std::abs(height - nativeHeight * appliedScale) <= 1.f;
-            // Cocos or another hook may repeat the already-scaled frame size.
-            // Do not mistake that echo for a new native size, or each resize
-            // callback would multiply the scale again and progressively zoom.
-            if (!isScaledFrameEcho) {
-                g_nativeGameFrameWidth.store(width, std::memory_order_relaxed);
-                g_nativeGameFrameHeight.store(height, std::memory_order_relaxed);
-                g_appliedGameWindowScale.store(1.f, std::memory_order_relaxed);
-                log::info("[RenderScale][GameWindow] native baseline updated={}x{}", width, height);
-            }
-            else {
-                log::debug("[RenderScale][GameWindow] ignored scaled-frame echo={}x{} scale={:.3f}",
-                    width, height, appliedScale);
-            }
-        }
-        CCEGLViewProtocol::setFrameSize(width, height);
-    }
-
     // Do not override handleTouches*: CCEGLViewProtocol::setFrameSize updates
     // m_obScreenSize/m_obDesignResolutionSize but leaves m_fScaleX/Y and
     // m_obViewPortRect unchanged. Android touch coordinates must therefore
