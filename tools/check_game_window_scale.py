@@ -30,25 +30,15 @@ if "ANativeWindow_setBuffersGeometry" in source:
 if "auto const gameWindowResized = false;" in source:
     raise SystemExit("FBO-only capture path unexpectedly enabled")
 
-# Native Android touch coordinates must be mapped into the scaled Cocos
-# frame before CCEGLViewProtocol applies its frame-derived scale factors.
-touch_hook_start = source.find("void dispatchScaledTouches(")
-touch_hook_end = source.find("void setScissorInPoints(float x, float y, float w, float h)", touch_hook_start)
-if touch_hook_start < 0 or touch_hook_end <= touch_hook_start:
-    raise SystemExit("Scaled-frame touch coordinate adapter is missing")
-touch_block = source[touch_hook_start:touch_hook_end]
-for token in (
-    "getFrameSize()",
-    "g_nativeGameFrameWidth",
-    "g_nativeGameFrameHeight",
-    "viewport.origin.x + (xs[i] - viewport.origin.x) * scaleX",
-    "viewport.origin.y + (ys[i] - viewport.origin.y) * scaleY",
-    "handleTouchesBegin",
-    "handleTouchesMove",
-    "handleTouchesEnd",
-    "handleTouchesCancel",
-):
-    if token not in touch_block:
-        raise SystemExit("Touch coordinate adapter is missing: " + token)
+# CCEGLViewProtocol::setFrameSize changes frame/design sizes but leaves its
+# existing scale factors and viewport origin intact. Preserve Android's native
+# touch coordinates by not overriding or pre-scaling handleTouches*.
+if "void dispatchScaledTouches(" in source:
+    raise SystemExit("Manual touch coordinate scaling must remain removed")
+for method in ("handleTouchesBegin(", "handleTouchesMove(", "handleTouchesEnd(", "handleTouchesCancel("):
+    if method in source[source.index("class $modify(BetterVisualsScissorHook"):]:
+        raise SystemExit("BetterVisuals must not override " + method)
+if "CCEGLViewProtocol::setFrameSize updates" not in source:
+    raise SystemExit("Touch coordinate rationale is missing")
 
-print("Hybrid Render Scale source contract passed: scaled viewport with compensated native touch coordinates.")
+print("Hybrid Render Scale source contract passed: scaled Cocos frame with native Android touch coordinates preserved.")
