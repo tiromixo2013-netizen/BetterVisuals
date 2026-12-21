@@ -1070,7 +1070,10 @@ namespace {
         auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
             config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        auto const gameWindowResized = applyGameWindowScale(effectiveScale);
+        // Keep Cocos' logical frame at native size so menus, popups, and mod settings retain their layout.
+        // The full scene (gameplay and UI alike) is rendered into the scaled post-process target below.
+        // Do not resize CCEGLView here: that changes winSize/projection and clips UI containers.
+        auto const gameWindowResized = false;
 
         GLint callerFramebuffer = 0;
         std::array<GLint, 4> callerViewport = {};
