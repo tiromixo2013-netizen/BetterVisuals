@@ -8,9 +8,11 @@ on:
       - fix/engine-derived-depth-capture
       - work/asr-gles-fragment-source-adapter
       - experiment/native-surface-lifecycle-probe
+      - experiment/cocos-game-render-window-scale
   pull_request:
     branches:
       - fix/engine-derived-depth-capture
+      - experiment/native-surface-lifecycle-probe
   workflow_dispatch:
 
 permissions:
@@ -36,6 +38,7 @@ jobs:
           python3 tools/check_uer.py
           python3 tools/check_uer_spd.py
           python3 tools/check_fbo_topology.py
+          python3 tools/check_game_window_scale.py
 
       - name: Test Arm ASR GLES fragment source adapter
         run: |

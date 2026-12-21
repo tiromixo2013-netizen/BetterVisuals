@@ -15,7 +15,7 @@ assert "g_mwsrChroma444.load(std::memory_order_relaxed)" in main
 assert "g_upscaleSharpness.load(std::memory_order_relaxed)" in main
 assert "uSharpness" in renderer
 assert "m_sharpnessUniform" in header
-assert "sourceTexture, internalWidth, internalHeight, width, height" in main
+assert "sourceTexture, internalWidth, internalHeight, outputWidth, outputHeight" in main
 assert 'bindStringSetting("upscale-quality-preset", updateUpscaleQualityPreset)' in main
 assert "g_aqr4Renderer" not in main and "UpscaleMethod::Aqr4" not in main
 assert "textureLod(uTex, uv, 0.0).a" in renderer

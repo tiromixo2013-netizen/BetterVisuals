@@ -37,6 +37,7 @@
 #ifdef GEODE_IS_ANDROID
     #include <EGL/egl.h>
     #include <EGL/eglext.h>
+    #include <android/native_window.h>
 #endif
 #ifdef GEODE_IS_WINDOWS
     #include <Geode/modify/CCEGLView.hpp>
@@ -227,6 +228,12 @@ namespace {
     GLsizei g_captureHeight = 0;
     GLsizei g_captureFullWidth = 0;
     GLsizei g_captureFullHeight = 0;
+#ifdef GEODE_IS_ANDROID
+    // Exclusive direct-render path: Android scales a reduced native buffer.
+    // It never changes Cocos frame size, viewport, or touch coordinates.
+    std::atomic<bool> g_androidNativeBufferScaleApplied = false;
+    std::atomic<bool> g_nativeBufferBypassLogged = false;
+#endif
 
     void recordCpuAtlasBatchSample(CCSpriteBatchNode* batch,
         std::chrono::steady_clock::time_point started) {
@@ -265,15 +272,14 @@ namespace {
         }
     }
 
-    void resetRenderResources() {
-        g_postProcessPipeline.reset();
-        g_fxaaRenderer.reset();
-        g_ssaaRenderer.reset();
-        g_renderScaleRenderer.reset();
-        g_fsrRenderer.reset();
-        g_fsrLiteRenderer.reset();
-        g_ultraScaleUerRenderer.reset();
-        g_uerSpdRenderer.reset();
+    bool applyGameWindowScale(float requestedScale) {
+#ifdef GEODE_IS_MOBILE
+        auto* director = CCDirector::sharedDirector();
+        auto* view = director ? director->getOpenGLView() : nullptr;
+        if (!director || !view) return false;
+
+        auto const frameSize = view->getFrameSize();
+ derer.reset();
         g_mwsrRenderer.reset();
         g_nisRenderer.reset();
         g_sgsrRenderer.reset();
@@ -971,18 +977,18 @@ namespace {
 #endif
 
     void renderSceneWithPostProcessing(auto&& visitNext) {
-        auto const config = selectedPostProcessConfig();
-        GLint callerFramebuffer = 0;
-        std::array<GLint, 4> callerViewport = {};
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &callerFramebuffer);
-        glGetIntegerv(GL_VIEWPORT, callerViewport.data());
-        auto const width = static_cast<GLsizei>(callerViewport[2]);
-        auto const height = static_cast<GLsizei>(callerViewport[3]);
-        if (width <= 0 || height <= 0) {
+#ifdef GEODE_IS_ANDROID
+        if (g_androidNativeBufferScaleApplied.load(std::memory_order_relaxed)) {
+            // Native EGL buffer scaling is an exclusive direct-render path:
+            // no scene-capture FBO, no post-process pass, and no extra frame.
+            if (!g_nativeBufferBypassLogged.exchange(true, std::memory_order_relaxed)) {
+                log::info("[NativeBufferScale] Direct scene rendering active; Cocos frame, viewport and touch mapping are untouched");
+            }
             visitNext();
             return;
         }
-
+#endif
+        auto const config = selectedPostProcessConfig();
         auto const effectCount = config.effectCount();
         auto const configuredScale = g_renderScale.load(std::memory_order_relaxed);
         auto const presetScale = g_upscaleQualityScale.load(std::memory_order_relaxed);
@@ -1006,29 +1012,63 @@ namespace {
         auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
             config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        // GL_MAX_TEXTURE_SIZE is immutable for the lifetime of a GLES context.
-        // Do not issue a driver query every rendered frame.
-        static GLint cachedMaxTextureSize = 0;
-        if (cachedMaxTextureSize <= 0) {
-            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
-        }
-        GLint const maxTextureSize = cachedMaxTextureSize;
-        if (maxTextureSize <= 0) {
+        // Keep Cocos' native frame, viewport and touch coordinate system unchanged.
+        // Render Scale is applied only to the off-screen scene target below.
+        constexpr bool gameWindowResized = false;
+
+        GLint callerFramebuffer = 0;
+        std::array<GLint, 4> callerViewport = {};
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &callerFramebuffer);
+        glGetIntegerv(GL_VIEWPORT, callerViewport.data());
+        auto const width = static_cast<GLsizei>(callerViewport[2]);
+        auto const height = static_cast<GLsizei>(callerViewport[3]);
+        if (width <= 0 || height <= 0) {
             visitNext();
             return;
         }
-        // Apply the hardware texture limit as one uniform scale factor.
-        // Clamping width and height independently distorts the scene aspect ratio
-        // whenever only one dimension exceeds GL_MAX_TEXTURE_SIZE.
-        auto const maxDimensionScale = std::min(
-            static_cast<float>(maxTextureSize) / static_cast<float>(width),
-            static_cast<float>(maxTextureSize) / static_cast<float>(height)
-        );
-        auto const boundedScale = std::min(effectiveScale, maxDimensionScale);
-        auto const internalWidth = scaledDimension(width, boundedScale);
-        auto const internalHeight = scaledDimension(height, boundedScale);
-        auto const needsPresentation = internalWidth != width || internalHeight != height;
-        auto const needsDownsample = internalWidth > width || internalHeight > height;
+
+        auto outputViewport = callerViewport;
+        GLsizei outputWidth = width;
+        GLsizei outputHeight = height;
+        GLsizei internalWidth = width;
+        GLsizei internalHeight = height;
+        if (gameWindowResized) {
+            auto const appliedScale = std::max(
+                g_appliedGameWindowScale.load(std::memory_order_relaxed), 0.001f);
+            outputViewport[0] = static_cast<GLint>(std::lround(
+                static_cast<float>(callerViewport[0]) / appliedScale));
+            outputViewport[1] = static_cast<GLint>(std::lround(
+                static_cast<float>(callerViewport[1]) / appliedScale));
+            // The scaled GL viewport can round one pixel away from Cocos' frame.
+            // Restore the exact native Cocos frame dimensions for presentation.
+            auto const nativeOutputWidth = g_nativeGameFrameWidth.load(std::memory_order_relaxed);
+            auto const nativeOutputHeight = g_nativeGameFrameHeight.load(std::memory_order_relaxed);
+            outputViewport[2] = static_cast<GLint>(std::lround(nativeOutputWidth));
+            outputViewport[3] = static_cast<GLint>(std::lround(nativeOutputHeight));
+            outputWidth = static_cast<GLsizei>(outputViewport[2]);
+            outputHeight = static_cast<GLsizei>(outputViewport[3]);
+        }
+        else {
+            static GLint cachedMaxTextureSize = 0;
+            if (cachedMaxTextureSize <= 0) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &cachedMaxTextureSize);
+            if (cachedMaxTextureSize <= 0) {
+                visitNext();
+                return;
+            }
+            auto const maxDimensionScale = std::min(
+                static_cast<float>(cachedMaxTextureSize) / static_cast<float>(width),
+                static_cast<float>(cachedMaxTextureSize) / static_cast<float>(height)
+            );
+            auto const boundedScale = std::min(effectiveScale, maxDimensionScale);
+            internalWidth = scaledDimension(width, boundedScale);
+            internalHeight = scaledDimension(height, boundedScale);
+        }
+        if (outputWidth <= 0 || outputHeight <= 0) {
+            visitNext();
+            return;
+        }
+        auto const needsPresentation = internalWidth != outputWidth || internalHeight != outputHeight;
+        auto const needsDownsample = internalWidth > outputWidth || internalHeight > outputHeight;
         if (config.upscaling == UpscaleMethod::UltraScaleUer && !needsPresentation &&
             !g_uerBypassLogged.exchange(true, std::memory_order_relaxed)) {
             log::warn("[UltraScale UER] Selected but bypassed: source and output sizes are equal. Choose a preset below Native or Render Scale below 1.0.");
@@ -1047,7 +1087,7 @@ namespace {
         PostProcessFailureKey const failureKey{
             key,
             static_cast<GLuint>(callerFramebuffer),
-            callerViewport,
+            outputViewport,
         };
 
         if (g_failedPostProcessKey && *g_failedPostProcessKey == failureKey) {
@@ -1069,16 +1109,16 @@ namespace {
                     callerFramebuffer, g_postProcessPipeline.sceneFramebuffer(),
                     g_postProcessPipeline.currentTexture(), g_postProcessPipeline.usesPingPong(),
                     g_postProcessPipeline.pingPongFramebuffer(),
-                    internalWidth, internalHeight, width, height);
+                    internalWidth, internalHeight, outputWidth, outputHeight);
             }
         }
 
         bv::render::RenderTarget const callerTarget{
             static_cast<GLuint>(callerFramebuffer),
-            callerViewport[0],
-            callerViewport[1],
-            width,
-            height,
+            outputViewport[0],
+            outputViewport[1],
+            outputWidth,
+            outputHeight,
         };
 
 #ifdef GEODE_IS_ANDROID
@@ -1097,7 +1137,7 @@ namespace {
             auto* director = CCDirector::get();
             auto const sceneToken = director ? director->getRunningScene() : nullptr;
             bool const runtimeReady = g_armAsrRuntime.prepare(
-                internalWidth, internalHeight, width, height, sceneToken);
+                internalWidth, internalHeight, outputWidth, outputHeight, sceneToken);
             // Do not jitter the first frame: it establishes valid motion/depth
             // history. Start temporal dispatch only after both sidecars exist.
             if (runtimeReady && director && g_motionVectorSidecar.valid() &&
@@ -1202,7 +1242,7 @@ namespace {
                         auto const sharpness = g_upscaleSharpness.load(std::memory_order_relaxed);
                         if (!g_uerApplyLogged.exchange(true, std::memory_order_relaxed)) {
                             log::info("[UltraScale UER] APPLY reached; input {}x{}, output {}x{}, sharpness {:.2f}",
-                                internalWidth, internalHeight, width, height, sharpness);
+                                internalWidth, internalHeight, outputWidth, outputHeight, sharpness);
                         }
                         if (!g_uerSpdRenderer.apply(sourceTexture, internalWidth, internalHeight, sharpness)) {
                             if (!g_uerSpdFallbackLogged.exchange(true, std::memory_order_relaxed)) {
@@ -1213,7 +1253,7 @@ namespace {
                     }
                     else if (config.upscaling == UpscaleMethod::Nis) {
                         if (!g_nisRenderer.apply(
-                            sourceTexture, internalWidth, internalHeight, width, height,
+                            sourceTexture, internalWidth, internalHeight, outputWidth, outputHeight,
                             g_upscaleSharpness.load(std::memory_order_relaxed)
                         )) {
                             g_renderScaleRenderer.apply(
@@ -1228,7 +1268,7 @@ namespace {
                             g_sgsr2Renderer.apply(
                                 sourceTexture, g_depthProxyRenderer.depthStencilTexture(),
                                 g_motionVectorSidecar.texture(),
-                                internalWidth, internalHeight, width, height
+                                internalWidth, internalHeight, outputWidth, outputHeight
                             ) : 0;
                         if (sgsr2Texture) {
                             g_renderScaleRenderer.apply(sgsr2Texture, g_upscaleSharpness.load(std::memory_order_relaxed));
@@ -1238,7 +1278,7 @@ namespace {
                                 log::warn("[SGSR2] Temporal pass fallback: motion_valid={} depth_valid={} motion_texture={} depth_texture={} input={}x{} output={}x{}",
                                     motionReady, depthReady, g_motionVectorSidecar.texture(),
                                     g_depthProxyRenderer.depthStencilTexture(),
-                                    internalWidth, internalHeight, width, height);
+                                    internalWidth, internalHeight, outputWidth, outputHeight);
                             }
                             g_renderScaleRenderer.apply(sourceTexture, g_upscaleSharpness.load(std::memory_order_relaxed));
                         }
@@ -1263,7 +1303,7 @@ namespace {
                     }
                     else if (config.upscaling == UpscaleMethod::Mwsr) {
                         if (!g_mwsrRenderer.apply(
-                            sourceTexture, internalWidth, internalHeight, width, height,
+                            sourceTexture, internalWidth, internalHeight, outputWidth, outputHeight,
                             g_mwsrChroma444.load(std::memory_order_relaxed),
                             g_upscaleSharpness.load(std::memory_order_relaxed)
                         )) {
@@ -1272,7 +1312,7 @@ namespace {
                     }
                     else if (config.upscaling == UpscaleMethod::Sgsr) {
                         if (!g_sgsrRenderer.apply(
-                            sourceTexture, internalWidth, internalHeight, width, height,
+                            sourceTexture, internalWidth, internalHeight, outputWidth, outputHeight,
                             g_sgsrOperationMode.load(std::memory_order_relaxed),
                             g_upscaleSharpness.load(std::memory_order_relaxed)
                         )) {
@@ -2205,6 +2245,104 @@ namespace {
         return result;
     }
 
+    EGLSurface EGLAPIENTRY betterVisualsEglCreateWindowSurface(
+        EGLDisplay display, EGLConfig config, EGLNativeWindowType window,
+        EGLint const* attributes
+    ) {
+        if (window) {
+            EGLint nativeFormat = 0;
+            auto const formatResult = eglGetConfigAttrib(
+                display, config, EGL_NATIVE_VISUAL_ID, &nativeFormat
+            );
+            if (formatResult != EGL_TRUE) {
+                log::warn("[NativeBufferScale] Could not read EGL_NATIVE_VISUAL_ID");
+            }
+            else {
+                auto const post = selectedPostProcessConfig();
+                auto const scale = std::clamp(
+                    g_renderScale.load(std::memory_order_relaxed), 0.25f, 1.f
+                );
+                // Do not combine native-buffer scaling with shader upscaling,
+                // post-processing, or SSAA. Those paths need a sampleable scene target.
+                bool const enabled =
+                    g_modEnabled.load(std::memory_order_relaxed) &&
+                    !g_temporarilyDisabled.load(std::memory_order_relaxed) &&
+                    !g_fullSceneEnabled.load(std::memory_order_relaxed) &&
+                    !g_upscalingEnabled.load(std::memory_order_relaxed) &&
+                    post.effectCount() == 0 && ssaaFactor(post.aa) == 1.f &&
+                    scale < 0.999f;
+
+                auto const resetResult = ANativeWindow_setBuffersGeometry(window, 0, 0, nativeFormat);
+                if (resetResult != 0) {
+                    g_androidNativeBufferScaleApplied.store(false, std::memory_order_relaxed);
+                    log::warn("[NativeBufferScale] Unable to restore native buffer geometry: {}", resetResult);
+                }
+                else if (!enabled) {
+                    g_androidNativeBufferScaleApplied.store(false, std::memory_order_relaxed);
+                    g_nativeBufferBypassLogged.store(false, std::memory_order_relaxed);
+                    log::info("[NativeBufferScale] Disabled; native EGL buffer geometry restored");
+                }
+                else {
+                    auto const nativeWidth = ANativeWindow_getWidth(window);
+                    auto const nativeHeight = ANativeWindow_getHeight(window);
+                    if (nativeWidth > 0 && nativeHeight > 0) {
+                        auto const bufferWidth = scaledDimension(nativeWidth, scale);
+                        auto const bufferHeight = scaledDimension(nativeHeight, scale);
+                        auto const result = ANativeWindow_setBuffersGeometry(
+                            window, bufferWidth, bufferHeight, nativeFormat
+                        );
+                        if (result == 0) {
+                            g_androidNativeBufferScaleApplied.store(true, std::memory_order_relaxed);
+                            g_nativeBufferBypassLogged.store(false, std::memory_order_relaxed);
+                            log::info(
+                                "[NativeBufferScale] Native buffer {}x{} -> {}x{} ({:.0f}%); physical window and Cocos coordinates remain unchanged",
+                                nativeWidth, nativeHeight, bufferWidth, bufferHeight, scale * 100.f
+                            );
+                        }
+                        else {
+                            g_androidNativeBufferScaleApplied.store(false, std::memory_order_relaxed);
+                            log::warn("[NativeBufferScale] ANativeWindow_setBuffersGeometry failed: {}", result);
+                        }
+                    }
+                    else {
+                        g_androidNativeBufferScaleApplied.store(false, std::memory_order_relaxed);
+                        log::warn("[NativeBufferScale] Invalid native window dimensions {}x{}", nativeWidth, nativeHeight);
+                    }
+                }
+            }
+        }
+
+        auto const surface = eglCreateWindowSurface(display, config, window, attributes);
+        if (surface != EGL_NO_SURFACE &&
+            g_androidNativeBufferScaleApplied.load(std::memory_order_relaxed)) {
+            EGLint actualWidth = 0;
+            EGLint actualHeight = 0;
+            if (eglQuerySurface(display, surface, EGL_WIDTH, &actualWidth) == EGL_TRUE &&
+                eglQuerySurface(display, surface, EGL_HEIGHT, &actualHeight) == EGL_TRUE) {
+                log::info("[NativeBufferScale] Created EGL surface reports {}x{}", actualWidth, actualHeight);
+            }
+        }
+        return surface;
+    }
+
+    void installAndroidEglCreateWindowSurfaceHook() {
+        auto const address = reinterpret_cast<void*>(eglCreateWindowSurface);
+        if (!address) {
+            log::warn("[NativeBufferScale] eglCreateWindowSurface symbol unavailable");
+            return;
+        }
+        auto result = Mod::get()->hook(
+            address, &betterVisualsEglCreateWindowSurface,
+            "Android EGL native-buffer render-scale path",
+            tulip::hook::TulipConvention::Cdecl
+        );
+        if (result.isErr()) {
+            log::warn("[NativeBufferScale] Unable to install EGL surface hook: {}", result.unwrapErr());
+            return;
+        }
+        log::info("[NativeBufferScale] EGL surface hook installed; Render Scale applies on next surface creation/restart");
+    }
+
     void installAndroidEglSwapHook() {
         auto const address = reinterpret_cast<void*>(eglSwapBuffers);
         if (!address) {
@@ -2230,6 +2368,7 @@ namespace {
 $on_mod(Loaded) {
 #ifdef GEODE_IS_ANDROID
     installAndroidEglSwapHook();
+    installAndroidEglCreateWindowSurfaceHook();
 #endif
     bindBoolSetting("enabled", g_modEnabled);
     bindBoolSetting("enable-fun", g_funEnabled);
@@ -2308,6 +2447,11 @@ class $modify(BetterVisualsDirectorHook, CCDirector) {
 
 #ifdef GEODE_IS_MOBILE
 class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
+    // Do not override handleTouches*: CCEGLViewProtocol::setFrameSize updates
+    // m_obScreenSize/m_obDesignResolutionSize but leaves m_fScaleX/Y and
+    // m_obViewPortRect unchanged. Android touch coordinates must therefore
+    // pass through untouched; pre-scaling them causes a second coordinate scale.
+
     void setScissorInPoints(float x, float y, float w, float h) {
         scaleCaptureScissor(x, y, w, h);
         CCEGLViewProtocol::setScissorInPoints(x, y, w, h);

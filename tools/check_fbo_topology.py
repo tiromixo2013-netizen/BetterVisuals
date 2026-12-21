@@ -66,7 +66,20 @@ def main() -> None:
     assert "g_upscalingEnabled.load(std::memory_order_relaxed) ?" in main_cpp
     assert "upscalingEnabled && presetScale > 0.f ?\n            presetScale : configuredScale" in main_cpp
     assert "((upscalingEnabled && presetScale > 0.f) ||" in main_cpp
-    assert "auto const internalWidth = scaledDimension(width, boundedScale)" in main_cpp
+    # The current Cocos frame/window/touch path must remain untouched.
+    # Reduced output resolution is handled by Android's native buffer only
+    # when shader upscaling and post-processing are disabled.
+    assert "ANativeWindow_setBuffersGeometry(window, 0, 0, nativeFormat)" in main_cpp
+    assert "ANativeWindow_setBuffersGeometry(\n                            window, bufferWidth, bufferHeight, nativeFormat" in main_cpp
+    assert "g_androidNativeBufferScaleApplied.store(true" in main_cpp
+    assert "!g_upscalingEnabled.load(std::memory_order_relaxed)" in main_cpp
+    assert "post.effectCount() == 0" in main_cpp
+    assert "if (g_androidNativeBufferScaleApplied.load(std::memory_order_relaxed))" in main_cpp
+    assert "auto const gameWindowResized = applyGameWindowScale(effectiveScale);" not in main_cpp
+    assert "view->setFrameSize(" not in main_cpp
+    assert "bool applyGameWindowScale(" not in main_cpp
+    assert "CCDirector::setOpenGLView" not in main_cpp
+    assert "internalWidth = scaledDimension(width, boundedScale);" in main_cpp  # FBO fallback when native path is inactive
     assert "glBindFramebuffer(GL_FRAMEBUFFER, callerTarget.framebuffer)" in main_cpp
     assert "g_renderScaleRenderer.apply(sourceTexture" in main_cpp
     # Render Scale uses the portable shader presentation path; no unsupported
