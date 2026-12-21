@@ -71,6 +71,8 @@ std::atomic<bool> g_alphaMeshRenderEnabled{false};
 struct MeshRect { float x0, y0, x1, y1; };
 std::mutex g_meshMutex;
 std::unordered_map<CCTexture2D*, std::shared_ptr<const std::vector<MeshRect>>> g_textureMeshes;
+std::unordered_map<CCTexture2D*, bool> g_textureOpaque;
+std::atomic<uint64_t> g_opaqueFastPathCandidates{0}, g_opaqueFastPathDraws{0};
 std::atomic<uint64_t> g_meshDraws{0}, g_meshFallbacks{0}, g_meshVertices{0};
 std::atomic<uint64_t> g_meshNoMap{0}, g_meshInvalidInput{0}, g_meshBatchNode{0};
 std::atomic<uint64_t> g_meshRotated{0}, g_meshFlipped{0}, g_meshVertexModified{0};
@@ -245,6 +247,14 @@ void probeAlphaMeshCandidate(uint8_t const* rgba, unsigned width, unsigned heigh
     g_meshCandidateSavedQuads.fetch_add(rectangles < 32u ? 32u - rectangles : 0u, std::memory_order_relaxed);
 }
 
+bool isFullyOpaqueRgba(uint8_t const* rgba, unsigned width, unsigned height) {
+    if (!rgba || !width || !height) return false;
+    size_t const pixels = static_cast<size_t>(width) * height;
+    for (size_t i = 0; i < pixels; ++i)
+        if (rgba[i * 4u + 3u] != 255u) return false;
+    return true;
+}
+
 std::vector<MeshRect> buildAlphaMesh(uint8_t const* rgba, unsigned width, unsigned height) {
     // Scan the source once at 16x16 resolution. The 8x8 occupancy map is
     // derived from it, so no alpha>0 texel can be lost by either candidate.
@@ -298,7 +308,6 @@ std::vector<MeshRect> buildAlphaMesh(uint8_t const* rgba, unsigned width, unsign
 
     // Fully transparent texture: an empty mesh means the sprite can be skipped.
     if (mesh8.empty()) return {};
-
     // Use finer tile culling only when it reduces covered area without adding
     // rectangles. Keep geometry bounded: if the silhouette is fragmented,
     // submit one conservative alpha-bounds quad instead of dozens of triangles.
@@ -594,11 +603,12 @@ void report() {
         << "\nalpha_mesh_grid8_selected=" << g_meshGrid8Selected.load()
         << "\nalpha_mesh_grid16_selected=" << g_meshGrid16Selected.load()
         << "\nalpha_mesh_grid16_area_saved_permille_sum=" << g_meshGrid16AreaSavedPermille.load()
+        << "\nopaque_fast_path_candidates=" << g_opaqueFastPathCandidates.load()
+        << "\nopaque_fast_path_draws=" << g_opaqueFastPathDraws.load()
         << "\nalpha_mesh_draws=" << g_meshDraws.load()
         << "\nalpha_mesh_fallbacks=" << g_meshFallbacks.load()
         << "\nalpha_mesh_fallback_no_texture_mesh=" << g_meshNoMap.load()
-        << "\nalpha_mesh_fallback_invalid_input=" << g_meshInvalidInput.load()
-        << "\nalpha_mesh_fallback_batch_node=" << g_meshBatchNode.load()
+        << "\nalpha_mesh_fallback_invalid_input=" << g_meshInvalidInput.load()        << "\nalpha_mesh_fallback_batch_node=" << g_meshBatchNode.load()
         << "\nalpha_mesh_fallback_rotated=" << g_meshRotated.load()
         << "\nalpha_mesh_fallback_flipped=" << g_meshFlipped.load()
         << "\nalpha_mesh_fallback_vertex_modified=" << g_meshVertexModified.load()
@@ -897,8 +907,7 @@ struct $modify(ASTCLiveSprite, CCSprite) {
             astc_live::isSpriteOutsideVisibleArea(this)) {
             astc_live::g_stats.spriteDrawsCulled.fetch_add(1, std::memory_order_relaxed);
             return;
-        }
-        if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
+        }        if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
             // Snapshot immutable mesh data while holding the map lock, then
             // release it before any GL calls. This avoids serializing sprite
             // rendering behind texture-map lookups or other mesh draws.
@@ -916,6 +925,32 @@ struct $modify(ASTCLiveSprite, CCSprite) {
             } else {
                 return;
             }
+        }
+        // Bypass source-over blending only for textures proven fully opaque.
+        // Keep custom shaders, nonstandard blend modes, and vertex-alpha sprites untouched.
+        bool opaqueTexture = false;
+        {
+            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+            auto it = astc_live::g_textureOpaque.find(m_pobTexture);
+            opaqueTexture = it != astc_live::g_textureOpaque.end() && it->second;
+        }
+        auto* stockProgram = CCShaderCache::sharedShaderCache()->programForKey(kCCShader_PositionTexture);
+        bool const opaqueVertex = m_sQuad.bl.colors.a == 255 && m_sQuad.br.colors.a == 255 &&
+                                  m_sQuad.tl.colors.a == 255 && m_sQuad.tr.colors.a == 255;
+        bool const sourceOver =
+            (m_sBlendFunc.src == GL_ONE && m_sBlendFunc.dst == GL_ONE_MINUS_SRC_ALPHA) ||
+            (m_sBlendFunc.src == GL_SRC_ALPHA && m_sBlendFunc.dst == GL_ONE_MINUS_SRC_ALPHA);
+        if (opaqueTexture && opaqueVertex && sourceOver && getShaderProgram() == stockProgram) {
+            astc_live::g_opaqueFastPathCandidates.fetch_add(1, std::memory_order_relaxed);
+            auto const oldSrc = m_sBlendFunc.src;
+            auto const oldDst = m_sBlendFunc.dst;
+            m_sBlendFunc.src = GL_ONE;
+            m_sBlendFunc.dst = GL_ZERO;
+            CCSprite::draw();
+            m_sBlendFunc.src = oldSrc;
+            m_sBlendFunc.dst = oldDst;
+            astc_live::g_opaqueFastPathDraws.fetch_add(1, std::memory_order_relaxed);
+            return;
         }
         CCSprite::draw();
     }
@@ -1013,6 +1048,11 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
         // Encode directly from Cocos' decoded input buffer: do not allocate a
         // second full-size RGBA copy and do not upload RGBA before ASTC.
         auto const* rgba = static_cast<uint8_t const*>(data);
+        bool const fullyOpaque = astc_live::isFullyOpaqueRgba(rgba, width, height);
+        {
+            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+            astc_live::g_textureOpaque.erase(this);
+        }
         if (astc_live::g_alphaProbeEnabled.load(std::memory_order_relaxed))
             astc_live::probeAlphaCoverage(rgba, width, height);
         if (astc_live::g_alphaMeshProbeEnabled.load(std::memory_order_relaxed))
@@ -1111,6 +1151,10 @@ struct $modify(ASTCLiveTexture2D, CCTexture2D) {
                 std::make_shared<const std::vector<astc_live::MeshRect>>(std::move(mesh));
             std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
             astc_live::g_textureMeshes[this] = std::move(immutableMesh);
+        }
+        {
+            std::lock_guard<std::mutex> lock(astc_live::g_meshMutex);
+            astc_live::g_textureOpaque[this] = fullyOpaque;
         }
         astc_live::g_stats.uploaded.fetch_add(1);
         if (blockSize == 6) astc_live::g_stats.uploaded6x6.fetch_add(1);
