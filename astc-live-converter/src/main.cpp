@@ -907,7 +907,8 @@ struct $modify(ASTCLiveSprite, CCSprite) {
             astc_live::isSpriteOutsideVisibleArea(this)) {
             astc_live::g_stats.spriteDrawsCulled.fetch_add(1, std::memory_order_relaxed);
             return;
-        }        if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
+        }
+        if (astc_live::g_alphaMeshRenderEnabled.load(std::memory_order_relaxed)) {
             // Snapshot immutable mesh data while holding the map lock, then
             // release it before any GL calls. This avoids serializing sprite
             // rendering behind texture-map lookups or other mesh draws.
@@ -1198,13 +1199,3 @@ $on_mod(Loaded) {
     listenForSettingChanges<bool>("alpha-probe-enabled", [](bool v) { astc_live::g_alphaProbeEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("alpha-mesh-probe-enabled", [](bool v) { astc_live::g_alphaMeshProbeEnabled.store(v, std::memory_order_release); });
     listenForSettingChanges<bool>("alpha-mesh-render-enabled", [](bool v) {
-        astc_live::g_alphaMeshRenderEnabled.store(v, std::memory_order_release);
-    });
-    log::info("[ASTC] Texture hook active; ASTC conversion is OFF by default; conservative sprite culling is {}.",
-        astc_live::g_renderCullingEnabled.load() ? "ON" : "OFF");
-}
-
-$on_mod(DataSaved) {
-    // Geode 5.x exposes DataSaved, not an Unloaded mod event.
-    if (astc_live::g_report.load(std::memory_order_acquire)) astc_live::report();
-}
