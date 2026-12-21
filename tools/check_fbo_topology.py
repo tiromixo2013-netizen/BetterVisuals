@@ -66,10 +66,11 @@ def main() -> None:
     assert "g_upscalingEnabled.load(std::memory_order_relaxed) ?" in main_cpp
     assert "upscalingEnabled && presetScale > 0.f ?\n            presetScale : configuredScale" in main_cpp
     assert "((upscalingEnabled && presetScale > 0.f) ||" in main_cpp
-    # The Cocos game-window path already renders at the internal dimensions;
-    # applying scaledDimension() again would double-scale the scene. Keep the
-    # legacy FBO sizing only for the explicit no-Cocos-view fallback.
-    assert "auto const gameWindowResized = applyGameWindowScale(effectiveScale);" in main_cpp
+    # Keep Cocos logical frame/projection at native size so menus and clipped
+    # containers retain their layout. Render Scale is applied in the shared
+    # scene-capture FBO for the entire scene, not by resizing the game window.
+    assert "auto const gameWindowResized = false;" in main_cpp
+    assert "Do not resize CCEGLView here" in main_cpp
     assert "if (gameWindowResized) {" in main_cpp
     assert "internalWidth = scaledDimension(width, boundedScale);" in main_cpp  # fallback only
     assert "else {\n            static GLint cachedMaxTextureSize" in main_cpp
