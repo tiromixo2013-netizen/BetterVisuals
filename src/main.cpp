@@ -2436,9 +2436,9 @@ class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
     }
 
     template <typename Handler>
-    void dispatchScaledTouches(int num, int ids[], float xs[], float ys[], Handler&& handler) {
+    void dispatchScaledTouches(int num, int ids[], float xs[], float ys[], double timestamp, Handler&& handler) {
         if (num <= 0) {
-            handler(num, ids, xs, ys);
+            handler(num, ids, xs, ys, timestamp);
             return;
         }
 
@@ -2449,7 +2449,7 @@ class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
         auto const scaleY = nativeHeight > 0.f ? frame.height / nativeHeight : 1.f;
 
         if (std::abs(scaleX - 1.f) < 0.001f && std::abs(scaleY - 1.f) < 0.001f) {
-            handler(num, ids, xs, ys);
+            handler(num, ids, xs, ys, timestamp);
             return;
         }
 
@@ -2464,34 +2464,34 @@ class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
             adjustedX[i] = viewport.origin.x + (xs[i] - viewport.origin.x) * scaleX;
             adjustedY[i] = viewport.origin.y + (ys[i] - viewport.origin.y) * scaleY;
         }
-        handler(num, ids, adjustedX.data(), adjustedY.data());
+        handler(num, ids, adjustedX.data(), adjustedY.data(), timestamp);
     }
 
-    void handleTouchesBegin(int num, int ids[], float xs[], float ys[]) {
-        dispatchScaledTouches(num, ids, xs, ys,
-            [this](int n, int* touchIds, float* touchX, float* touchY) {
-                CCEGLViewProtocol::handleTouchesBegin(n, touchIds, touchX, touchY);
+    void handleTouchesBegin(int num, int ids[], float xs[], float ys[], double timestamp) {
+        dispatchScaledTouches(num, ids, xs, ys, timestamp,
+            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
+                CCEGLViewProtocol::handleTouchesBegin(n, touchIds, touchX, touchY, time);
             });
     }
 
-    void handleTouchesMove(int num, int ids[], float xs[], float ys[]) {
-        dispatchScaledTouches(num, ids, xs, ys,
-            [this](int n, int* touchIds, float* touchX, float* touchY) {
-                CCEGLViewProtocol::handleTouchesMove(n, touchIds, touchX, touchY);
+    void handleTouchesMove(int num, int ids[], float xs[], float ys[], double timestamp) {
+        dispatchScaledTouches(num, ids, xs, ys, timestamp,
+            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
+                CCEGLViewProtocol::handleTouchesMove(n, touchIds, touchX, touchY, time);
             });
     }
 
-    void handleTouchesEnd(int num, int ids[], float xs[], float ys[]) {
-        dispatchScaledTouches(num, ids, xs, ys,
-            [this](int n, int* touchIds, float* touchX, float* touchY) {
-                CCEGLViewProtocol::handleTouchesEnd(n, touchIds, touchX, touchY);
+    void handleTouchesEnd(int num, int ids[], float xs[], float ys[], double timestamp) {
+        dispatchScaledTouches(num, ids, xs, ys, timestamp,
+            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
+                CCEGLViewProtocol::handleTouchesEnd(n, touchIds, touchX, touchY, time);
             });
     }
 
-    void handleTouchesCancel(int num, int ids[], float xs[], float ys[]) {
-        dispatchScaledTouches(num, ids, xs, ys,
-            [this](int n, int* touchIds, float* touchX, float* touchY) {
-                CCEGLViewProtocol::handleTouchesCancel(n, touchIds, touchX, touchY);
+    void handleTouchesCancel(int num, int ids[], float xs[], float ys[], double timestamp) {
+        dispatchScaledTouches(num, ids, xs, ys, timestamp,
+            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
+                CCEGLViewProtocol::handleTouchesCancel(n, touchIds, touchX, touchY, time);
             });
     }
 
