@@ -30,13 +30,25 @@ if "ANativeWindow_setBuffersGeometry" in source:
 if "auto const gameWindowResized = false;" in source:
     raise SystemExit("FBO-only capture path unexpectedly enabled")
 
-# Touches must stay on Cocos' native conversion path. Applying render scale
-# again here double-transforms Android coordinates and breaks menu hit testing.
-touch_hook_start = source.find("void handleTouchesBegin(int count, int* ids, float* xs, float* ys, double timestamp)")
+# Native Android touch coordinates must be mapped into the scaled Cocos
+# frame before CCEGLViewProtocol applies its frame-derived scale factors.
+touch_hook_start = source.find("void dispatchScaledTouches(")
 touch_hook_end = source.find("void setScissorInPoints(float x, float y, float w, float h)", touch_hook_start)
-if touch_hook_start >= 0 and touch_hook_end > touch_hook_start:
-    touch_block = source[touch_hook_start:touch_hook_end]
-    if "g_appliedGameWindowScale" in touch_block:
-        raise SystemExit("Touch coordinates must not be scaled a second time")
+if touch_hook_start < 0 or touch_hook_end <= touch_hook_start:
+    raise SystemExit("Scaled-frame touch coordinate adapter is missing")
+touch_block = source[touch_hook_start:touch_hook_end]
+for token in (
+    "getFrameSize()",
+    "g_nativeGameFrameWidth",
+    "g_nativeGameFrameHeight",
+    "viewport.origin.x + (xs[i] - viewport.origin.x) * scaleX",
+    "viewport.origin.y + (ys[i] - viewport.origin.y) * scaleY",
+    "handleTouchesBegin",
+    "handleTouchesMove",
+    "handleTouchesEnd",
+    "handleTouchesCancel",
+):
+    if token not in touch_block:
+        raise SystemExit("Touch coordinate adapter is missing: " + token)
 
-print("Hybrid Render Scale source contract passed: scaled Cocos viewport, native logical UI coordinates.")
+print("Hybrid Render Scale source contract passed: scaled viewport with compensated native touch coordinates.")
