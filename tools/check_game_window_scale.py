@@ -30,4 +30,13 @@ if "ANativeWindow_setBuffersGeometry" in source:
 if "auto const gameWindowResized = false;" in source:
     raise SystemExit("FBO-only capture path unexpectedly enabled")
 
+# Touches must stay on Cocos' native conversion path. Applying render scale
+# again here double-transforms Android coordinates and breaks menu hit testing.
+touch_hook_start = source.find("void handleTouchesBegin(int count, int* ids, float* xs, float* ys, double timestamp)")
+touch_hook_end = source.find("void setScissorInPoints(float x, float y, float w, float h)", touch_hook_start)
+if touch_hook_start >= 0 and touch_hook_end > touch_hook_start:
+    touch_block = source[touch_hook_start:touch_hook_end]
+    if "g_appliedGameWindowScale" in touch_block:
+        raise SystemExit("Touch coordinates must not be scaled a second time")
+
 print("Hybrid Render Scale source contract passed: scaled Cocos viewport, native logical UI coordinates.")
