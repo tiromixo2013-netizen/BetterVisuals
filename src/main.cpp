@@ -272,36 +272,6 @@ namespace {
         }
     }
 
-    bool applyGameWindowScale(float requestedScale) {
-#ifdef GEODE_IS_MOBILE
-        auto* director = CCDirector::sharedDirector();
-        auto* view = director ? director->getOpenGLView() : nullptr;
-        if (!director || !view) return false;
-
-        auto const frameSize = view->getFrameSize();
- derer.reset();
-        g_mwsrRenderer.reset();
-        g_nisRenderer.reset();
-        g_sgsrRenderer.reset();
-        g_sgsr2Renderer.reset();
-        g_armAsrRuntime.reset();
-        g_armAsrSceneToken = nullptr;
-        g_motionVectorSidecar.reset();
-        g_depthProxyRenderer.reset();
-        g_casRenderer.reset();
-        g_bloomRenderer.reset();
-        g_grayscaleRenderer.reset();
-        g_pixelateRenderer.reset();
-        g_invertRenderer.reset();
-        g_flipRenderer.reset();
-        g_ditheringRenderer.reset();
-        g_vhsRenderer.reset();
-        g_crtRenderer.reset();
-        g_smaaRenderer.reset();
-        g_preparedPostProcessKey.reset();
-        g_failedPostProcessKey.reset();
-    }
-
     void teardownDisabledPostProcess() {
         if ((!g_modEnabled.load(std::memory_order_relaxed) ||
              g_temporarilyDisabled.load(std::memory_order_relaxed)) &&
@@ -2532,6 +2502,16 @@ class $modify(BetterVisualsPlayLayerCameraHook, PlayLayer) {
 #endif
     }
 
+    void onExit() {
+        // Drop per-level smoothing state before PlayLayer is destroyed.
+        // Camera zoom/rotation/offset remain owned by the original game.
+        if (g_cameraSmoothLayer == this) {
+            g_cameraSmoothLayer = nullptr;
+            g_cameraSmoothInitialized = false;
+            g_cameraSmoothPosition = CCPointZero;
+        }
+        PlayLayer::onExit();
+    }
 };
  
 // CCSpriteBatchNode bypasses child visit() calls, and updateTransform()
