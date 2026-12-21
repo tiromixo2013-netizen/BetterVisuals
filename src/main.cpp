@@ -2435,65 +2435,10 @@ class $modify(BetterVisualsScissorHook, CCEGLViewProtocol) {
         CCEGLViewProtocol::setFrameSize(width, height);
     }
 
-    template <typename Handler>
-    void dispatchScaledTouches(int num, int ids[], float xs[], float ys[], double timestamp, Handler&& handler) {
-        if (num <= 0) {
-            handler(num, ids, xs, ys, timestamp);
-            return;
-        }
-
-        auto const frame = getFrameSize();
-        auto const nativeWidth = g_nativeGameFrameWidth.load(std::memory_order_relaxed);
-        auto const nativeHeight = g_nativeGameFrameHeight.load(std::memory_order_relaxed);
-        auto const scaleX = nativeWidth > 0.f ? frame.width / nativeWidth : 1.f;
-        auto const scaleY = nativeHeight > 0.f ? frame.height / nativeHeight : 1.f;
-
-        if (std::abs(scaleX - 1.f) < 0.001f && std::abs(scaleY - 1.f) < 0.001f) {
-            handler(num, ids, xs, ys, timestamp);
-            return;
-        }
-
-        // Android reports touches in native surface coordinates, while
-        // CCEGLViewProtocol divides by the now-scaled frame's scale factors.
-        // Map each point into the scaled frame first so Cocos' normal
-        // conversion produces the original logical UI coordinates.
-        auto const viewport = getViewPortRect();
-        std::vector<float> adjustedX(xs, xs + num);
-        std::vector<float> adjustedY(ys, ys + num);
-        for (int i = 0; i < num; ++i) {
-            adjustedX[i] = viewport.origin.x + (xs[i] - viewport.origin.x) * scaleX;
-            adjustedY[i] = viewport.origin.y + (ys[i] - viewport.origin.y) * scaleY;
-        }
-        handler(num, ids, adjustedX.data(), adjustedY.data(), timestamp);
-    }
-
-    void handleTouchesBegin(int num, int ids[], float xs[], float ys[], double timestamp) {
-        dispatchScaledTouches(num, ids, xs, ys, timestamp,
-            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
-                CCEGLViewProtocol::handleTouchesBegin(n, touchIds, touchX, touchY, time);
-            });
-    }
-
-    void handleTouchesMove(int num, int ids[], float xs[], float ys[], double timestamp) {
-        dispatchScaledTouches(num, ids, xs, ys, timestamp,
-            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
-                CCEGLViewProtocol::handleTouchesMove(n, touchIds, touchX, touchY, time);
-            });
-    }
-
-    void handleTouchesEnd(int num, int ids[], float xs[], float ys[], double timestamp) {
-        dispatchScaledTouches(num, ids, xs, ys, timestamp,
-            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
-                CCEGLViewProtocol::handleTouchesEnd(n, touchIds, touchX, touchY, time);
-            });
-    }
-
-    void handleTouchesCancel(int num, int ids[], float xs[], float ys[], double timestamp) {
-        dispatchScaledTouches(num, ids, xs, ys, timestamp,
-            [this](int n, int* touchIds, float* touchX, float* touchY, double time) {
-                CCEGLViewProtocol::handleTouchesCancel(n, touchIds, touchX, touchY, time);
-            });
-    }
+    // Do not override handleTouches*: CCEGLViewProtocol::setFrameSize updates
+    // m_obScreenSize/m_obDesignResolutionSize but leaves m_fScaleX/Y and
+    // m_obViewPortRect unchanged. Android touch coordinates must therefore
+    // pass through untouched; pre-scaling them causes a second coordinate scale.
 
     void setScissorInPoints(float x, float y, float w, float h) {
         scaleCaptureScissor(x, y, w, h);
