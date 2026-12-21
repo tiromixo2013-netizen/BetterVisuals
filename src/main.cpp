@@ -309,8 +309,10 @@ namespace {
         view->setFrameSize(targetWidth, targetHeight);
         g_applyingGameWindowFrameSize.store(false, std::memory_order_relaxed);
 
-        // Update only Cocos' game view and projection; Android's system surface is untouched.
-        director->updateScreenScale(CCSizeMake(targetWidth, targetHeight));
+        // Resize only the physical Cocos game frame/viewport. Keep the logical
+        // winSize at its native dimensions so menus, scroll views, and popup
+        // layout continue to use their original coordinates. Rebuild projection
+        // from that unchanged logical size; Android's system surface is untouched.
         director->setViewport();
         director->setProjection(static_cast<ccDirectorProjection>(0));
 
@@ -1070,10 +1072,10 @@ namespace {
         auto const aaScale = ((upscalingEnabled && presetScale > 0.f) ||
             config.upscaling == UpscaleMethod::ArmAsr) ? 1.f : ssaaFactor(config.aa);
         auto const effectiveScale = renderScale * aaScale;
-        // Keep Cocos' logical frame at native size so menus, popups, and mod settings retain their layout.
-        // The full scene (gameplay and UI alike) is rendered into the scaled post-process target below.
-        // Do not resize CCEGLView here: that changes winSize/projection and clips UI containers.
-        auto const gameWindowResized = false;
+        // Scale the Cocos render frame while preserving its native logical winSize.
+        // This keeps the low-overhead window-scale path without shrinking UI layout coordinates.
+        // The shared scene hook still applies to gameplay and menus alike.
+        auto const gameWindowResized = applyGameWindowScale(effectiveScale);
 
         GLint callerFramebuffer = 0;
         std::array<GLint, 4> callerViewport = {};
